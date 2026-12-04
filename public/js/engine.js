@@ -993,6 +993,74 @@ export function postponeTeam(t, teamId, { minDelay = 1 } = {}) {
   return { moved: [m1.id], from, to: m1.slot, appended: true };
 }
 
+/**
+ * Ajoute n rotations à la fin du championnat (phase de poule), pendant le tournoi, sans toucher
+ * aux matchs existants : les rotations suivantes (phases finales) et les pauses sont décalées.
+ * Appariements : d'abord les équipes qui ont le moins joué et attendent depuis le plus longtemps,
+ * contre l'adversaire le moins rencontré (même poule) ; terrains choisis pour varier les sports.
+ * Renvoie { added: [slots], matches: n } ou { error }.
+ */
+export function addRotations(t, n) {
+  n = Math.max(1, Math.min(10, Math.round(+n || 1)));
+  const pool = t.matches.filter((m) => m.phase === 'pool' && m.slot != null);
+  if (!pool.length || !t.pools) return { error: 'Pas de championnat ou de poules auxquels ajouter des rotations' };
+  const last = Math.max(...pool.map((m) => m.slot));
+  if (t.matches.some((m) => m.slot != null && m.slot > last && m.status !== 'scheduled' && m.status !== 'bye')) return { error: 'La phase suivante a déjà commencé : impossible d’ajouter des rotations de championnat' };
+  const courts = t.courts.filter((c) => c.active !== false);
+  if (!courts.length) return { error: 'Aucun terrain actif' };
+  const conf = new Set(t.teams.filter((x) => x.status === 'confirmed').map((x) => x.id));
+  const poolOf = {};
+  for (const [L, ids] of Object.entries(t.pools)) for (const id of ids) if (conf.has(id)) poolOf[id] = L;
+  const ids = Object.keys(poolOf);
+  if (ids.length < 2) return { error: 'Pas assez d’équipes' };
+  // Décale tout ce qui suit le championnat (phases finales), ainsi que les pauses et retards au-delà
+  for (const m of t.matches) if (m.slot != null && m.slot > last) m.slot += n;
+  for (const b of t.breaks || []) if (b.afterSlot >= last) b.afterSlot += n;
+  for (const d of t.delays || []) if (d.fromSlot > last) d.fromSlot += n;
+  // État : matchs joués/prévus, dernier passage, rencontres, passages par terrain
+  const games = Object.fromEntries(ids.map((id) => [id, 0]));
+  const lastAt = Object.fromEntries(ids.map((id) => [id, -1]));
+  const met = {};
+  const key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const usage = {};
+  const use = (team, c) => usage[team]?.[c] || 0;
+  const bump = (team, c) => { usage[team] ??= {}; usage[team][c] = use(team, c) + 1; };
+  for (const m of pool) {
+    if (m.status === 'bye') continue;
+    for (const x of [m.teamA, m.teamB]) if (x in games) { games[x]++; lastAt[x] = Math.max(lastAt[x], m.slot); bump(x, m.courtId); }
+    met[key(m.teamA, m.teamB)] = (met[key(m.teamA, m.teamB)] || 0) + 1;
+  }
+  const maxRound = Math.max(0, ...pool.map((m) => m.round || 0));
+  const added = [];
+  let count = 0;
+  for (let k = 1; k <= n; k++) {
+    const slot = last + k;
+    const busy = new Set(), chosen = [];
+    const order = ids.slice().sort((a, b) => games[a] - games[b] || lastAt[a] - lastAt[b]);
+    for (const a of order) {
+      if (chosen.length >= courts.length) break;
+      if (busy.has(a)) continue;
+      const opp = order.filter((b) => b !== a && !busy.has(b) && poolOf[b] === poolOf[a])
+        .sort((x, y) => (met[key(a, x)] || 0) - (met[key(a, y)] || 0) || games[x] - games[y] || lastAt[x] - lastAt[y])[0];
+      if (!opp) continue;
+      chosen.push({ teamA: a, teamB: opp }); busy.add(a); busy.add(opp);
+    }
+    if (!chosen.length) break;
+    const assign = bestAssignment(chosen, courts, use);
+    chosen.forEach((c, i) => {
+      const courtId = assign[i].id;
+      t.matches.push({ id: `X${slot + 1}-${i + 1}-${uid(3)}`, phase: 'pool', pool: poolOf[c.teamA], round: maxRound + k, teamA: c.teamA, teamB: c.teamB,
+        slot, courtId, token: uid(10), sets: [], status: 'scheduled', added: true });
+      for (const x of [c.teamA, c.teamB]) { games[x]++; lastAt[x] = slot; bump(x, courtId); }
+      met[key(c.teamA, c.teamB)] = (met[key(c.teamA, c.teamB)] || 0) + 1;
+      count++;
+    });
+    added.push(slot);
+  }
+  if (t.referees === 'teams' && added.length) assignReferees(t, t.matches, added);
+  return { added, matches: count };
+}
+
 // ---------------------------------------------------------------- Rotations chronométrées (gérées par l'organisation)
 
 /**

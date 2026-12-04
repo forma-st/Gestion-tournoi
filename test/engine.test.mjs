@@ -126,6 +126,34 @@ test('suspense : classement masqué pendant les 4 dernières rotations, jusqu’
   assert.equal(E.rankingSuspense(t).hidden, false);
 });
 
+test('ajout de rotations en cours de tournoi : existant intact, finales décalées, pas de conflit', () => {
+  const t = E.buildSchedule(buildDemo('multisport'));
+  const before = JSON.parse(JSON.stringify(t.matches.filter((m) => m.phase === 'pool')));
+  const lastPool = Math.max(...before.map((m) => m.slot));
+  const finals = t.matches.filter((m) => m.phase === 'bracket' && m.slot != null).map((m) => [m.id, m.slot]);
+  for (const m of t.matches.filter((x) => x.slot <= 2)) { m.status = 'done'; m.sets = [[5, 3]]; }
+  const r = E.addRotations(t, 2);
+  assert.deepEqual(r.added, [lastPool + 1, lastPool + 2]);
+  assert.equal(r.matches, 2 * t.courts.length);
+  // les matchs existants n'ont pas bougé
+  for (const o of before) { const m = t.matches.find((x) => x.id === o.id); assert.equal(m.slot, o.slot); assert.equal(m.teamA, o.teamA); assert.equal(m.courtId, o.courtId); }
+  for (const [id, sl] of finals) assert.equal(t.matches.find((m) => m.id === id).slot, sl + 2);
+  for (const s of r.added) {
+    const ms = t.matches.filter((m) => m.slot === s);
+    const teams = ms.flatMap((m) => [m.teamA, m.teamB]);
+    assert.equal(new Set(teams).size, teams.length, 'une équipe joue deux fois dans la même rotation');
+    assert.equal(new Set(ms.map((m) => m.courtId)).size, ms.length);
+    for (const m of ms) { assert.equal(m.status, 'scheduled'); assert.ok(m.referee && !teams.includes(m.referee)); }
+  }
+  // l'équipe qui se reposait dans la 1re rotation ajoutée joue dans la 2e
+  const rest1 = t.teams.map((x) => x.id).filter((id) => !t.matches.some((m) => m.slot === r.added[0] && (m.teamA === id || m.teamB === id)));
+  assert.ok(rest1.every((id) => t.matches.some((m) => m.slot === r.added[1] && (m.teamA === id || m.teamB === id))));
+  assert.equal(E.resolve(t).standings.A.length, 7);
+  // impossible une fois les phases finales commencées
+  t.matches.find((m) => m.phase === 'bracket').status = 'live';
+  assert.ok(E.addRotations(t, 1).error);
+});
+
 test('double élimination 6 équipes : repêchage et grande finale', () => {
   let t = E.newTournament({ teams: teams(6), format: { type: 'double' } });
   t = E.buildSchedule(t);

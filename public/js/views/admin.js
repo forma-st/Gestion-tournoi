@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, qrSvg, download, $, $$ } from '../ui.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -327,7 +327,7 @@ const PANELS = {
     const cur = currentSlot(t);
     const filt = (m) => f === 'all' || m.status === f || (f === 'validate' && m.status === 'done' && t.scoreValidation && !m.validated);
     return html`${rotationPanel(ctx)}<div class="row between" style="margin-top:1rem"><h2 style="margin:0">Matchs</h2>
-      <div class="row"><a class="btn ghost sm" href="#/print/${t.id}/feuilles" target="_blank">🖨 Toutes les feuilles papier</a><a class="btn ghost sm" href="#/print/${t.id}/feuilles?vierge=1" target="_blank">Feuilles vierges</a></div></div><div class="row between">
+      <div class="row">${t.matches.some((m) => m.phase === 'pool') ? html`<button class="btn sm" data-act="rot-add">➕ Ajouter des rotations</button>` : ''}<a class="btn ghost sm" href="#/print/${t.id}/feuilles" target="_blank">🖨 Toutes les feuilles papier</a><a class="btn ghost sm" href="#/print/${t.id}/feuilles?vierge=1" target="_blank">Feuilles vierges</a></div></div><div class="row between">
       <div class="filters" role="group" aria-label="Filtrer les matchs">${Object.entries({ all: 'Tous', live: 'En cours', scheduled: 'À venir', done: 'Terminés', ...(t.scoreValidation ? { validate: 'À valider' } : {}) }).map(([k, l]) => html`<button class="${f === k ? 'on' : ''}" data-act="filter" data-f="${k}" aria-pressed="${f === k ? 'true' : 'false'}">${l}</button>`)}</div></div>
       <div class="row" style="justify-content:flex-end;margin-top:.6rem"><button class="linkbtn small" data-act="slots-all" data-open="1">Tout déplier</button><button class="linkbtn small" data-act="slots-all" data-open="0">Tout replier</button></div>
       ${slots.map((s) => {
@@ -789,6 +789,25 @@ async function onClick(ctx, e) {
         }
       }
       return rr();
+    }
+    case 'rot-add': {
+      const pool = t.matches.filter((m) => m.phase === 'pool' && m.slot != null);
+      const last = Math.max(...pool.map((m) => m.slot));
+      const after = t.matches.some((m) => m.slot != null && m.slot > last);
+      const end = scheduleStats(t).end;
+      const per = t.slotMinutes || 20;
+      const r = await modal({
+        title: 'Ajouter des rotations',
+        body: html`<p style="margin:0">Les nouvelles rotations se jouent <b>après ${slotTitle(t, last)}</b> (${slotTime(t, last)}). Tout ce qui existe est gardé : matchs, scores, horaires déjà annoncés.${after ? ' Les phases finales sont décalées d’autant.' : ''}</p>
+          <label class="f">Nombre de rotations à ajouter<input type="number" name="n" min="1" max="10" step="1" value="1" required inputmode="numeric"></label>
+          <p class="hint" style="margin:0">Fin prévue actuellement : <b>${end}</b>. Chaque rotation ajoute ${per} min. Les équipes qui ont le moins joué passent en priorité, face aux adversaires qu’elles ont le moins rencontrés, en changeant de sport. Les arbitres sont désignés parmi les équipes au repos.</p>`,
+        ok: 'Ajouter',
+      });
+      if (!r) break;
+      let res = null, endAfter = '';
+      await save(ctx, (d) => { res = addRotations(d, r.n); if (res.error) throw new Error(res.error); endAfter = scheduleStats(d).end; }, null);
+      if (res && !res.error) toast(`${plural(res.added.length, 'rotation ajoutée', 'rotations ajoutées')} (${plural(res.matches, 'match', 'matchs')}) · fin prévue ${endAfter}`, 'ok');
+      rr(); break;
     }
     case 'suspense-reveal': case 'suspense-hide':
       await save(ctx, (d) => { d.suspense = { ...(d.suspense || {}), revealed: act === 'suspense-reveal' }; }, act === 'suspense-reveal' ? 'Classement dévoilé sur le grand écran' : 'Classement de nouveau masqué');
