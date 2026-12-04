@@ -64,6 +64,15 @@ Avant chaque publication, lancez `npm run version`, qui recalcule les empreintes
 - Seules des images et des sons peuvent être déposés (logos, son de fin) ; la page n'exécute que ses propres fichiers JavaScript (politique CSP), même si un nom d'équipe ou un lien est piégé.
 - Les erreurs imprévues sont détaillées dans la fenêtre du serveur, jamais montrées aux visiteurs.
 - En ligne, définissez toujours `ADMIN_KEY` (une clé longue) : c'est elle qui protège la création de tournois.
+- Code organisateur à 6 chiffres pour les nouveaux tournois. Au-delà de 200 codes organisateur faux en une heure sur un même tournoi (toutes adresses confondues, compteur partagé sur Vercel), ce code n'ouvre plus rien pendant l'heure : la clé `ADMIN_KEY` et l'ordinateur du serveur gardent la main (`ADMIN_LOCK` change le seuil).
+- Deux rôles ne partagent jamais un code : une équipe qui aurait le code bénévole, buvette ou celui d'une autre équipe en reçoit automatiquement un nouveau (visible dans l'onglet Équipes).
+- Un tournoi supprimé est mis de côté : `data/<id>.supprime-<date>.json.bak`, ou 30 jours dans Redis (`rotation:corbeille:…`).
+- Un enregistrement n'est confirmé au téléphone qu'une fois écrit sur le disque ; un fichier abîmé n'est jamais écrasé (restaurez une copie de `data/sauvegardes`).
+
+### Surveillance
+
+- `GET /api/health` : 200 si le stockage répond, 503 sinon (à brancher sur un service de surveillance).
+- Journal en lignes JSON : sur Vercel, une ligne par requête ; sur l'ordinateur, seulement les erreurs, les blocages et les requêtes lentes (`LOG_REQUESTS=1` pour tout voir). Chaque réponse porte un `x-request-id`.
 
 ### Tests
 

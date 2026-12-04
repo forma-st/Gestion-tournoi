@@ -801,7 +801,7 @@ export function newTournament(over = {}) {
     sponsors: [],
     infos: '',
     status: 'draft',
-    adminPin: pin4(),
+    adminPin: adminPin(),
     version: 1,
     createdAt: new Date().toISOString(),
     ...over,
@@ -815,6 +815,42 @@ export const pin4 = () => {
   if (c?.getRandomValues) { const b = c.getRandomValues(new Uint32Array(1)); return String(1000 + (b[0] % 9000)); }
   return String(1000 + Math.floor(Math.random() * 9000));
 };
+
+/** Code organisateur : 6 chiffres (900 000 possibilités) pour qu'il ne puisse pas être trouvé en essayant. */
+export const adminPin = () => {
+  const c = globalThis.crypto;
+  if (c?.getRandomValues) { const b = c.getRandomValues(new Uint32Array(1)); return String(100000 + (b[0] % 900000)); }
+  return String(100000 + Math.floor(Math.random() * 900000));
+};
+
+/** Codes qui ouvrent un rôle dans ce tournoi (bénévole, buvette, équipes). */
+const rolePins = (t) => new Set([t.volunteerPin, t.buvettePin, ...(t.teams || []).map((x) => x?.pin)].filter((p) => p != null && p !== '').map(String));
+
+/** Nouveau code à 4 chiffres qu'aucun rôle du tournoi n'utilise encore (6 chiffres si les 4 chiffres sont saturés). */
+export function freshPin(t, taken = rolePins(t)) {
+  for (let i = 0; i < 400; i++) { const p = pin4(); if (!taken.has(p)) return p; }
+  for (;;) { const p = adminPin(); if (!taken.has(p)) return p; }
+}
+
+/**
+ * Deux rôles ne partagent jamais un code : un code est vérifié d'abord comme code bénévole, puis comme code
+ * de la première équipe trouvée, donc une équipe au code identique aurait les droits du bénévole ou d'une autre
+ * équipe. Garde le premier détenteur (bénévole et buvette d'abord, puis l'ordre des équipes) et redonne un
+ * code aux équipes suivantes. Renvoie les équipes dont le code a changé.
+ */
+export function dedupePins(t) {
+  const taken = new Set();
+  const changed = [];
+  // Codes bénévole et buvette : choisis par l'organisation, ils ne bougent pas (un code buvette égal au code
+  // bénévole donne seulement la caisse aux bénévoles, qui l'ont déjà).
+  for (const k of ['volunteerPin', 'buvettePin']) if (t[k] != null && t[k] !== '') taken.add(String(t[k]));
+  for (const x of t.teams || []) {
+    if (!x || x.pin == null || x.pin === '') continue;
+    if (taken.has(String(x.pin))) { x.pin = freshPin(t, new Set([...rolePins(t), ...taken])); changed.push({ role: 'team', id: x.id, name: x.name }); }
+    taken.add(String(x.pin));
+  }
+  return changed;
+}
 
 export function makeTeam(name, over = {}) {
   return { id: uid(6), pin: pin4(), level: 2, name, captain: '', email: '', phone: '', players: [], status: 'confirmed', payment: 'unpaid', checkedIn: false, source: 'admin', createdAt: new Date().toISOString(), ...over };

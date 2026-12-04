@@ -6,6 +6,10 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 
 const safeId = (id) => String(id).replace(/[^a-z0-9_-]/gi, '');
+const fail = (msg, code = 500) => Object.assign(new Error(msg), { code });
+const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+/** Codes organisateur faux retenus par tournoi : au-delà de ce nombre, rien de plus n'est noté (le blocage est déjà acquis). */
+const FAILS_CAP = 1000;
 
 export function fileStorage(dir) {
   fs.mkdirSync(dir, { recursive: true });
@@ -13,32 +17,72 @@ export function fileStorage(dir) {
   fs.mkdirSync(mediaDir, { recursive: true });
   const cache = new Map();
   const writing = new Map();
+  const adminFails = new Map(); // id → { seen: Set, t } (un seul processus : la mémoire suffit)
   const file = (id) => path.join(dir, `${safeId(id)}.json`);
   const store = {
     kind: 'file',
     async get(id) {
       if (cache.has(id)) return cache.get(id);
-      try { const t = JSON.parse(await fsp.readFile(file(id), 'utf8')); cache.set(id, t); return t; } catch { return null; }
+      // Seul un fichier absent veut dire « pas de tournoi » : un fichier illisible ou abîmé est une erreur,
+      // sinon on pourrait recréer un tournoi du même nom par-dessus et perdre l'original.
+      let raw;
+      try { raw = await fsp.readFile(file(id), 'utf8'); } catch (e) {
+        if (e.code === 'ENOENT') return null;
+        console.error(`  ⚠️  Lecture impossible de ${file(id)} : ${e.message}`);
+        throw fail('Lecture du tournoi impossible sur cet ordinateur, réessayez');
+      }
+      let t;
+      try { t = JSON.parse(raw); } catch {
+        console.error(`  ⚠️  Fichier abîmé : ${file(id)} (copies récentes dans ${path.join(dir, 'sauvegardes')})`);
+        throw fail('Fichier du tournoi abîmé : restaurez une sauvegarde automatique (dossier data/sauvegardes)');
+      }
+      cache.set(id, t);
+      return t;
     },
     async version(id) { return (await store.get(id))?.version ?? null; },
     async put(t, prev) {
       const cur = cache.get(t.id);
       if (cur && cur !== t && (cur.version || 0) !== prev) return false;
       cache.set(t.id, t);
-      // écriture atomique, sérialisée par tournoi
-      const p = (writing.get(t.id) || Promise.resolve()).then(async () => {
+      // Écriture atomique, sérialisée par tournoi. On attend qu'elle soit sur le disque avant de répondre :
+      // un téléphone ne doit jamais voir « enregistré » pour une donnée qui disparaîtrait au redémarrage.
+      const data = JSON.stringify(t);
+      const p = (writing.get(t.id) || Promise.resolve()).catch(() => {}).then(async () => {
         const tmp = file(t.id) + '.tmp';
-        await fsp.writeFile(tmp, JSON.stringify(t));
+        await fsp.writeFile(tmp, data);
         await fsp.rename(tmp, file(t.id));
-      }).catch((e) => console.error('Écriture impossible', e));
+      });
       writing.set(t.id, p);
+      try { await p; } catch (e) {
+        cache.delete(t.id); // la prochaine lecture repart de ce qui est vraiment sur le disque
+        console.error(`  ⚠️  Écriture impossible de ${file(t.id)} : ${e.message}`);
+        throw fail('Enregistrement impossible sur cet ordinateur (disque plein ?) : rien n’a été perdu sur le téléphone, réessayez', 507);
+      }
       return true;
     },
     async list() {
       const files = (await fsp.readdir(dir)).filter((f) => f.endsWith('.json'));
-      return (await Promise.all(files.map((f) => store.get(f.slice(0, -5))))).filter(Boolean);
+      // un fichier abîmé ne doit pas empêcher d'afficher les autres tournois
+      return (await Promise.all(files.map((f) => store.get(f.slice(0, -5)).catch(() => null)))).filter(Boolean);
     },
-    async remove(id) { cache.delete(id); await fsp.rm(file(id), { force: true }); },
+    /** Suppression : le fichier est mis de côté (id.supprime-<date>.json.bak), jamais effacé. */
+    async remove(id) {
+      cache.delete(id);
+      await (writing.get(id) || Promise.resolve()).catch(() => {});
+      try { await fsp.rename(file(id), path.join(dir, `${safeId(id)}.supprime-${stamp()}.json.bak`)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    },
+    async adminFail(id, value) {
+      const now = Date.now();
+      let b = adminFails.get(id);
+      if (!b || now - b.t > 3600_000) { b = { seen: new Set(), t: now }; adminFails.set(id, b); }
+      if (b.seen.size < FAILS_CAP) b.seen.add(String(value).slice(0, 64));
+      return b.seen.size;
+    },
+    async adminFailCount(id) {
+      const b = adminFails.get(id);
+      return b && Date.now() - b.t <= 3600_000 ? b.seen.size : 0;
+    },
+    async ping() { await fsp.access(dir, fs.constants.W_OK); return true; },
     // Médias (logos, sons) : rangés à part, adressés par leur empreinte → jamais renvoyés avec le tournoi
     async putMedia(hash, dataUrl) {
       const f = path.join(mediaDir, `${safeId(hash)}.txt`);
@@ -48,7 +92,7 @@ export function fileStorage(dir) {
     },
     async getMedia(hash) { try { return await fsp.readFile(path.join(mediaDir, `${safeId(hash)}.txt`), 'utf8'); } catch { return null; } },
     /** Attend la fin des écritures en cours (arrêt propre du serveur). */
-    async flush() { await Promise.all([...writing.values()]); },
+    async flush() { await Promise.allSettled([...writing.values()]); },
   };
   return store;
 }
@@ -62,6 +106,11 @@ if v == ARGV[1] then
   return 1
 end
 return 0`;
+
+// Code organisateur faux pour un tournoi : noté pendant une heure, quel que soit le serveur qui l'a reçu
+const FAIL = `if redis.call('SCARD', KEYS[1]) < tonumber(ARGV[3]) then redis.call('SADD', KEYS[1], ARGV[1]) end
+if redis.call('TTL', KEYS[1]) < 0 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
+return redis.call('SCARD', KEYS[1])`;
 
 /** Redis via l'API REST d'Upstash (intégration « Upstash for Redis » de Vercel) : aucune dépendance. */
 export function redisStorage({ url, token, prefix = 'rotation:' }) {
@@ -96,7 +145,15 @@ export function redisStorage({ url, token, prefix = 'rotation:' }) {
       const docs = await cmd('MGET', ...ids.map(kDoc));
       return docs.filter(Boolean).map((s) => JSON.parse(s));
     },
-    async remove(id) { await cmd('DEL', kDoc(id), kVer(id)); await cmd('SREM', kSet, safeId(id)); },
+    /** Suppression : une copie reste 30 jours (clé corbeille) pour pouvoir revenir en arrière. */
+    async remove(id) {
+      const doc = await cmd('GET', kDoc(id));
+      if (doc) await cmd('SET', `${prefix}corbeille:${safeId(id)}:${stamp()}`, doc, 'EX', String(30 * 86400));
+      await cmd('DEL', kDoc(id), kVer(id)); await cmd('SREM', kSet, safeId(id));
+    },
+    async adminFail(id, value) { return +(await cmd('EVAL', FAIL, '1', `${prefix}af:${safeId(id)}`, String(value).slice(0, 64), '3600', String(FAILS_CAP))) || 0; },
+    async adminFailCount(id) { return +(await cmd('SCARD', `${prefix}af:${safeId(id)}`)) || 0; },
+    async ping() { return (await cmd('PING')) === 'PONG'; },
     async putMedia(hash, dataUrl) { await cmd('SET', `${prefix}m:${safeId(hash)}`, dataUrl, 'NX'); },
     async getMedia(hash) { return cmd('GET', `${prefix}m:${safeId(hash)}`); },
     async flush() {},

@@ -1,6 +1,6 @@
 import { clock } from './time.js';
 import { issueCard, cardSale, findCard, blankCards, cancelSale } from './money.js';
-import { pin4 } from './engine.js';
+import { freshPin, dedupePins } from './engine.js';
 // Couche de données : serveur (temps réel, multi-appareils) ou local (navigateur seul, hors-ligne).
 // La même interface dans les deux cas. En mode serveur, les saisies de score faites hors réseau
 // sont mises en file d'attente et renvoyées automatiquement au retour de la connexion.
@@ -213,6 +213,7 @@ export const store = {
       if (!cur) throw new Error('Tournoi introuvable');
       const next = structuredClone(cur);
       const res = fn(next) || next;
+      if (Array.isArray(res.teams)) dedupePins(res); // deux rôles ne partagent jamais un code
       if (this.mode === 'local') {
         res.version = (cur.version || 0) + 1;
         res.updatedAt = new Date().toISOString();
@@ -389,7 +390,7 @@ export const store = {
       if (t.teams.some((x) => x.name.toLowerCase() === data.name.trim().toLowerCase())) throw new Error('Ce nom d’équipe est déjà pris');
       const full = r.maxTeams && t.teams.filter((x) => x.status === 'confirmed').length >= r.maxTeams;
       const team = {
-        id: Math.random().toString(36).slice(2, 8), pin: pin4(),
+        id: Math.random().toString(36).slice(2, 8), pin: freshPin(t),
         name: data.name.trim(), captain: data.captain, email: data.email, phone: data.phone, players: data.players || [], level: +data.level || 2, comment: data.comment,
         status: full ? 'waitlist' : r.requireValidation ? 'pending' : 'confirmed', payment: r.fee > 0 || (r.barCard?.enabled && data.barOption) ? 'unpaid' : 'free', barOption: !!(r.barCard?.enabled && data.barOption),
         checkedIn: false, source: 'online', createdAt: new Date().toISOString(), ref: `${t.id.slice(0, 3).toUpperCase()}-${Math.random().toString(16).slice(2, 6).toUpperCase()}`,

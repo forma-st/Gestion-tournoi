@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, qrSvg, download, $, $$ } from '../ui.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, pin4, uid, postponeTeam, currentSlot, startRotation, toggleRotation, slotTitle, isFinalsSlot } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, startRotation, toggleRotation, slotTitle, isFinalsSlot } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -829,7 +829,7 @@ async function onClick(ctx, e) {
     case 'rm-logo': await save(ctx, (d) => { delete d.sponsors[+b.dataset.i].logo; }); rr(); break;
     case 'pick-formula': await save(ctx, (d) => { d.format = { type: 'roundrobin', legs: +b.dataset.legs, finalsTop: +b.dataset.top, thirdPlace: true }; }); rr(); break;
     case 'read-all': await save(ctx, (d) => { (d.messages || []).forEach((m) => { m.read = true; }); }); rr(); break;
-    case 'new-vpin': await save(ctx, (d) => { d.volunteerPin = pin4(); }, 'Nouveau code bénévole'); rr(); break;
+    case 'new-vpin': await save(ctx, (d) => { d.volunteerPin = freshPin(d); }, 'Nouveau code bénévole'); rr(); break;
     case 'copy': try { await navigator.clipboard.writeText(b.dataset.text); toast('Lien copié', 'ok'); } catch { toast(b.dataset.text); } break;
 
     case 'generate': {

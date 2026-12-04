@@ -12,7 +12,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { pickStorage } from './storage.js';
 import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale } from './public/js/money.js';
-import { resolve as resolveMatches } from './public/js/engine.js';
+import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -165,7 +165,32 @@ function authFailed(req, ...values) {
   const now = Date.now();
   let b = authFails.get(ip);
   if (!b || now - b.t > AUTH_WINDOW) { b = { seen: new Set(), t: now }; authFails.set(ip, b); }
+  const before = b.seen.size;
   for (const v of values) if (v) b.seen.add(String(v).slice(0, 64));
+  if (before < AUTH_MAX && b.seen.size >= AUTH_MAX && !isLoopback(ip)) logEvent('auth_blocked', { ip });
+}
+
+/**
+ * Deuxième barrière, par tournoi et non par visiteur : la mémoire d'un serveur ne voit pas les essais reçus par
+ * les autres (Vercel en fait tourner plusieurs, et changer d'adresse IP est facile). Les codes organisateur faux
+ * sont donc comptés dans le stockage ; au-delà de ADMIN_LOCK codes différents en une heure, le code organisateur
+ * de ce tournoi n'ouvre plus rien pendant l'heure. La clé organisateur générale et l'ordinateur du serveur
+ * restent utilisables, pour que l'organisation garde la main.
+ */
+const ADMIN_LOCK = +process.env.ADMIN_LOCK || 200;
+
+/** À appeler une fois par requête, avant toute décision : prépare la vérification du code organisateur. */
+async function prepareAdmin(req, t) {
+  const pin = req.headers['x-admin-pin'];
+  req._lock = false;
+  if (!pin || isLocalRequest(req) || isMasterKey(pin)) return;
+  try { req._lock = (await storage.adminFailCount(t.id)) >= ADMIN_LOCK; } catch { req._lock = false; }
+  if (!req._lock && !authBlocked(req) && !pinIs(pin, t.adminPin)) {
+    try {
+      const n = await storage.adminFail(t.id, pin);
+      if (n === ADMIN_LOCK) logEvent('admin_lock', { tid: t.id, ip: clientIp(req) });
+    } catch { /* stockage indisponible : la barrière par visiteur reste */ }
+  }
 }
 
 const isAdmin = (req, t) => {
@@ -173,7 +198,7 @@ const isAdmin = (req, t) => {
   const pin = req.headers['x-admin-pin'], key = req.headers['x-admin-key'];
   let ok = false;
   if ((pin || key) && !authBlocked(req)) {
-    ok = pinIs(pin, t.adminPin) || isMasterKey(key) || isMasterKey(pin);
+    ok = (!req._lock && pinIs(pin, t.adminPin)) || isMasterKey(key) || isMasterKey(pin);
     if (!ok) authFailed(req, pin && `p:${pin}`, key && `k:${key}`);
   }
   req._admin = { t, ok };
@@ -182,6 +207,17 @@ const isAdmin = (req, t) => {
 function safeEq(a, b) {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+// ------------------------------------------------------------------ journal
+/**
+ * Une ligne JSON par événement, lisible par les journaux de Vercel comme par un humain dans le terminal.
+ * Requêtes : toutes sur Vercel (ou avec LOG_REQUESTS=1) ; sur l'ordinateur du gymnase, seulement les erreurs,
+ * les refus pour trop d'essais et les requêtes lentes, pour ne pas noyer la fenêtre pendant le tournoi.
+ */
+const LOG_ALL = IS_VERCEL || process.env.LOG_REQUESTS === '1';
+function logEvent(event, data = {}) {
+  console.log(JSON.stringify({ at: new Date().toISOString(), event, ...data }));
 }
 
 // ------------------------------------------------------------------ temps réel (SSE)
@@ -294,6 +330,18 @@ function checkKey(req) {
 
 const str = (v, max = 120) => String(v ?? '').trim().slice(0, max);
 
+/** Vrai si deux rôles du tournoi (bénévole, buvette, équipes) partagent un code. Rapide : appelé à chaque requête. */
+function pinsClash(t) {
+  const seen = new Set([t.volunteerPin, t.buvettePin].filter((p) => p != null && p !== '').map(String));
+  for (const x of t.teams) {
+    if (!x || x.pin == null || x.pin === '') continue;
+    const p = String(x.pin);
+    if (seen.has(p)) return true;
+    seen.add(p);
+  }
+  return false;
+}
+
 // ------------------------------------------------------------------ API
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // sans "api"
@@ -306,6 +354,12 @@ async function api(req, res, url) {
   }
 
   if (parts[0] === 'ping') return send(res, 200, { ok: true, server: true, lan: lanIps(), port: PORT, time: Date.now(), publicUrl, online: ONLINE(), realtime: !IS_VERCEL, hosted: IS_VERCEL, keyRequired: IS_VERCEL || (!!ADMIN_KEY && !isLocalRequest(req)) });
+
+  // État réel du serveur pour une surveillance externe : le stockage répond-il ?
+  if (parts[0] === 'health' && method === 'GET') {
+    try { await storage.ping(); return send(res, 200, { ok: true, storage: storage.kind }); }
+    catch (e) { logEvent('health_ko', { storage: storage.kind, error: e.message }); return send(res, 503, { ok: false, storage: storage.kind, error: 'Stockage injoignable' }); }
+  }
 
   if (parts[0] === 'events' && IS_VERCEL) return send(res, 204, '');
   if (parts[0] === 'events') {
@@ -347,6 +401,7 @@ async function api(req, res, url) {
     const bad = checkDoc(t);
     if (bad) return send(res, 400, { error: bad });
     if (await load(t.id)) return send(res, 409, { error: 'Ce tournoi existe déjà' });
+    dedupePins(t);
     await extractMedia(t);
     t.version = 0;
     await save(t);
@@ -364,6 +419,14 @@ async function api(req, res, url) {
     const copy = structuredClone(t);
     if (await extractMedia(copy)) { try { t = await save(copy); } catch { /* conflit : ce sera fait à la prochaine lecture */ } }
   }
+  // Tournoi où deux rôles partagent un code (créé avant la vérification) : on redonne un code aux équipes en double
+  if (pinsClash(t)) {
+    const copy = structuredClone(t);
+    const changed = dedupePins(copy);
+    try { t = await save(copy); logEvent('pins_fixed', { tid: t.id, teams: changed.map((c) => c.id) }); } catch (e) { if (e instanceof Conflict) throw e; }
+  }
+  req._admin = null;
+  await prepareAdmin(req, t);
   const action = parts[2];
 
   if (!action && method === 'GET') return send(res, 200, isAdmin(req, t) ? t : publicView(t));
@@ -385,6 +448,7 @@ async function api(req, res, url) {
     if (!next.adminPin) next.adminPin = t.adminPin;
     const bad = checkDoc(next);
     if (bad) return send(res, 400, { error: bad });
+    dedupePins(next);
     await extractMedia(next);
     return send(res, 200, await save(next));
   }
@@ -569,7 +633,7 @@ async function api(req, res, url) {
       status: full ? 'waitlist' : r.requireValidation ? 'pending' : 'confirmed',
       payment: (r.fee || 0) > 0 || (r.barCard?.enabled && b.barOption) ? 'unpaid' : 'free',
       barOption: !!(t.registration?.barCard?.enabled && b.barOption),
-      checkedIn: false, source: 'online', level: Math.min(3, Math.max(1, +b.level || 2)), pin: String(1000 + crypto.randomInt(9000)), createdAt: new Date().toISOString(),
+      checkedIn: false, source: 'online', level: Math.min(3, Math.max(1, +b.level || 2)), pin: freshPin(t), createdAt: new Date().toISOString(),
       ref: `${t.id.slice(0, 3).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
     };
     t.teams.push(team);
@@ -643,6 +707,19 @@ const gzCache = new Map();
 /** Point d'entrée commun : serveur Node (ordinateur) et fonction Vercel. */
 export async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  // Identifiant de requête : repris de Vercel ou du relais s'il existe, renvoyé au client et écrit dans le journal
+  const rid = String(req.headers['x-request-id'] || req.headers['x-vercel-id'] || crypto.randomBytes(6).toString('hex')).slice(0, 80);
+  res.setHeader('x-request-id', rid);
+  const t0 = Date.now();
+  if (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/events')) {
+    res.on('finish', () => {
+      const ms = Date.now() - t0, s = res.statusCode;
+      if (!LOG_ALL && s < 500 && s !== 429 && ms < 1000) return;
+      // jamais la requête complète : le lien d'une carte porte sa clé secrète (?k=…)
+      const p = url.pathname.split('/');
+      logEvent('request', { rid, method: req.method, route: p.slice(0, 5).join('/'), status: s, ms, tid: p[2] === 't' ? p[3] : undefined });
+    });
+  }
   res.gzipOk = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   res.https = IS_VERCEL || (TRUST_PROXY && String(req.headers['x-forwarded-proto'] || '').startsWith('https')) || /^https:/.test(publicUrl) && !isLoopback(req.socket?.remoteAddress);
   // Vercel peut transmettre l'adresse réécrite (/api/index?path=… ou ?id=…) : on retrouve l'adresse d'origine
