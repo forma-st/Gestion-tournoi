@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, qrSvg, download, $, $$ } from '../ui.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -327,7 +327,7 @@ const PANELS = {
     const cur = currentSlot(t);
     const filt = (m) => f === 'all' || m.status === f || (f === 'validate' && m.status === 'done' && t.scoreValidation && !m.validated);
     return html`${rotationPanel(ctx)}<div class="row between" style="margin-top:1rem"><h2 style="margin:0">Matchs</h2>
-      <div class="row">${t.matches.some((m) => m.phase === 'pool') ? html`<button class="btn sm" data-act="rot-add">➕ Ajouter des rotations</button>` : ''}<a class="btn ghost sm" href="#/print/${t.id}/feuilles" target="_blank">🖨 Toutes les feuilles papier</a><a class="btn ghost sm" href="#/print/${t.id}/feuilles?vierge=1" target="_blank">Feuilles vierges</a></div></div><div class="row between">
+      <div class="row">${t.matches.some((m) => m.phase === 'pool') ? html`<button class="btn sm" data-act="rot-add">➕ Ajouter des rotations</button>${new Set(t.courts.map((c) => c.sport)).size > 1 ? html`<button class="btn ghost sm" data-act="rot-vary" title="Changer les équipes de sport à chaque match et éviter de rejouer un adversaire dans le même sport">🔀 Varier les sports</button>` : ''}` : ''}<a class="btn ghost sm" href="#/print/${t.id}/feuilles" target="_blank">🖨 Toutes les feuilles papier</a><a class="btn ghost sm" href="#/print/${t.id}/feuilles?vierge=1" target="_blank">Feuilles vierges</a></div></div><div class="row between">
       <div class="filters" role="group" aria-label="Filtrer les matchs">${Object.entries({ all: 'Tous', live: 'En cours', scheduled: 'À venir', done: 'Terminés', ...(t.scoreValidation ? { validate: 'À valider' } : {}) }).map(([k, l]) => html`<button class="${f === k ? 'on' : ''}" data-act="filter" data-f="${k}" aria-pressed="${f === k ? 'true' : 'false'}">${l}</button>`)}</div></div>
       <div class="row" style="justify-content:flex-end;margin-top:.6rem"><button class="linkbtn small" data-act="slots-all" data-open="1">Tout déplier</button><button class="linkbtn small" data-act="slots-all" data-open="0">Tout replier</button></div>
       ${slots.map((s) => {
@@ -800,13 +800,26 @@ async function onClick(ctx, e) {
         title: 'Ajouter des rotations',
         body: html`<p style="margin:0">Les nouvelles rotations se jouent <b>après ${slotTitle(t, last)}</b> (${slotTime(t, last)}). Tout ce qui existe est gardé : matchs, scores, horaires déjà annoncés.${after ? ' Les phases finales sont décalées d’autant.' : ''}</p>
           <label class="f">Nombre de rotations à ajouter<input type="number" name="n" min="1" max="10" step="1" value="1" required inputmode="numeric"></label>
+          ${new Set(t.courts.map((c) => c.sport)).size > 1 ? html`<label class="check"><input type="checkbox" name="vary" checked> <span><b>Varier aussi les sports des rotations à venir</b> <span class="hint">Pour que chaque équipe change de sport à chaque match et ne rejoue pas un adversaire dans le même sport : les rotations pas encore lancées peuvent changer de terrain ou d’ordre. Les rotations jouées ou en cours ne bougent pas.</span></span></label>` : ''}
           <p class="hint" style="margin:0">Fin prévue actuellement : <b>${end}</b>. Chaque rotation ajoute ${per} min. Les équipes qui ont le moins joué passent en priorité, face aux adversaires qu’elles ont le moins rencontrés, en changeant de sport. Les arbitres sont désignés parmi les équipes au repos.</p>`,
         ok: 'Ajouter',
       });
       if (!r) break;
       let res = null, endAfter = '';
-      await save(ctx, (d) => { res = addRotations(d, r.n); if (res.error) throw new Error(res.error); endAfter = scheduleStats(d).end; }, null);
+      await save(ctx, (d) => {
+        if (r.vary) optimizeSports(d);
+        res = addRotations(d, r.n); if (res.error) throw new Error(res.error);
+        if (r.vary) optimizeSports(d);
+        endAfter = scheduleStats(d).end;
+      }, null);
       if (res && !res.error) toast(`${plural(res.added.length, 'rotation ajoutée', 'rotations ajoutées')} (${plural(res.matches, 'match', 'matchs')}) · fin prévue ${endAfter}`, 'ok');
+      rr(); break;
+    }
+    case 'rot-vary': {
+      if (!(await confirmBox('Varier les sports des rotations à venir ?', 'Chaque équipe changera de sport le plus souvent possible et ne rejouera pas un adversaire dans le même sport. Les rotations pas encore lancées peuvent changer de terrain ou d’ordre (les équipes au repos et les arbitres suivent). Les rotations jouées ou en cours ne bougent pas.', 'Varier les sports', false))) break;
+      let res = null;
+      await save(ctx, (d) => { res = optimizeSports(d); }, null);
+      if (res) toast(res.courts || res.slots ? `Planning amélioré : ${plural(Math.max(res.courts, res.slots), 'match déplacé', 'matchs déplacés')}. Réimprimez les feuilles papier des rotations à venir si besoin.` : 'Le planning à venir varie déjà au mieux les sports', 'ok');
       rr(); break;
     }
     case 'suspense-reveal': case 'suspense-hide':

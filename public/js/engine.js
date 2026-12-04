@@ -402,7 +402,7 @@ function markStaticByes(matches) {
  * - équilibrage des sports : chaque équipe tourne sur les terrains (multisport)
  * - phases finales : après les poules, dans l'ordre des dépendances
  */
-export function schedule(t, matches) {
+export function schedule(t, matches, { quick = false } = {}) {
   const courts = t.courts.filter((c) => c.active !== false);
   const nC = courts.length || 1;
   const pool = matches.filter((m) => m.phase === 'pool');
@@ -448,7 +448,7 @@ export function schedule(t, matches) {
     slot++;
   }
 
-  if (!pinPools) balanceCourts(pool.filter((m) => !m.leg || m.leg === 1), courts);
+  if (!pinPools) balanceCourts(pool.filter((m) => !m.leg || m.leg === 1), courts, quick);
   // Matchs aller-retour (multisport) : chaque manche reprend la 1re en décalant les terrains,
   // donc une même paire ne rejoue jamais le même sport.
   const legs = Math.max(...pool.map((m) => m.leg || 1));
@@ -537,40 +537,76 @@ export function assignReferees(t, matches, onlySlots = null) {
  * Rééquilibrage global (multisport) : recherche par retour arrière d'une affectation
  * des terrains telle que chaque équipe passe au plus ceil(matchs/terrains) fois sur chaque terrain.
  */
-function balanceCourts(pool, courts) {
+function balanceCourts(pool, courts, quick = false) {
   const nC = courts.length;
   if (nC < 2 || nC > 4) return;
   const slots = {};
   for (const m of pool) (slots[m.slot] ??= []).push(m);
-  const list = Object.keys(slots).sort((a, b) => a - b).map((k) => slots[k]);
+  const slotNums = Object.keys(slots).map(Number).sort((a, b) => a - b);
+  const base = slotNums.map((k) => slots[k]);
   const games = {};
   for (const m of pool) for (const x of [m.teamA, m.teamB]) games[x] = (games[x] || 0) + 1;
   const cap = Object.fromEntries(Object.entries(games).map(([k, g]) => [k, Math.ceil(g / nC)]));
-  const cnt = {};
-  const get = (x, c) => cnt[x]?.[c] || 0;
-  const add = (x, c, d) => { cnt[x] ??= {}; cnt[x][c] = get(x, c) + d; };
   const perms = permutations(courts.map((c) => c.id));
-  let budget = 200000;
-  const result = [];
-  const dfs = (i) => {
-    if (i === list.length) return true;
-    if (--budget < 0) return false;
-    const ms = list[i];
-    for (const p of perms) {
-      let ok = true;
-      for (let j = 0; j < ms.length && ok; j++) {
-        const m = ms[j];
-        if (get(m.teamA, p[j]) >= cap[m.teamA] || get(m.teamB, p[j]) >= cap[m.teamB]) ok = false;
+  // Recherche avec élagage : équilibre strict des terrains, et le moins possible d'équipes
+  // qui rejouent sur le même terrain (donc le même sport) que lors de leur match précédent.
+  const search = (list, budget, bound) => {
+    const cnt = {};
+    const get = (x, c) => cnt[x]?.[c] || 0;
+    const add = (x, c, d) => { cnt[x] ??= {}; cnt[x][c] = get(x, c) + d; };
+    let bestCost = bound, best = null;
+    const result = [];
+    const dfs = (i, cost) => {
+      if (cost >= bestCost) return;
+      if (i === list.length) { bestCost = cost; best = result.map((p) => p.slice()); return; }
+      if (--budget < 0 || ((budget & 1023) === 0 && Date.now() > deadline)) { budget = -1; return; }
+      const ms = list[i];
+      const prevCourt = (team) => {
+        for (let k = i - 1; k >= 0 && k >= i - 3; k--) {
+          const j = list[k].findIndex((m) => m.teamA === team || m.teamB === team);
+          if (j >= 0) return result[k][j];
+        }
+        return null;
+      };
+      const prev = ms.map((m) => [prevCourt(m.teamA), prevCourt(m.teamB)]);
+      const same = (p) => ms.reduce((n, m, j) => n + (prev[j][0] === p[j]) + (prev[j][1] === p[j]), 0);
+      const ordered = perms.map((p) => [same(p), p]).sort((a, b) => a[0] - b[0]);
+      for (const [c, p] of ordered) {
+        if (budget < 0 || cost + c >= bestCost) break;
+        let ok = true;
+        for (let j = 0; j < ms.length && ok; j++) {
+          const m = ms[j];
+          if (get(m.teamA, p[j]) >= cap[m.teamA] || get(m.teamB, p[j]) >= cap[m.teamB]) ok = false;
+        }
+        if (!ok) continue;
+        ms.forEach((m, j) => { add(m.teamA, p[j], 1); add(m.teamB, p[j], 1); });
+        result[i] = p;
+        dfs(i + 1, cost + c);
+        ms.forEach((m, j) => { add(m.teamA, p[j], -1); add(m.teamB, p[j], -1); });
       }
-      if (!ok) continue;
-      ms.forEach((m, j) => { add(m.teamA, p[j], 1); add(m.teamB, p[j], 1); });
-      result[i] = p;
-      if (dfs(i + 1)) return true;
-      ms.forEach((m, j) => { add(m.teamA, p[j], -1); add(m.teamB, p[j], -1); });
-    }
-    return false;
+    };
+    dfs(0, 0);
+    return best ? { cost: bestCost, best } : null;
   };
-  if (dfs(0)) list.forEach((ms, i) => ms.forEach((m, j) => { m.courtId = result[i][j]; }));
+  // Ordre des rotations : l'ordre d'origine, puis quelques ordres mélangés (même contenu par rotation),
+  // en gardant celui qui fait le plus changer les équipes de sport d'un match à l'autre.
+  const deadline = Date.now() + (quick ? 40 : 600); // le planning reste instantané, même pour un gros tournoi ; aperçus : au plus vite
+  const maxWait = (list) => {
+    const last = {}; let w = 0;
+    list.forEach((ms, i) => { for (const m of ms) for (const x of [m.teamA, m.teamB]) { if (last[x] != null) w = Math.max(w, i - last[x]); last[x] = i; } });
+    return w;
+  };
+  let pick = search(base, 300000, Infinity), order = base;
+  if (!pick) return;
+  const rand = rng(base.length * 31 + pool.length);
+  for (let it = 0; it < (quick ? 0 : 60) && pick.cost > 0 && Date.now() < deadline; it++) {
+    const cand = base.slice();
+    for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
+    if (maxWait(cand) > maxWait(base)) continue; // pas d'attente plus longue qu'avec l'ordre d'origine
+    const r = search(cand, 20000, pick.cost);
+    if (r && r.cost < pick.cost) { pick = r; order = cand; }
+  }
+  order.forEach((ms, i) => ms.forEach((m, j) => { m.slot = slotNums[i]; m.courtId = pick.best[i][j]; }));
 }
 
 function permutations(arr) {
@@ -917,9 +953,9 @@ export function makeTeam(name, over = {}) {
 }
 
 /** (Re)génère le calendrier d'un tournoi — renvoie le tournoi modifié (copie superficielle). */
-export function buildSchedule(t) {
+export function buildSchedule(t, opts) {
   const { matches, pools, pools2 = null, directPlaces = null } = generateMatches(t);
-  schedule(t, matches);
+  schedule(t, matches, opts);
   return { ...t, matches, pools, pools2, directPlaces, scheduledAt: new Date().toISOString() };
 }
 
@@ -993,11 +1029,105 @@ export function postponeTeam(t, teamId, { minDelay = 1 } = {}) {
   return { moved: [m1.id], from, to: m1.slot, appended: true };
 }
 
+// ---------------------------------------------------------------- Variété des sports (multisport)
+// Coût global d'un planning de championnat : on veut que chaque équipe change de sport d'un match à
+// l'autre, répartisse ses matchs entre les sports, et ne rejoue pas un adversaire dans le même sport.
+const W_PAIR_SPORT = 100, W_CONSEC = 10, W_BAL = 4, W_GAP = 8;
+
+function sportKeyOf(t) {
+  const courts = t.courts || [];
+  const multi = new Set(courts.map((c) => c.sport || 'volley')).size > 1;
+  const map = Object.fromEntries(courts.map((c) => [c.id, multi ? c.sport || 'volley' : c.id]));
+  return (courtId) => map[courtId] ?? courtId;
+}
+
+function sportCost(list, key) {
+  const seq = {}, use = {}, pairs = {}, at = {};
+  let cost = 0;
+  for (const m of list.slice().sort((x, y) => x.slot - y.slot)) {
+    const s = key(m.courtId);
+    for (const x of [m.teamA, m.teamB]) {
+      if (seq[x] === s) cost += W_CONSEC;
+      seq[x] = s;
+      if (at[x] != null && m.slot - at[x] > 2) cost += W_GAP * (m.slot - at[x] - 2) ** 2; // deux repos de suite ou plus
+      at[x] = m.slot;
+      const u = (use[x] ??= {});
+      u[s] = (u[s] || 0) + 1;
+      cost += W_BAL * (2 * u[s] - 1); // somme des carrés, calculée au fil de l'eau
+    }
+    const k = (m.teamA < m.teamB ? m.teamA + '|' + m.teamB : m.teamB + '|' + m.teamA) + '|' + s;
+    if (pairs[k]) cost += W_PAIR_SPORT;
+    pairs[k] = 1;
+  }
+  return cost;
+}
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let x = a; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+}
+
+/** Rotations de championnat pas encore commencées (tous leurs matchs « à jouer »). */
+function openPoolSlots(t) {
+  const bySlot = {};
+  for (const m of t.matches) if (m.slot != null && m.status !== 'bye') (bySlot[m.slot] ??= []).push(m);
+  return Object.keys(bySlot).map(Number).filter((sl) => bySlot[sl].every((m) => m.phase === 'pool' && m.status === 'scheduled' && !m.timer)).sort((a, b) => a - b);
+}
+
+/**
+ * Varie les sports des rotations à venir (pas encore lancées) : les matchs peuvent changer de terrain
+ * dans leur rotation, et deux rotations à venir peuvent échanger leur place, pour que chaque équipe
+ * change de sport d'un match à l'autre et ne rejoue pas un adversaire dans le même sport, sans créer
+ * de longues attentes. Matchs joués ou en cours : jamais touchés. Un changement n'est gardé que s'il améliore.
+ * Renvoie { courts: matchs changés de terrain, slots: matchs changés d'horaire }.
+ */
+export function optimizeSports(t, slots = openPoolSlots(t)) {
+  const none = { courts: 0, slots: 0 };
+  if (t.format?.pinPoolsToCourts) return none;
+  const courts = t.courts.filter((c) => c.active !== false).map((c) => c.id);
+  if (courts.length < 2 || courts.length > 6) return none;
+  const key = sportKeyOf(t);
+  const pool = t.matches.filter((m) => m.phase === 'pool' && m.slot != null && m.status !== 'bye');
+  const orig = new Map(pool.map((m) => [m, [m.courtId, m.slot]]));
+  const perms = permutations(courts);
+  let best = sportCost(pool, key);
+  for (let pass = 0; pass < 4; pass++) {
+    let improved = false;
+    // échanges de rotations à venir (même contenu, horaires échangés)
+    for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) {
+      const A = pool.filter((m) => m.slot === slots[i]), B = pool.filter((m) => m.slot === slots[j]);
+      A.forEach((m) => { m.slot = slots[j]; }); B.forEach((m) => { m.slot = slots[i]; });
+      const c = sportCost(pool, key);
+      if (c < best) { best = c; improved = true; } else { A.forEach((m) => { m.slot = slots[i]; }); B.forEach((m) => { m.slot = slots[j]; }); }
+    }
+    // terrains dans chaque rotation à venir
+    for (const sl of slots) {
+      const ms = pool.filter((m) => m.slot === sl);
+      if (!ms.length || ms.length > courts.length) continue;
+      const cur = ms.map((m) => m.courtId);
+      let bestPerm = null;
+      for (const p of perms) {
+        ms.forEach((m, i) => { m.courtId = p[i]; });
+        const c = sportCost(pool, key);
+        if (c < best) { best = c; bestPerm = p.slice(0, ms.length); }
+      }
+      ms.forEach((m, i) => { m.courtId = bestPerm ? bestPerm[i] : cur[i]; });
+      if (bestPerm) improved = true;
+    }
+    if (!improved) break;
+  }
+  const moved = { courts: 0, slots: 0 };
+  for (const m of pool) { const [c, sl] = orig.get(m); if (c !== m.courtId) moved.courts++; if (sl !== m.slot) moved.slots++; }
+  if (moved.slots && t.referees === 'teams') assignReferees(t, t.matches, slots);
+  return moved;
+}
+
 /**
  * Ajoute n rotations à la fin du championnat (phase de poule), pendant le tournoi, sans toucher
  * aux matchs existants : les rotations suivantes (phases finales) et les pauses sont décalées.
- * Appariements : d'abord les équipes qui ont le moins joué et attendent depuis le plus longtemps,
- * contre l'adversaire le moins rencontré (même poule) ; terrains choisis pour varier les sports.
+ * Chaque nouvelle rotation est choisie parmi de nombreux essais : priorité aux équipes qui ont le
+ * moins joué ou attendent depuis longtemps, adversaire le moins rencontré, et surtout changement
+ * de sport et jamais (si possible) un adversaire déjà rencontré dans ce sport.
  * Renvoie { added: [slots], matches: n } ou { error }.
  */
 export function addRotations(t, n) {
@@ -1017,42 +1147,62 @@ export function addRotations(t, n) {
   for (const m of t.matches) if (m.slot != null && m.slot > last) m.slot += n;
   for (const b of t.breaks || []) if (b.afterSlot >= last) b.afterSlot += n;
   for (const d of t.delays || []) if (d.fromSlot > last) d.fromSlot += n;
-  // État : matchs joués/prévus, dernier passage, rencontres, passages par terrain
+  const key = sportKeyOf(t);
+  const plan = pool.filter((m) => m.status !== 'bye' && m.teamA in poolOf && m.teamB in poolOf);
   const games = Object.fromEntries(ids.map((id) => [id, 0]));
   const lastAt = Object.fromEntries(ids.map((id) => [id, -1]));
   const met = {};
-  const key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-  const usage = {};
-  const use = (team, c) => usage[team]?.[c] || 0;
-  const bump = (team, c) => { usage[team] ??= {}; usage[team][c] = use(team, c) + 1; };
-  for (const m of pool) {
-    if (m.status === 'bye') continue;
-    for (const x of [m.teamA, m.teamB]) if (x in games) { games[x]++; lastAt[x] = Math.max(lastAt[x], m.slot); bump(x, m.courtId); }
-    met[key(m.teamA, m.teamB)] = (met[key(m.teamA, m.teamB)] || 0) + 1;
+  const pk = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  for (const m of plan) {
+    for (const x of [m.teamA, m.teamB]) { games[x]++; lastAt[x] = Math.max(lastAt[x], m.slot); }
+    met[pk(m.teamA, m.teamB)] = (met[pk(m.teamA, m.teamB)] || 0) + 1;
   }
+  const W_MET = 30, W_GAMES = 25, W_WAIT = 15;
+  const nC = courts.length;
+  const perms = nC <= 6 ? permutations(courts.map((c) => c.id)) : null;
   const maxRound = Math.max(0, ...pool.map((m) => m.round || 0));
   const added = [];
   let count = 0;
   for (let k = 1; k <= n; k++) {
     const slot = last + k;
-    const busy = new Set(), chosen = [];
-    const order = ids.slice().sort((a, b) => games[a] - games[b] || lastAt[a] - lastAt[b]);
-    for (const a of order) {
-      if (chosen.length >= courts.length) break;
-      if (busy.has(a)) continue;
-      const opp = order.filter((b) => b !== a && !busy.has(b) && poolOf[b] === poolOf[a])
-        .sort((x, y) => (met[key(a, x)] || 0) - (met[key(a, y)] || 0) || games[x] - games[y] || lastAt[x] - lastAt[y])[0];
-      if (!opp) continue;
-      chosen.push({ teamA: a, teamB: opp }); busy.add(a); busy.add(opp);
+    const rand = rng(slot * 7919 + ids.length);
+    const base = sportCost(plan, key);
+    let best = null;
+    for (let it = 0; it < 250; it++) {
+      // 1) appariements : équipes prioritaires d'abord (moins de matchs, plus longue attente), avec un peu de hasard
+      const order = ids.slice().sort((a, b) => (games[a] - games[b]) * 10 + (lastAt[a] - lastAt[b]) + (rand() - 0.5) * (it ? 6 : 0));
+      const busy = new Set(), pairs = [];
+      for (const a of order) {
+        if (pairs.length >= nC) break;
+        if (busy.has(a)) continue;
+        const cands = order.filter((b) => b !== a && !busy.has(b) && poolOf[b] === poolOf[a]);
+        if (!cands.length) continue;
+        cands.sort((x, y) => (met[pk(a, x)] || 0) - (met[pk(a, y)] || 0) + (rand() - 0.5) * (it ? 1.2 : 0));
+        pairs.push([a, cands[0]]); busy.add(a); busy.add(cands[0]);
+      }
+      if (!pairs.length) break;
+      // 2) terrains : la meilleure permutation pour la variété des sports
+      let bestC = null, bestCost = Infinity;
+      const tryP = (p) => {
+        const extra = pairs.map(([a, b], i) => ({ teamA: a, teamB: b, slot, courtId: p[i] }));
+        const c = sportCost([...plan, ...extra], key) - base;
+        if (c < bestCost) { bestCost = c; bestC = p.slice(0, pairs.length); }
+      };
+      if (perms) perms.forEach(tryP); else tryP(courts.map((c) => c.id));
+      // 3) équité : jouer les équipes en retard de matchs, ne pas laisser attendre trop longtemps
+      let fair = 0;
+      for (const [a, b] of pairs) fair += W_GAMES * (games[a] + games[b]) + W_MET * (met[pk(a, b)] || 0);
+      for (const x of ids) if (!busy.has(x)) fair += W_WAIT * Math.max(0, slot - 1 - lastAt[x]) ** 1.5;
+      const total = bestCost + fair;
+      if (!best || total < best.total) best = { total, pairs, courts: bestC };
     }
-    if (!chosen.length) break;
-    const assign = bestAssignment(chosen, courts, use);
-    chosen.forEach((c, i) => {
-      const courtId = assign[i].id;
-      t.matches.push({ id: `X${slot + 1}-${i + 1}-${uid(3)}`, phase: 'pool', pool: poolOf[c.teamA], round: maxRound + k, teamA: c.teamA, teamB: c.teamB,
-        slot, courtId, token: uid(10), sets: [], status: 'scheduled', added: true });
-      for (const x of [c.teamA, c.teamB]) { games[x]++; lastAt[x] = slot; bump(x, courtId); }
-      met[key(c.teamA, c.teamB)] = (met[key(c.teamA, c.teamB)] || 0) + 1;
+    if (!best) break;
+    best.pairs.forEach(([a, b], i) => {
+      const m = { id: `X${slot + 1}-${i + 1}-${uid(3)}`, phase: 'pool', pool: poolOf[a], round: maxRound + k, teamA: a, teamB: b,
+        slot, courtId: best.courts[i], token: uid(10), sets: [], status: 'scheduled', added: true };
+      t.matches.push(m); plan.push(m);
+      for (const x of [a, b]) { games[x]++; lastAt[x] = slot; }
+      met[pk(a, b)] = (met[pk(a, b)] || 0) + 1;
       count++;
     });
     added.push(slot);

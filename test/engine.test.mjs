@@ -154,6 +154,36 @@ test('ajout de rotations en cours de tournoi : existant intact, finales décalé
   assert.ok(E.addRotations(t, 1).error);
 });
 
+test('variété des sports : nouveau planning multisport, rotations à venir réorganisées sans toucher au joué', () => {
+  const sportsSeq = (t) => {
+    const sp = Object.fromEntries(t.courts.map((c) => [c.id, c.sport]));
+    let consec = 0; const last = {}, pairSp = new Set(); let dup = 0;
+    for (const m of t.matches.filter((x) => x.phase === 'pool').sort((a, b) => a.slot - b.slot)) {
+      for (const x of [m.teamA, m.teamB]) { if (last[x] === sp[m.courtId]) consec++; last[x] = sp[m.courtId]; }
+      const k = [m.teamA, m.teamB].sort().join() + sp[m.courtId]; if (pairSp.has(k)) dup++; pairSp.add(k);
+    }
+    return { consec, dup };
+  };
+  const t = E.buildSchedule(buildDemo('multisport'));
+  const q = sportsSeq(t);
+  assert.equal(q.dup, 0);
+  assert.ok(q.consec <= 6, `trop d'enchaînements dans le même sport : ${q.consec}`);
+  // plan dégradé + 4 rotations jouées : l'optimisation améliore sans toucher au joué
+  for (const m of t.matches.filter((x) => x.phase === 'pool' && x.slot % 2)) m.courtId = t.courts[(t.courts.findIndex((c) => c.id === m.courtId) + 1) % 3].id;
+  for (const m of t.matches.filter((x) => x.slot < 4)) m.status = 'done';
+  const before = structuredClone(t.matches), q0 = sportsSeq(t);
+  E.optimizeSports(t);
+  const q1 = sportsSeq(t);
+  assert.ok(q1.consec < q0.consec && q1.dup <= q0.dup && q1.dup === 0);
+  for (const m of t.matches.filter((x) => x.status === 'done')) { const b = before.find((x) => x.id === m.id); assert.equal(m.slot, b.slot); assert.equal(m.courtId, b.courtId); }
+  for (const s of new Set(t.matches.map((m) => m.slot))) {
+    const ms = t.matches.filter((m) => m.slot === s);
+    const teams = ms.flatMap((m) => [m.teamA, m.teamB]).filter(Boolean);
+    assert.equal(new Set(teams).size, teams.length);
+    assert.equal(new Set(ms.map((m) => m.courtId)).size, ms.length);
+  }
+});
+
 test('double élimination 6 équipes : repêchage et grande finale', () => {
   let t = E.newTournament({ teams: teams(6), format: { type: 'double' } });
   t = E.buildSchedule(t);

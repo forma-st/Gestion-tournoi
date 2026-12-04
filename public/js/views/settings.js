@@ -274,7 +274,7 @@ export function previewDay(t, expectedTeams) {
   const n = Math.max(2, expectedTeams || t.teams.filter((x) => x.status === 'confirmed').length || t.registration.maxTeams || 8);
   const fake = { ...t, teams: t.teams.filter((x) => x.status === 'confirmed').length >= 2 && !expectedTeams ? t.teams : Array.from({ length: n }, (_, i) => makeTeam(`É${i + 1}`, { seed: i + 1 })) };
   let s;
-  try { s = buildSchedule(fake); } catch { return null; }
+  try { s = buildSchedule(fake, { quick: true }); } catch { return null; }
   const st = scheduleStats(s);
   const per = Object.values(st.perTeam);
   const minM = per.length ? Math.min(...per) : 0, maxM = per.length ? Math.max(...per) : 0;

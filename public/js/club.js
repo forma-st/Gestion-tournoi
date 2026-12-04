@@ -93,7 +93,7 @@ export function suggestFormats(t, nTeams) {
   const res = [];
   for (const f of cands) {
     try {
-      const s = buildSchedule({ ...t, teams: fakeTeams, format: f });
+      const s = buildSchedule({ ...t, teams: fakeTeams, format: f }, { quick: true });
       const st = scheduleStats(s);
       const finish = start + st.slots * (t.slotMinutes || 20) + (t.breaks || []).filter((b) => b.afterSlot < st.slots - 1).reduce((a, b) => a + b.minutes, 0);
       const per = Object.values(st.perTeam);
