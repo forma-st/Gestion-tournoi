@@ -91,6 +91,22 @@ test('points FIVB : 3-2 = 2 pts / 1 pt', () => {
   assert.deepEqual(st.map((r) => r.rankPts), [2, 1]);
 });
 
+test('handicap au classement : points retirés, total négatif possible, ordre recalculé', () => {
+  const t = E.newTournament({ teams: teams(2), format: { type: 'roundrobin' }, scoring: { ...E.SCORING_PRESETS['volley-3x25'] } });
+  const s = E.buildSchedule(t);
+  s.matches[0].sets = [[25, 20], [25, 20], [25, 20]];
+  s.matches[0].status = 'done';
+  const win = s.matches[0].teamA, lose = s.matches[0].teamB;
+  s.teams.find((x) => x.id === win).handicap = -5;
+  s.teams.find((x) => x.id === lose).handicap = '-2';
+  const st = E.resolve(s).standings.A;
+  assert.deepEqual(st.map((r) => [r.team, r.rankPts, r.handicap]), [[win, -2, -5], [lose, -2, -2]]);
+  s.teams.find((x) => x.id === lose).handicap = 0;
+  const st2 = E.resolve(s).standings.A;
+  assert.deepEqual(st2.map((r) => [r.team, r.rankPts]), [[lose, 0], [win, -2]]);
+  assert.equal(st2[0].handicap, undefined);
+});
+
 test('double élimination 6 équipes : repêchage et grande finale', () => {
   let t = E.newTournament({ teams: teams(6), format: { type: 'double' } });
   t = E.buildSchedule(t);

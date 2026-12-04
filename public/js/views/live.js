@@ -2,7 +2,7 @@ import { store } from '../store.js';
 import { netBadge } from './shell.js';
 import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, qrSvg, clubMark, $ } from '../ui.js';
 import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS } from '../engine.js';
-import { courtsInPlay, courtTile, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
+import { courtsInPlay, courtTile, hcap, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
 import { charityOf } from './bar.js';
 import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } from '../rules.js';
@@ -176,7 +176,7 @@ function buildPanels(ctx) {
   for (const [L, rows] of Object.entries(standings)) {
     if (!rows.some((r) => r.played)) continue;
     const top = rows.slice(0, 10);
-    out.push({ title: t.format.type === 'roundrobin' ? 'Classement' : `Classement · poule ${L}`, body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">Diff</th></tr></thead><tbody>${top.map((r) => html`<tr><td class="num">${r.rank}</td><td>${teamName(t, r.team)}</td><td class="n num" style="color:var(--ball)">${r.rankPts}</td><td class="n">${r.played}</td><td class="n">${r.won}</td><td class="n">${r.ptsFor - r.ptsAgainst > 0 ? '+' : ''}${r.ptsFor - r.ptsAgainst}</td></tr>`)}</tbody></table>` });
+    out.push({ title: t.format.type === 'roundrobin' ? 'Classement' : `Classement · poule ${L}`, body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">Diff</th></tr></thead><tbody>${top.map((r) => html`<tr><td class="num">${r.rank}</td><td>${teamName(t, r.team)}</td><td class="n num" style="color:var(--ball)">${r.rankPts}${hcap(t, r)}</td><td class="n">${r.played}</td><td class="n">${r.won}</td><td class="n">${r.ptsFor - r.ptsAgainst > 0 ? '+' : ''}${r.ptsFor - r.ptsAgainst}</td></tr>`)}</tbody></table>` });
   }
 
   const br = t.matches.filter((m) => m.phase === 'bracket' && m.status !== 'bye' && !resolved[m.id]?.skip).sort((a, b) => a.slot - b.slot);

@@ -709,3 +709,9 @@ body:has(main.sheet) .toasts { bottom: auto; top: calc(env(safe-area-inset-top) 
 .op-cancelled td { color: var(--muted); text-decoration: line-through; }
 .op-cancelled td:last-child { text-decoration: none; }
 @media (max-width: 560px) { .till-kpis { grid-template-columns: 1fr; } .till { grid-template-columns: 1fr 1fr; } .till .till-go { grid-column: 1 / -1; } }
+/* Handicap au classement */
+.hcap { font-size: .62em; font-weight: 700; margin-left: .2em; vertical-align: super; }
+.hcap.neg { color: #E5484D; }
+.hcap.pos { color: #2FA36B; }
+.hcapset { border: 1px solid var(--line, #ddd); border-radius: 10px; padding: .5rem .75rem .65rem; margin: 0; }
+.hcapset legend { font-weight: 600; padding: 0 .3rem; }

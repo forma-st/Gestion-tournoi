@@ -283,7 +283,7 @@ const PANELS = {
       <table class="t">
         <thead><tr><th>Équipe</th><th>Capitaine</th><th>Niveau</th><th>Statut</th>${fee ? html`<th>Paiement</th>` : ''}<th>Arrivée</th><th>PIN</th><th></th></tr></thead>
         <tbody>${teams.map((x) => html`<tr data-team="${x.id}" style="${x.status === 'withdrawn' ? 'opacity:.5' : ''}">
-          <td><span class="teamname">${x.name}</span>${x.source === 'online' ? html` <span class="pill small">en ligne</span>` : ''}<br><span class="hint">${plural(x.players?.length || 0, 'joueur')}${x.ref ? ` · réf. ${x.ref}` : ''}</span></td>
+          <td><span class="teamname">${x.name}</span>${x.source === 'online' ? html` <span class="pill small">en ligne</span>` : ''}${+x.handicap ? html` <span class="pill small ${x.handicap < 0 ? 'loss' : 'win'}" title="${x.handicapReason || 'Ajustement au classement'}">${x.handicap > 0 ? '+' : ''}${x.handicap} pt${Math.abs(x.handicap) > 1 ? 's' : ''} au classement</span>` : ''}<br><span class="hint">${plural(x.players?.length || 0, 'joueur')}${x.ref ? ` · réf. ${x.ref}` : ''}</span></td>
           <td>${x.captain}<br><span class="hint">${x.phone || x.email || ''}</span></td>
           <td><select data-team-field="level" style="min-width:70px" aria-label="Niveau de ${x.name}">${[1, 2, 3].map((l) => html`<option value="${l}" ${+x.level === l ? raw('selected') : ''}>${l}</option>`)}</select></td>
           <td><select data-team-field="status" aria-label="Statut de ${x.name}">${Object.entries({ confirmed: 'Confirmée', pending: 'À valider', waitlist: 'Liste d’attente', withdrawn: 'Désistée' }).map(([k, l]) => html`<option value="${k}" ${x.status === k ? raw('selected') : ''}>${l}</option>`)}</select></td>
@@ -937,12 +937,16 @@ async function editTeam(ctx, x) {
     title: x ? `Modifier « ${x.name} »` : 'Nouvelle équipe',
     body: html`<label class="f">Nom de l’équipe<input type="text" name="name" required maxlength="40" value="${x?.name || ''}"></label>
       <div class="grid2"><label class="f">Capitaine<input type="text" name="captain" value="${x?.captain || ''}"></label><label class="f">Téléphone<input type="tel" name="phone" value="${x?.phone || ''}"></label></div>
-      <div class="grid2"><label class="f">E-mail<input type="email" name="email" value="${x?.email || ''}"></label><label class="f">Niveau<select name="level">${[[1, '1 · Confirmé'], [2, '2 · Intermédiaire'], [3, '3 · Débutant']].map(([v, l]) => html`<option value="${v}" ${(x?.level || 2) === v ? raw('selected') : ''}>${l}</option>`)}</select></label></div>
-      <label class="f">Joueurs <span class="hint">Un par ligne</span><textarea name="players" rows="4">${(x?.players || []).join('\n')}</textarea></label>`,
+      <div class="grid2"><label class="f">E-mail<input type="text" inputmode="email" autocomplete="off" name="email" value="${x?.email || ''}"></label><label class="f">Niveau<select name="level">${[[1, '1 · Confirmé'], [2, '2 · Intermédiaire'], [3, '3 · Débutant']].map(([v, l]) => html`<option value="${v}" ${(x?.level || 2) === v ? raw('selected') : ''}>${l}</option>`)}</select></label></div>
+      <label class="f">Joueurs <span class="hint">Un par ligne</span><textarea name="players" rows="4">${(x?.players || []).join('\n')}</textarea></label>
+      <fieldset class="hcapset"><legend>Handicap au classement</legend>
+        <div class="grid2"><label class="f">Points <span class="hint">−3 retire 3 points, +2 en ajoute 2</span><input type="number" name="handicap" step="1" min="-999" max="999" inputmode="numeric" value="${+x?.handicap || 0}"></label>
+        <label class="f">Motif <span class="hint">Affiché sous le classement</span><input type="text" name="handicapReason" maxlength="60" placeholder="Ex. retard, carton, fair-play" value="${x?.handicapReason || ''}"></label></div>
+        <p class="hint" style="margin:0">S’ajoute aux points gagnés en match : le total peut devenir négatif. 0 pour aucun handicap.</p></fieldset>`,
     ok: x ? 'Enregistrer' : 'Ajouter l’équipe',
   });
   if (!r) return;
-  const data = { name: r.name.trim(), captain: r.captain, phone: r.phone, email: r.email, level: +r.level, players: r.players.split('\n').map((s) => s.trim()).filter(Boolean) };
+  const data = { name: r.name.trim(), captain: r.captain, phone: r.phone, email: r.email, level: +r.level, players: r.players.split('\n').map((s) => s.trim()).filter(Boolean), handicap: Math.max(-999, Math.min(999, Math.round(+r.handicap || 0))), handicapReason: (r.handicapReason || '').trim().slice(0, 60) };
   await save(ctx, (d) => {
     if (d.teams.some((y) => y.id !== x?.id && y.name.toLowerCase() === data.name.toLowerCase())) throw new Error('Ce nom d’équipe existe déjà');
     if (x) Object.assign(d.teams.find((y) => y.id === x.id), data);

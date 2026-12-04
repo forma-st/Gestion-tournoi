@@ -739,6 +739,12 @@ function compareRows(x, y) {
     ratio(y.ptsFor, y.ptsAgainst) - ratio(x.ptsFor, x.ptsAgainst);
 }
 
+/** Points de handicap (négatif) ou de bonus (positif) d'une équipe, bornés à ±999. */
+export function handicapOf(t, id) {
+  const v = Math.round(Number(t.teams?.find((x) => x.id === id)?.handicap) || 0);
+  return Math.max(-999, Math.min(999, v));
+}
+
 export function poolStandings(t, L, ids, entries) {
   const rows = Object.fromEntries(ids.map((id) => [id, { team: id, played: 0, won: 0, drawn: 0, lost: 0, setsFor: 0, setsAgainst: 0, ptsFor: 0, ptsAgainst: 0, rankPts: 0, form: [] }]));
   entries ??= t.matches.filter((m) => m.phase === 'pool' && m.pool === L && m.status === 'done').map((m) => ({ m, a: m.teamA, b: m.teamB }));
@@ -762,6 +768,11 @@ export function poolStandings(t, L, ids, entries) {
     h2h[`${tB}|${tA}`] = h2h[`${tA}|${tB}`];
   }
   const list = Object.values(rows);
+  // Handicap (ou bonus) fixé par l'organisateur : s'ajoute aux points du classement, peut rendre le total négatif.
+  for (const r of list) {
+    const h = handicapOf(t, r.team);
+    if (h) { r.handicap = h; r.rankPts += h; }
+  }
   list.sort((x, y) =>
     y.rankPts - x.rankPts ||
     y.won - x.won ||
