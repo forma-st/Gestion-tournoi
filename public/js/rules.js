@@ -68,7 +68,7 @@ export function tournamentRules(t) {
   }
   if (t.charity?.enabled) {
     const c = t.charity;
-    out.push({ icon: '💛', title: `Pour le ${c.label || 'cagnotte'}`, text: `${c.includeFees ? 'Les inscriptions' : ''}${c.includeFees && c.includeBuvette ? ' et ' : ''}${c.includeBuvette ? 'la buvette' : ''}${c.includeFees || c.includeBuvette ? ' sont reversées. ' : ''}${filRougeOn(c) && +c.pointPledge ? `Chaque point marqué rapporte ${eur(c.pointPledge)}. ` : ''}${c.goal ? `Objectif : ${eur(c.goal)}.` : ''}`.trim() });
+    out.push({ icon: '💛', title: `Pour le ${c.label || 'cagnotte'}`, text: `${c.includeFees ? 'Les inscriptions' : ''}${c.includeFees && c.includeBuvette ? ' et ' : ''}${c.includeBuvette ? 'la buvette' : ''}${c.includeFees || c.includeBuvette ? ' sont reversées. ' : ''}${filRougeOn(c) && +c.pointPledge ? `Chaque point marqué rapporte ${eur(c.pointPledge)}. ` : ''}${c.goal && !c.hidden ? `Objectif : ${eur(c.goal)}.` : ''}`.trim() });
   }
   if (t.infos) out.push({ icon: 'ℹ️', title: 'À savoir', text: t.infos });
   return out;

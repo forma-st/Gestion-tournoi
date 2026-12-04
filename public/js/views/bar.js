@@ -8,11 +8,13 @@ const CATS = ['Boissons', 'Snacks', 'Sucré', 'Salé', 'Autre'];
 const CAT_COLORS = { Boissons: '#00A6D6', Snacks: '#F2545B', Sucré: '#8E6CEF', Salé: '#FF8C42', Autre: '#3BB273' };
 
 export const charityOf = (t) => t._charity || charityTotals(t);
+/** Cagnotte visible du public (portail, grand écran, affiches) : active et pas masquée par l'organisation. */
+export const charityShown = (t) => !!t.charity?.enabled && !t.charity.hidden;
 
 // ------------------------------------------------------------------ widget cagnotte (portail, promo)
 export function charityCard(t, { donate = true } = {}) {
   const c = t.charity;
-  if (!c?.enabled) return '';
+  if (!charityShown(t)) return '';
   const x = charityOf(t);
   return html`<div class="card stack dark" style="background:var(--ink);color:#fff">
     <h3 style="color:var(--ball);margin:0">${c.label || 'Cagnotte solidaire'}</h3>
@@ -615,7 +617,8 @@ export function adminCagnotte(ctx) {
   const fs = feesSummary(t);
   const pending = (c.donations || []).filter((d) => !d.validated && !d.rejected);
   return html`<div class="stack">
-    <div class="row between"><h2 style="margin:0">Cagnotte ${c.label}</h2><a class="btn ghost" href="#/live/${t.id}" target="_blank">Voir sur le grand écran</a></div>
+    <div class="row between"><h2 style="margin:0">Cagnotte ${c.label}</h2>${c.hidden ? '' : html`<a class="btn ghost" href="#/live/${t.id}" target="_blank">Voir sur le grand écran</a>`}</div>
+    <label class="check card flat" style="padding:.6rem .8rem"><input type="checkbox" data-path="charity.hidden" ${c.hidden ? raw('checked') : ''}> <span><b>Masquer la cagnotte au public</b> <span class="hint">Plus de montant ni de panneau sur le grand écran, le portail et les affiches. Les dons et le suivi restent ici.</span></span></label>
     <div class="kpis">
       <div class="kpi" style="background:var(--ink);color:#fff"><div class="v" style="color:var(--ball)">${euros(x.total)}</div><div class="l" style="color:#fff;opacity:.8">${x.goal ? `${Math.round(x.pct)} % de l’objectif (${euros(x.goal)})` : 'collectés'}</div></div>
       <div class="kpi"><div class="v">${euros(x.don)}</div><div class="l">dons validés${x.pending ? ` · ${x.pending} à vérifier` : ''}</div></div>

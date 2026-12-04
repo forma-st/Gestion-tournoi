@@ -2,7 +2,7 @@
 // Chaque fichier a son empreinte (FILES) : à la publication d'une nouvelle version, seuls les fichiers
 // modifiés sont retéléchargés ; les autres sont repris de la version précédente gardée sur l'appareil.
 // FILES et VERSION sont recalculés par « npm run version » (et vérifiés par « npm test »).
-const VERSION = 'd039972f27e2';
+const VERSION = 'caaea0644e1c';
 const FILES = {
   'index.html': 'd5e92ce1f64d',
   'css/app.css': '3f767cab13bc',
@@ -19,17 +19,17 @@ const FILES = {
   'js/demo.js': '82ff1e68b7cf',
   'js/engine.js': '8c7468e4e0bd',
   'js/money.js': '2bfaad7cf0be',
-  'js/rules.js': '143fb1205a70',
+  'js/rules.js': '009476ccb298',
   'js/sound.js': '5e099fd9b3ae',
   'js/store.js': '4442924dc9a8',
   'js/time.js': '429429d4c429',
   'js/ui.js': '5d276ec77091',
   'js/views/admin.js': 'f68fd7a43d50',
-  'js/views/bar.js': '7e8b64e9ff6b',
+  'js/views/bar.js': 'fc800e7a6597',
   'js/views/components.js': 'c67f10d03ee2',
   'js/views/home.js': '95e80a58e79c',
-  'js/views/live.js': 'a26b7cde5e55',
-  'js/views/portal.js': 'b7c0ab913b71',
+  'js/views/live.js': 'e6ba79fd4c75',
+  'js/views/portal.js': '2c33766e3302',
   'js/views/print.js': '144278424d37',
   'js/views/promo.js': '896a28ca27cd',
   'js/views/settings.js': 'a6a36404eac6',

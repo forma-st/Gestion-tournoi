@@ -3,7 +3,7 @@ import { activeSponsors, sponsorBadge, clubMark, html, raw, toast, modal, fmtDat
 import { BYE, slotTime, slotTitle } from '../engine.js';
 import { matchRow, rankingsView, startTimers, standingsTable, gameRulesBox } from './components.js';
 import { playedSports } from '../rules.js';
-import { charityCard, declareDonation } from './bar.js';
+import { charityCard, charityShown, declareDonation } from './bar.js';
 import { tournamentRules, appSteps } from '../rules.js';
 
 const TABS = [['matchs', 'Matchs', 'list'], ['classement', 'Classement', 'trophy'], ['infos', 'Infos', 'info'], ['buvette', 'Buvette', 'cup']];
@@ -184,7 +184,7 @@ function buvette(ctx) {
       <p style="margin:0">Achetez une carte à la buvette : ${packs.map((p) => `${euros(p.price)} = ${p.points} points`).join(' · ')}. Vous payez ensuite en points, sans monnaie.</p>
       ${mine ? html`<a class="btn ball" href="#/carte/${t.id}/${mine.code}?k=${mine.key}">Ma carte ${mine.code}</a>` : html`<p class="hint" style="margin:0">Votre carte s’ouvre ici quand vous scannez son QR code.</p>`}</div>` : ''}
     <div class="card"><h3>Buvette</h3><table class="t"><tbody>${items.map((b) => html`<tr><td>${b.name}</td>${pc ? html`<td class="n num" style="font-size:1.2rem;color:var(--court)">${b.points ?? Math.ceil(+b.price || 0)} pts</td>` : ''}<td class="n num" style="font-size:1.2rem">${euros(b.price)}</td></tr>`)}</tbody></table>
-    ${ctx.t.charity?.enabled ? html`<p class="hint" style="margin:.75rem 0 0">Les bénéfices de la buvette sont reversés au ${ctx.t.charity.label}.</p>` : ''}</div>`;
+    ${charityShown(ctx.t) ? html`<p class="hint" style="margin:.75rem 0 0">Les bénéfices de la buvette sont reversés au ${ctx.t.charity.label}.</p>` : ''}</div>`;
 }
 
 /** Alerte (toast + vibration + notification) quand le match de l'équipe approche. */

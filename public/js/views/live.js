@@ -4,7 +4,7 @@ import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, score
 import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS } from '../engine.js';
 import { courtsInPlay, courtTile, hcap, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
-import { charityOf } from './bar.js';
+import { charityOf, charityShown } from './bar.js';
 import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } from '../rules.js';
 
 let panelIdx = 0;
@@ -17,7 +17,7 @@ export async function view(ctx) {
   const courts = only ? t.courts.filter((c) => c.id === only) : courtsInPlay(ctx);
   const panels = buildPanels(ctx);
   const p = panels[panelIdx % panels.length];
-  const ch = t.charity?.enabled ? charityOf(t) : null;
+  const ch = charityShown(t) ? charityOf(t) : null;
   const last = t.matches.filter((m) => m.status === 'done' && m.finishedAt).sort((a, b) => b.finishedAt.localeCompare(a.finishedAt)).slice(0, 4);
   const ann = (t.announcements || []).at(-1);
   const annFresh = ann && Date.now() - new Date(ann.at).getTime() < 15 * 60000;
@@ -182,7 +182,7 @@ function buildPanels(ctx) {
   const br = t.matches.filter((m) => m.phase === 'bracket' && m.status !== 'bye' && !resolved[m.id]?.skip).sort((a, b) => a.slot - b.slot);
   if (br.length) out.push({ title: 'Phases finales', body: html`${br.slice(-8).map((m) => { const s = sides(t, m, resolved); const sc = scoreText(t, m); return html`<div class="up"><span class="num">${m.status === 'done' ? sc.main : matchTime(t, m)}</span><span></span><span><b style="${s.winner === s.a ? 'color:var(--ball)' : ''}">${s.nameA}</b> – <b style="${s.winner === s.b ? 'color:var(--ball)' : ''}">${s.nameB}</b> <span style="opacity:.6">· ${m.label}</span></span></div>`; })}` });
 
-  const ch = t.charity?.enabled ? charityOf(t) : null;
+  const ch = charityShown(t) ? charityOf(t) : null;
   if (ch) {
     out.push({ title: `Cagnotte ${t.charity.label || ''}`, body: html`<div class="num" style="font-size:8vh;color:var(--ball);line-height:1">${euros(ch.total)}</div>
       ${ch.next ? html`<p style="font-size:2.3vh;margin:1vh 0">Prochain défi à <b style="color:var(--ball)">${euros(ch.next.amount)}</b> : ${ch.next.label}</p>` : ''}
