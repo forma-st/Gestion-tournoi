@@ -217,7 +217,7 @@ export function sectionRules(t) {
       <label class="f">Arbitrage ${sel('referees', t.referees || 'none', { teams: 'Par les équipes au repos (sur tous les terrains si une seule est libre)', none: 'Auto-arbitrage / bénévoles' })}</label>
       <label class="check" style="align-self:end"><input type="checkbox" data-path="scoreValidation" ${t.scoreValidation ? raw('checked') : ''}> Valider chaque score avant publication</label>
     </div>
-    ${t.scoring.mode === 'time' || t.courts.some((c) => c.scoring?.mode === 'time') ? html`<label class="f">Chrono des matchs au temps ${sel('timerControl', t.timerControl || 'organizer', { organizer: 'Géré par l’organisation (« Lancer la rotation » démarre tous les matchs)', players: 'Géré par les joueurs sur chaque feuille de match' })}</label>` : ''}
+    ${t.scoring.mode === 'time' || t.courts.some((c) => c.scoring?.mode === 'time') ? html`<label class="f">Chrono des matchs au temps ${sel('timerControl', t.timerControl || 'organizer', { organizer: 'Géré par l’organisation (« Lancer la rotation » démarre tous les matchs)', players: 'Géré par les joueurs sur chaque feuille de match' })}</label>` : ''}
     <div class="card flat stack">
       <label class="check"><input type="checkbox" data-path="openScoring" ${t.openScoring ? raw('checked') : ''}> <span><b>Saisie libre des scores</b> : chaque joueur peut tenir le score de son match depuis son téléphone, sans code. <span class="hint">Idéal entre amis. Décochez pour un tournoi officiel : il faudra alors le QR du terrain, le PIN de l’équipe ou le code bénévole.</span></span></label>
     </div>

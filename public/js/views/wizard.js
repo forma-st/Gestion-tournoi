@@ -159,7 +159,7 @@ export async function wizardView(ctx) {
       <nav class="stepper" aria-label="Étapes">${STEPS.map((s, i) => html`<a href="#/new/${s.key}" class="${i === idx ? 'on' : i < idx ? 'done' : ''}" ${i === idx ? raw('aria-current="step"') : ''}><b>${i < idx ? '✓' : i + 1}</b>${s.label}</a>`)}</nav>
       <div class="wizard section" style="margin-top:1.2rem">
         <form class="card stack" id="wform" data-nosubmit>
-          <div><span class="small muted">Étape ${idx + 1} sur ${STEPS.length}${t._template && t._template !== 'vide' ? ` · modèle « ${TEMPLATES[t._template]?.label} »` : ''}</span><h2 style="margin:.2rem 0 0">${step.label}</h2></div>
+          <div><span class="small muted">Étape ${idx + 1} sur ${STEPS.length}${t._template && t._template !== 'vide' ? ` · modèle « ${TEMPLATES[t._template]?.label} »` : ''}</span><h2 style="margin:.2rem 0 0">${step.label}</h2></div>
           ${step.body(t)}
           <div class="row between" style="margin-top:.5rem">
             ${idx > 0 ? html`<a class="btn ghost" href="#/new/${STEPS[idx - 1].key}">Précédent</a>` : html`<a class="btn ghost" href="#/">Changer de modèle</a>`}

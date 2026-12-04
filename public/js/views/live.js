@@ -33,7 +33,7 @@ export async function view(ctx) {
       <div class="tvmain" style="${only ? 'grid-template-columns:1fr' : ''}">
         <section class="tvcourts" aria-label="Terrains">${courts.map((c) => courtTile(ctx, c, { big: true, qr: c.token || t.openScoring ? `${store.baseUrl()}#/court/${t.id}/${c.id}${c.token ? `?k=${c.token}` : ''}` : '' }))}</section>
         ${only ? '' : html`<section class="tvside fade-in" aria-live="polite"><h2>${p.title}</h2><div style="flex:1;min-height:0;overflow:hidden">${p.body}</div>
-          <div class="row" style="gap:1.6vw;margin-top:1.2vh;align-items:center;flex-wrap:nowrap;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1.2vh 1.2vw"><div style="width:19vh;flex:none">${qrSvg(portal)}</div><div style="font-size:2.3vh;line-height:1.3;flex:1;min-width:0"><b style="font-size:2.8vh;font-family:var(--display)">Vos matchs sur votre téléphone</b><br>Scannez, puis « Je suis une équipe »</div></div></section>`}
+          <div class="row" style="gap:1.6vw;margin-top:1.2vh;align-items:center;flex-wrap:nowrap;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1.2vh 1.2vw"><div style="width:19vh;flex:none">${qrSvg(portal)}</div><div style="font-size:2.3vh;line-height:1.3;flex:1;min-width:0"><b style="font-size:2.8vh;font-family:var(--display)">Vos matchs sur votre téléphone</b><br>Scannez, puis « Je suis une équipe »</div></div></section>`}
       </div>
       <footer class="tvticker">${annFresh ? html`<b>📣</b><span>${ann.text}</span>`
         : last.length ? html`<b>Derniers résultats</b>${last.map((m) => { const s = sides(t, m, ctx.resolved); return html`<span>${s.nameA} <b class="num">${scoreText(t, m).main}</b> ${s.nameB}</span>`; })}`
@@ -146,7 +146,7 @@ function buildPanels(ctx) {
       ${ch.next ? html`<p style="font-size:2.3vh;margin:1vh 0">Prochain défi à <b style="color:var(--ball)">${euros(ch.next.amount)}</b> : ${ch.next.label}</p>` : ''}
       ${ch.reached.length ? html`<p style="font-size:1.9vh;opacity:.8;margin:0 0 1vh">✔ ${ch.reached.map((m) => m.label).join(' · ')}</p>` : ''}
       ${ch.pledgeOn ? html`<p style="font-size:2.1vh;margin:0 0 1vh">🏐 Chaque point = ${euros(t.charity.pointPledge)}${t.charity.pledgeSponsor ? ` (${t.charity.pledgeSponsor})` : ''} : ${ch.points} points, ${euros(ch.pledge)}</p>` : ''}
-      <div class="tvdon">${ch.feed.slice(0, 5).map((d) => html`<div><span>💛 ${d.name}${d.message ? html` <i style="opacity:.7">« ${d.message} »</i>` : ''}</span><b>${euros(d.amount)}</b></div>`)}</div>
+      <div class="tvdon">${ch.feed.slice(0, 5).map((d) => html`<div><span>💛 ${d.name}${d.message ? html` <i style="opacity:.7">« ${d.message} »</i>` : ''}</span><b>${euros(d.amount)}</b></div>`)}</div>
       <div class="row" style="gap:1.2vw;margin-top:1.5vh;align-items:center;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1vh 1vw"><div style="width:16vh;flex:none">${qrSvg(`${store.baseUrl()}#/don/${t.id}`)}</div><div style="font-size:2.2vh"><b style="font-family:var(--display);font-size:2.8vh">Scannez pour donner</b><br>Paiement au club, qui reverse au ${t.charity.label || 'profit de la cause'}</div></div>` });
   }
   const steps = appSteps(t);

@@ -227,7 +227,7 @@ export function buildDoubleElim(seeds, { bracketId = 'de', name = 'Double élimi
     L.push(...cur); prev = cur;
   }
   for (let r = 2; r <= k; r++) {
-    // ronde « mineure » : vainqueurs repêchage vs perdants du tour r (ordre inversé pour éviter les revanches)
+    // ronde « mineure » : vainqueurs repêchage vs perdants du tour r (ordre inversé pour éviter les revanches)
     lRound++;
     const drop = wr(r).slice().reverse(), cur = [];
     for (let i = 0; i < prev.length; i++) {
@@ -358,7 +358,7 @@ export function generateMatches(t) {
   } else {
     matches = buildSingleElim(ids.map((id) => ({ type: 'team', id })), { bracketId: 'main', name: 'Élimination directe', thirdPlace: !!f.thirdPlace });
   }
-  // Matchs « exempts » connus d'avance : on les marque pour ne pas les planifier.
+  // Matchs « exempts » connus d'avance : on les marque pour ne pas les planifier.
   markStaticByes(matches);
   for (const m of matches) {
     m.token = uid(10);
@@ -612,7 +612,7 @@ export function resolve(t) {
   const poolDone = {};
   for (const L of Object.keys(t.pools || {})) poolDone[L] = done(t.matches.filter((m) => m.phase === 'pool' && m.pool === L));
 
-  // Classement transversal (ex. « 2e meilleur 1er de poule ») pour former les poules de niveau
+  // Classement transversal (ex. « 2e meilleur 1er de poule ») pour former les poules de niveau
   const cross = {};
   const phase1Done = Object.keys(t.pools || {}).length > 0 && Object.values(poolDone).every(Boolean);
   if (t.pools2 && phase1Done) {
@@ -724,7 +724,7 @@ export function poolStandings(t, L, ids, entries) {
   return list;
 }
 
-/** Libellé d'une source non résolue (« 1er poule A », « Vainqueur Demi 1 »…). */
+/** Libellé d'une source non résolue (« 1er poule A », « Vainqueur Demi 1 »…). */
 export function sourceLabel(t, src) {
   if (!src) return 'À définir';
   if (src.type === 'pool') return `${src.rank}${src.rank === 1 ? 'er' : 'e'} poule ${src.pool}`;
@@ -945,11 +945,13 @@ export function currentSlot(t) {
 export function startRotation(t, slot, now) {
   const { resolved } = resolve(t);
   const started = [];
-  for (const m of t.matches.filter((x) => x.slot === slot && x.status === 'scheduled')) {
+  // Un match déjà commencé par les joueurs (points marqués avant le signal) démarre aussi son chrono :
+  // ses points sont gardés, seul le temps part de maintenant, comme sur les autres terrains.
+  for (const m of t.matches.filter((x) => x.slot === slot && (x.status === 'scheduled' || (x.status === 'live' && !x.timer)))) {
     const r = resolved[m.id];
     if (!r.a || !r.b || r.a === BYE || r.b === BYE) continue;
     m.status = 'live';
-    m.startedAt = new Date(now).toISOString();
+    m.startedAt ||= new Date(now).toISOString();
     if (!m.sets?.length) m.sets = [[0, 0]];
     if (scoringFor(t, m).mode === 'time') m.timer = { running: true, elapsed: 0, since: now };
     started.push(m.id);
@@ -976,8 +978,8 @@ export function setArchived(t, on) {
 
 const ROUND_SHORT = { 'Quart de finale': '1/4 de finale', 'Demi-finale': '1/2 finale', '8e de finale': '1/8 de finale', '16e de finale': '1/16 de finale' };
 /**
- * Titre d'une rotation : « Rotation 5 » pendant les poules ; en phase finale, le nom du tour
- * (« 1/4 de finale », « 1/2 finale », « Finale · Match pour la 3e place »…).
+ * Titre d'une rotation : « Rotation 5 » pendant les poules ; en phase finale, le nom du tour
+ * (« 1/4 de finale », « 1/2 finale », « Finale · Match pour la 3e place »…).
  */
 export function slotTitle(t, slot) {
   const ms = t.matches.filter((m) => m.slot === slot && m.status !== 'bye');

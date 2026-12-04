@@ -328,3 +328,15 @@ test('titres des rotations : numéro en poules, nom du tour en phase finale', ()
   const fs = [...new Set(f.matches.map((m) => m.slot))].sort((a, b) => a - b);
   assert.match(E.slotTitle(f, fs.at(-2)), /^Places \d+ à \d+$/);
 });
+
+test('lancer la rotation : un match où les joueurs ont déjà marqué démarre aussi son chrono, points gardés', async () => {
+  const { buildDemo } = await import('../public/js/demo.js');
+  const { buildSchedule, startRotation } = await import('../public/js/engine.js');
+  const t = buildSchedule(buildDemo('multisport'));
+  const first = t.matches.filter((m) => m.slot === 0);
+  first[0].status = 'live'; first[0].sets = [[3, 1]];
+  const started = startRotation(t, 0, 1_000_000);
+  assert.ok(started.includes(first[0].id));
+  assert.deepEqual(first[0].sets, [[3, 1]]);
+  assert.equal(first[0].timer?.running, true);
+});

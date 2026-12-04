@@ -37,7 +37,7 @@ function lastEnd(t) { const s = Math.max(-1, ...t.matches.filter((m) => m.slot !
 /** Rotations de l'onglet Matchs ouvertes ou fermées à la main (clé tournoi:créneau). */
 const slotOpen = new Map();
 
-/** Déroulé chronologique du tournoi : chaque onglet propose l’étape « suivante ». */
+/** Déroulé chronologique du tournoi : chaque onglet propose l’étape « suivante ». */
 const FLOW = [
   ['joueurs', 'Avant', 'Inscrire les joueurs'],
   ['equipes', 'Avant', 'Constituer les équipes'],
@@ -112,7 +112,7 @@ function loginView(ctx) {
   return {
     title: t.name,
     html: html`${shell({ title: t.name })}<main class="wrap narrow"><form class="card stack" id="login" style="max-width:420px;margin:2rem auto">
-      <h2>Espace organisateur</h2><p>Saisissez le code organisateur de « ${t.name} » (4 chiffres), ou votre <b>clé organisateur</b> générale (RVB-…), qui ouvre tous les tournois.</p>
+      <h2>Espace organisateur</h2><p>Saisissez le code organisateur de « ${t.name} » (4 chiffres), ou votre <b>clé organisateur</b> générale (RVB-…), qui ouvre tous les tournois.</p>
       <label class="f">Code ou clé organisateur<input type="password" name="pin" autocomplete="current-password" autocapitalize="characters" spellcheck="false" required autofocus></label>
       <button class="btn">Entrer</button><a href="#/t/${t.id}">Voir le portail public</a></form></main>`,
     mount(root) {
@@ -667,7 +667,7 @@ async function onChange(ctx, e) {
     try {
       const data = JSON.parse(await el.files[0].text());
       if (!data.teams || !data.matches) throw new Error('Fichier non reconnu');
-      if (!(await confirmBox('Restaurer la sauvegarde ?', `« ${data.name} » remplacera le contenu actuel de ce tournoi.`, 'Restaurer'))) return;
+      if (!(await confirmBox('Restaurer la sauvegarde ?', `« ${data.name} » remplacera le contenu actuel de ce tournoi.`, 'Restaurer'))) return;
       await save(ctx, (d) => ({ ...data, id: d.id, adminPin: d.adminPin, version: d.version }), 'Sauvegarde restaurée');
       ctx.rerender();
     } catch (err) { toast(err.message, 'err'); }
@@ -812,7 +812,7 @@ async function onClick(ctx, e) {
       const gap = Math.max(...split.map((x) => x.total)) - Math.min(...split.map((x) => x.total));
       const r = await modal({ title: `${n} équipes équilibrées`, wide: true, ok: 'Valider ces équipes', cancel: 'Fermer',
         body: html`<div class="grid3">${split.map((sp) => html`<div class="card flat"><b>${sp.name}</b> <span class="muted small">niveau moyen ${sp.avg.toFixed(1)}</span><ul style="margin:.4rem 0 0;padding-left:1.1rem">${sp.members.map((p) => html`<li>${p.name} <span class="muted small">${p.level}${p.gender ? ` · ${p.gender}` : ''}</span></li>`)}</ul></div>`)}</div>
-          <p class="hint" style="margin:0">Écart entre l’équipe la plus forte et la plus faible : ${gap} point${gap > 1 ? 's' : ''} de niveau. Pas convaincu ? Fermez et cliquez de nouveau sur « Tirer les équipes » : une autre répartition sera proposée.</p>` });
+          <p class="hint" style="margin:0">Écart entre l’équipe la plus forte et la plus faible : ${gap} point${gap > 1 ? 's' : ''} de niveau. Pas convaincu ? Fermez et cliquez de nouveau sur « Tirer les équipes » : une autre répartition sera proposée.</p>` });
       if (!r) return;
       await save(ctx, (d) => { applyTeams(d, split); }, 'Équipes créées');
       location.hash = `#/admin/${t.id}/planning`;
@@ -843,7 +843,7 @@ async function onClick(ctx, e) {
     case 'team-del': {
       const x = t.teams.find((y) => y.id === tid);
       const inPlay = t.matches.some((m) => m.teamA === tid || m.teamB === tid);
-      if (!(await confirmBox(`Supprimer « ${x.name} » ?`, inPlay ? 'Cette équipe est dans le planning : passez-la plutôt en « Désistée », ou regénérez le planning après suppression.' : 'Cette action est définitive.', 'Supprimer'))) return;
+      if (!(await confirmBox(`Supprimer « ${x.name} » ?`, inPlay ? 'Cette équipe est dans le planning : passez-la plutôt en « Désistée », ou regénérez le planning après suppression.' : 'Cette action est définitive.', 'Supprimer'))) return;
       await save(ctx, (d) => { d.teams = d.teams.filter((y) => y.id !== tid); }, 'Équipe supprimée'); rr(); break;
     }
     case 'team-bulk': {
@@ -873,7 +873,7 @@ async function onClick(ctx, e) {
       rr(); break;
     case 'delete': {
       const r = await modal({ title: 'Supprimer définitivement ?', ok: 'Supprimer', danger: true,
-        body: html`<p style="margin:0">« ${t.name} », ses équipes, ses résultats, la buvette et la cagnotte seront <b>effacés sans retour possible</b>.${t.archived ? '' : html` <br>Pour simplement le ranger, utilisez plutôt <b>Archiver</b>.`}</p>
+        body: html`<p style="margin:0">« ${t.name} », ses équipes, ses résultats, la buvette et la cagnotte seront <b>effacés sans retour possible</b>.${t.archived ? '' : html` <br>Pour simplement le ranger, utilisez plutôt <b>Archiver</b>.`}</p>
           <label class="f">Tapez le nom du tournoi pour confirmer<input type="text" name="name" required autocomplete="off" placeholder="${t.name}"></label>
           <p class="hint" style="margin:0">Conseil : téléchargez d’abord la sauvegarde complète (.json) ci-dessus.</p>` });
       if (!r) return;
@@ -887,7 +887,7 @@ async function onClick(ctx, e) {
 
 async function editTeam(ctx, x) {
   const r = await modal({
-    title: x ? `Modifier « ${x.name} »` : 'Nouvelle équipe',
+    title: x ? `Modifier « ${x.name} »` : 'Nouvelle équipe',
     body: html`<label class="f">Nom de l’équipe<input type="text" name="name" required maxlength="40" value="${x?.name || ''}"></label>
       <div class="grid2"><label class="f">Capitaine<input type="text" name="captain" value="${x?.captain || ''}"></label><label class="f">Téléphone<input type="tel" name="phone" value="${x?.phone || ''}"></label></div>
       <div class="grid2"><label class="f">E-mail<input type="email" name="email" value="${x?.email || ''}"></label><label class="f">Niveau<select name="level">${[[1, '1 · Confirmé'], [2, '2 · Intermédiaire'], [3, '3 · Débutant']].map(([v, l]) => html`<option value="${v}" ${(x?.level || 2) === v ? raw('selected') : ''}>${l}</option>`)}</select></label></div>

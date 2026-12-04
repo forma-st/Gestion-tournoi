@@ -635,3 +635,4 @@ body:has(main.sheet) .toasts { bottom: auto; top: calc(env(safe-area-inset-top) 
 .ptitle h1 { min-width: 0; }
 .sponsor-logo.club { width: 96px; height: 96px; border-radius: 50%; padding: 12px; }
 .tvmark:has(.clublogo) { width: auto; }
+.sheetnet .net { gap: .4rem; }

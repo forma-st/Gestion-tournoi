@@ -173,7 +173,7 @@ function buildOther(kind) {
   });
 }
 
-/** Simule des résultats pour les `slots` premiers créneaux, et met le créneau suivant « en cours ». */
+/** Simule des résultats pour les `slots` premiers créneaux, et met le créneau suivant « en cours ». */
 export function simulate(t, slots) {
   // tournoi commencé : tout le monde est arrivé et a payé
   for (const x of t.teams) if (x.status === 'confirmed') { x.present = [...(x.players || [])]; x.checkedIn = true; if (x.payment === 'unpaid') { x.payment = 'onsite'; x.payMethod = 'cash'; } }

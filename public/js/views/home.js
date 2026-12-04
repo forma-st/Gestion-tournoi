@@ -82,7 +82,7 @@ export async function homeView(ctx) {
         if (!inp?.files?.[0]) return;
         try {
           const data = JSON.parse(await inp.files[0].text());
-          if (!data.teams || !data.matches || !data.name) throw new Error('Fichier non reconnu : choisissez une « Sauvegarde complète (.json) »');
+          if (!data.teams || !data.matches || !data.name) throw new Error('Fichier non reconnu : choisissez une « Sauvegarde complète (.json) »');
           const t = { ...data, version: 0, archived: false };
           t.id = /^[a-z0-9_-]{3,40}$/i.test(data.id || '') ? data.id : `${slug(data.name)}-${uid(4)}`;
           t.adminPin ||= adminPin();
@@ -92,7 +92,7 @@ export async function homeView(ctx) {
             t.id = `${t.id.slice(0, 34)}-${uid(4)}`; // déjà présent ici : on l'importe à côté, sans rien écraser
             await createTournament(t);
           }
-          toast(`« ${t.name} » importé · code organisateur ${t.adminPin}`, 'ok');
+          toast(`« ${t.name} » importé · code organisateur ${t.adminPin}`, 'ok');
           location.hash = `#/admin/${t.id}`;
         } catch (err) { toast(err.message, 'err'); }
       });
@@ -102,7 +102,7 @@ export async function homeView(ctx) {
         if (ar) {
           const c = ar.closest('[data-tid]');
           const on = ar.dataset.act === 'archive';
-          try { await store.mutate(c.dataset.tid, (d) => setArchived(d, on)); toast(on ? `« ${c.dataset.name} » archivé` : `« ${c.dataset.name} » remis dans les tournois en cours`, 'ok'); showArch = !on ? showArch : true; ctx.rerender(); }
+          try { await store.mutate(c.dataset.tid, (d) => setArchived(d, on)); toast(on ? `« ${c.dataset.name} » archivé` : `« ${c.dataset.name} » remis dans les tournois en cours`, 'ok'); showArch = !on ? showArch : true; ctx.rerender(); }
           catch (err) { toast(err.message, 'err'); }
           return;
         }

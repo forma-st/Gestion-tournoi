@@ -340,7 +340,7 @@ export const store = {
       for (const p of batch) {
         const path = (p.kind || 'score') === 'sale' ? 'sale' : 'score';
         const key = `${p.id}|${path}|${p.payload.matchId || ''}`;
-        // un envoi a échoué pour ce match : les suivants attendent (l'ordre compte : « terminé » en dernier)
+        // un envoi a échoué pour ce match : les suivants attendent (l'ordre compte : « terminé » en dernier)
         if (blocked.has(key)) { left.push(p); continue; }
         try { await this.api(`t/${p.id}/${path}`, { method: 'POST', body: JSON.stringify({ ...p.payload, pin: p.payload.pin || this.role(p.id)?.pin }) }, p.id); }
         catch (e) { if (retryable(e)) { left.push(p); blocked.add(key); } else console.warn('Envoi refusé par le serveur, abandonné', e.message, p); }

@@ -32,11 +32,11 @@ export function donSettings(t) {
     <label class="f">Lien de paiement du club <span class="hint">HelloAsso (formulaire de don, 0 % de frais), SumUp, Lydia Pro, PayPal…</span><input type="url" data-path="charity.payUrl" value="${c.payUrl || ''}" placeholder="https://www.helloasso.com/associations/…/formulaires/…"></label>
     <label class="f">Numéro Wero / Lydia du club <span class="hint">facultatif : les donateurs envoient au numéro affiché</span><input type="tel" data-path="charity.payPhone" value="${c.payPhone || ''}" placeholder="06 12 34 56 78"></label>
     <label class="f">Bénéficiaire affiché <span class="hint">à qui libeller le paiement</span><input type="text" data-path="charity.payee" value="${c.payee || ''}" placeholder="${t.organizer || 'Nom du club'}"></label>
-    <div class="qrbox"><div class="qr" style="width:140px">${qrSvg(`${store.baseUrl()}#/don/${t.id}`)}</div><span class="hint">QR affiché sur le grand écran : il ouvre la page « Faire un don » du tournoi, avec ces moyens de paiement.</span> <a class="small" href="#/don/${t.id}" target="_blank">Voir la page</a></div>
+    <div class="qrbox"><div class="qr" style="width:140px">${qrSvg(`${store.baseUrl()}#/don/${t.id}`)}</div><span class="hint">QR affiché sur le grand écran : il ouvre la page « Faire un don » du tournoi, avec ces moyens de paiement.</span> <a class="small" href="#/don/${t.id}" target="_blank">Voir la page</a></div>
   </div>`;
 }
 
-/** Page publique « Faire un don » : paiement au club (lien, Wero/Lydia, sur place) puis signalement du don. */
+/** Page publique « Faire un don » : paiement au club (lien, Wero/Lydia, sur place) puis signalement du don. */
 export async function donView(ctx) {
   const { t } = ctx;
   const c = t.charity || {};
@@ -49,7 +49,7 @@ export async function donView(ctx) {
       <div class="card stack"><h2 style="margin:0">Faire un don</h2>
         <p style="margin:0">Les dons sont collectés par <b>${payee}</b>, qui reverse l’intégralité au ${c.label || 'profit de la cause'}.</p>
         ${safeUrl(c.payUrl) ? html`<a class="btn ball block" style="min-height:54px;font-size:1.1rem" href="${safeUrl(c.payUrl)}" target="_blank" rel="noopener noreferrer">Donner en ligne (carte bancaire)</a>` : ''}
-        ${c.payPhone ? html`<div class="card flat stack" style="gap:.4rem"><b>Par Wero ou Lydia</b><span>Envoyez votre don au <b class="num" style="font-size:1.4rem">${c.payPhone}</b> (${payee}), avec « ${c.label || 'Don'} » en message.</span><div><button class="btn ghost sm" data-copy="${c.payPhone.replace(/\s/g, '')}">Copier le numéro</button></div></div>` : ''}
+        ${c.payPhone ? html`<div class="card flat stack" style="gap:.4rem"><b>Par Wero ou Lydia</b><span>Envoyez votre don au <b class="num" style="font-size:1.4rem">${c.payPhone}</b> (${payee}), avec « ${c.label || 'Don'} » en message.</span><div><button class="btn ghost sm" data-copy="${c.payPhone.replace(/\s/g, '')}">Copier le numéro</button></div></div>` : ''}
         <div class="card flat stack" style="gap:.4rem"><b>Sur place</b><span>En espèces ou par carte, à l’accueil ou à la buvette.</span></div>
         <button class="btn ghost block" data-act="declare-don">J’ai donné : je le signale pour l’afficher à l’écran</button>
         <p class="hint" style="margin:0">Votre don apparaît sur le grand écran après vérification par l’organisation.</p>
@@ -399,7 +399,7 @@ export function salesCsv(t) {
 export function adminCagnotte(ctx) {
   const { t } = ctx;
   const c = t.charity || {};
-  if (!c.enabled) return html`<div class="empty"><h2>Tournoi solidaire ?</h2><p>Activez la cagnotte pour afficher en direct les dons, les paliers et le défi « chaque point compte ».</p><label class="check" style="justify-content:center"><input type="checkbox" data-path="charity.enabled"> Activer la cagnotte</label></div>`;
+  if (!c.enabled) return html`<div class="empty"><h2>Tournoi solidaire ?</h2><p>Activez la cagnotte pour afficher en direct les dons, les paliers et le défi « chaque point compte ».</p><label class="check" style="justify-content:center"><input type="checkbox" data-path="charity.enabled"> Activer la cagnotte</label></div>`;
   const x = charityTotals(t);
   const fs = feesSummary(t);
   const pending = (c.donations || []).filter((d) => !d.validated && !d.rejected);
@@ -412,7 +412,7 @@ export function adminCagnotte(ctx) {
       ${c.includeBuvette ? html`<div class="kpi"><div class="v">${euros(x.bar)}</div><div class="l">buvette (${c.buvetteMode === 'revenue' ? 'recette' : 'bénéfice'})</div></div>` : ''}
       ${x.pledgeOn ? html`<div class="kpi"><div class="v">${euros(x.pledge)}</div><div class="l">${x.points} points × ${euros(c.pointPledge)}</div></div>` : ''}
     </div>
-    ${pending.length ? html`<div class="card stack"><h3 style="margin:0">Dons à vérifier</h3>${pending.map((d) => html`<div class="row between" data-don="${d.id}"><span><b>${d.name}</b> · ${euros(d.amount)} · ${({ online: 'en ligne', cash: 'espèces', card: 'carte', lydia: 'Lydia' })[d.method] || ''}${d.message ? html` · <i>« ${d.message} »</i>` : ''}</span><span class="row"><button class="btn sm" data-act="don-ok">Valider</button><button class="btn danger sm" data-act="don-no">Refuser</button></span></div>`)}</div>` : ''}
+    ${pending.length ? html`<div class="card stack"><h3 style="margin:0">Dons à vérifier</h3>${pending.map((d) => html`<div class="row between" data-don="${d.id}"><span><b>${d.name}</b> · ${euros(d.amount)} · ${({ online: 'en ligne', cash: 'espèces', card: 'carte', lydia: 'Lydia' })[d.method] || ''}${d.message ? html` · <i>« ${d.message} »</i>` : ''}</span><span class="row"><button class="btn sm" data-act="don-ok">Valider</button><button class="btn danger sm" data-act="don-no">Refuser</button></span></div>`)}</div>` : ''}
     <div class="grid2">
       <form class="card stack" data-nosubmit><h3>Sources de la cagnotte</h3>
         <div class="grid2"><label class="f">Objectif (€)<input type="number" min="0" data-type="num" data-path="charity.goal" value="${c.goal}"></label>
@@ -436,7 +436,7 @@ export function adminCagnotte(ctx) {
       </form>
     </div>
     <div class="card stack"><div class="row between"><h3 style="margin:0">Dons</h3><button class="btn sm" data-act="add-don">Ajouter un don (urne, chèque…)</button></div>
-      ${(c.donations || []).filter((d) => d.validated).length ? html`<table class="t"><tbody>${(c.donations || []).filter((d) => d.validated).slice().reverse().map((d) => html`<tr data-don="${d.id}"><td>${new Date(d.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</td><td><b>${d.name}</b>${d.anonymous ? ' (anonyme à l’écran)' : ''}${d.message ? html`<br><span class="hint">« ${d.message} »</span>` : ''}</td><td class="n">${euros(d.amount)}</td><td><button class="btn danger sm" data-act="don-del" aria-label="Supprimer">✕</button></td></tr>`)}</tbody></table>` : html`<p class="muted" style="margin:0">Aucun don enregistré pour l’instant.</p>`}
+      ${(c.donations || []).filter((d) => d.validated).length ? html`<table class="t"><tbody>${(c.donations || []).filter((d) => d.validated).slice().reverse().map((d) => html`<tr data-don="${d.id}"><td>${new Date(d.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</td><td><b>${d.name}</b>${d.anonymous ? ' (anonyme à l’écran)' : ''}${d.message ? html`<br><span class="hint">« ${d.message} »</span>` : ''}</td><td class="n">${euros(d.amount)}</td><td><button class="btn danger sm" data-act="don-del" aria-label="Supprimer">✕</button></td></tr>`)}</tbody></table>` : html`<p class="muted" style="margin:0">Aucun don enregistré pour l’instant.</p>`}
     </div>
   </div>`;
 }

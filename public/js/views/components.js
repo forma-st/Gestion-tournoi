@@ -180,7 +180,7 @@ function levelsView(ctx, me) {
     <div class="card"><h3>Phase 1 · brassage</h3><div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${Object.keys(t.pools || {}).map((L) => html`<div><b>Poule ${L}</b>${standingsTable(ctx, L, { me, compact: true })}</div>`)}</div></div>`;
 }
 
-/** Classement par sport (multisport) : utile pour les prix « meilleure équipe de foot »… */
+/** Classement par sport (multisport) : utile pour les prix « meilleure équipe de foot »… */
 function perSportView(ctx, me) {
   const { t } = ctx;
   const done = t.matches.filter((m) => m.phase === 'pool' && m.status === 'done');

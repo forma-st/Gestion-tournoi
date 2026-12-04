@@ -84,7 +84,7 @@ function synthHorn() {
   env.gain.setValueAtTime(1, t0 + hold);
   env.gain.exponentialRampToValueAtTime(0.32, t0 + hold + 0.05);
   env.gain.setTargetAtTime(0.0001, t0 + hold + 0.05, tail / 5);
-  // touche « cuivre » : saturation douce (éclat des cuivres), corps renforcé vers 850 Hz,
+  // touche « cuivre » : saturation douce (éclat des cuivres), corps renforcé vers 850 Hz,
   // médiums aigus un peu creusés vers 1,9 kHz pour enlever le côté nasillard, aigus adoucis
   const sat = ctx.createWaveShaper();
   const n = 1024, curve = new Float32Array(n);

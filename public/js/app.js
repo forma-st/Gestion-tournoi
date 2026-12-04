@@ -150,11 +150,11 @@ store.subscribe((msg) => {
 });
 addEventListener('hashchange', () => render());
 // Pas de code JavaScript dans les attributs HTML (interdit par la politique de sécurité de la page) :
-// formulaires de réglages qui s'enregistrent champ par champ, et bouton « Imprimer ».
+// formulaires de réglages qui s'enregistrent champ par champ, et bouton « Imprimer ».
 document.addEventListener('submit', (e) => { if (e.target.matches?.('form[data-nosubmit]')) e.preventDefault(); });
 document.addEventListener('click', (e) => { if (e.target.closest?.('[data-print]')) window.print(); });
 
-/** Met à jour les voyants de connexion sans redessiner la page (et toutes les 5 s, pour l'état « lent »). */
+/** Met à jour les voyants de connexion sans redessiner la page (et toutes les 5 s, pour l'état « lent »). */
 function refreshNet() {
   const badge = toStr(netBadge());
   document.querySelectorAll('.net').forEach((n) => { if (n.outerHTML !== badge) n.outerHTML = badge; });

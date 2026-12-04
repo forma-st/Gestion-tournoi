@@ -110,14 +110,14 @@ export function buvetteStats(t) {
 }
 
 // ------------------------------------------------------------------ cagnotte solidaire
-/** Points (ou buts) marqués dans tous les matchs joués ou en cours : base du défi « chaque point compte ». */
+/** Points (ou buts) marqués dans tous les matchs joués ou en cours : base du défi « chaque point compte ». */
 export function pointsScored(t) {
   let n = 0;
   for (const m of t.matches || []) if (m.status === 'done' || m.status === 'live') for (const s of m.sets || []) n += (+s[0] || 0) + (+s[1] || 0);
   return n;
 }
 
-/** Fil rouge (« chaque point rapporte » + paliers/défis) : option à cocher. Anciennes données : actif s'il était rempli. */
+/** Fil rouge (« chaque point rapporte » + paliers/défis) : option à cocher. Anciennes données : actif s'il était rempli. */
 export const filRougeOn = (c = {}) => c.filRouge ?? !!(+c.pointPledge || (c.milestones || []).length);
 
 export function charityTotals(t) {

@@ -78,9 +78,9 @@ export function tournamentRules(t) {
 export function appSteps(t) {
   return [
     { title: 'Scannez le QR code', text: 'Avec l’appareil photo de votre téléphone. Pas d’application à installer, pas de compte à créer.' },
-    { title: 'Choisissez votre équipe', text: 'Touchez « Je suis une équipe » : votre poule, vos matchs et vos terrains s’affichent.' },
-    { title: 'Suivez vos matchs', text: 'Le portail indique « N matchs avant le vôtre » et vous prévient quand c’est bientôt votre tour de jouer ou d’arbitrer.' },
-    { title: 'Tenez le score', text: `Pendant le match${t.referees === 'teams' ? ' (ou quand vous arbitrez)' : ''} : « Score en direct », puis +1 à chaque point, −1 pour corriger, « Terminer le match » à la fin. Le grand écran et les classements suivent tout seuls.` },
+    { title: 'Choisissez votre équipe', text: 'Touchez « Je suis une équipe » : votre poule, vos matchs et vos terrains s’affichent.' },
+    { title: 'Suivez vos matchs', text: 'Le portail indique « N matchs avant le vôtre » et vous prévient quand c’est bientôt votre tour de jouer ou d’arbitrer.' },
+    { title: 'Tenez le score', text: `Pendant le match${t.referees === 'teams' ? ' (ou quand vous arbitrez)' : ''} : « Score en direct », puis +1 à chaque point, −1 pour corriger, « Terminer le match » à la fin. Le grand écran et les classements suivent tout seuls.` },
   ];
 }
 

@@ -19,7 +19,7 @@ function val(v) {
 }
 /**
  * Lien saisi par un organisateur (partenaire, paiement, réseaux sociaux) : seulement http(s), mailto ou tel.
- * Un lien « javascript: » piégé exécuterait du code chez le joueur qui clique : il est remplacé par rien.
+ * Un lien « javascript: » piégé exécuterait du code chez le joueur qui clique : il est remplacé par rien.
  */
 export function safeUrl(u) {
   const s = String(u ?? '').trim();
@@ -139,7 +139,7 @@ export function sides(t, m, resolved) {
   };
 }
 
-/** Résumé du score : « 2-1 » et détail des sets « 25-20 · 18-25 · 15-12 ». */
+/** Résumé du score : « 2-1 » et détail des sets « 25-20 · 18-25 · 15-12 ». */
 export function scoreText(t, m) {
   const sc = scoringFor(t, m);
   const sets = (m.sets || []).filter((s) => s && (s[0] !== '' || s[1] !== ''));
