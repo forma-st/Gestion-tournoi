@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { pickStorage } from './storage.js';
-import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale } from './public/js/money.js';
+import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, barLog } from './public/js/money.js';
 import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -539,6 +539,13 @@ async function api(req, res, url) {
       t = await save(t);
     }
     return send(res, 200, { ok: true, checkedIn: on, version: t.version });
+  }
+
+  // Buvette : total encaissé et historique des opérations (code buvette, bénévole ou organisateur)
+  if (action === 'barlog' && method === 'POST') {
+    const b = await readBody(req, 2000);
+    if (!barOk(req, b)) return send(res, 403, { error: 'Code buvette incorrect' });
+    return send(res, 200, { ...barLog(t), version: t.version });
   }
 
   // Carte à points côté buvette : vendre / recharger, consulter, créer des cartes à imprimer

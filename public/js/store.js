@@ -1,5 +1,5 @@
 import { clock } from './time.js';
-import { issueCard, cardSale, findCard, blankCards, cancelSale } from './money.js';
+import { issueCard, cardSale, findCard, blankCards, cancelSale, barLog } from './money.js';
 import { freshPin, dedupePins } from './engine.js';
 // Couche de données : serveur (temps réel, multi-appareils) ou local (navigateur seul, hors-ligne).
 // La même interface dans les deux cas. En mode serveur, les saisies de score faites hors réseau
@@ -314,6 +314,12 @@ export const store = {
     if (this.pending.some((p) => p.id === id && p.kind === 'checkin' && p.payload.teamId === teamId)) { this.queue(id, 'checkin', payload); this.flush(); return { queued: true }; }
     try { return await this.api(`t/${id}/checkin`, { method: 'POST', body: JSON.stringify(payload) }, id); }
     catch (e) { if (!retryable(e)) throw e; this.queue(id, 'checkin', payload); return { queued: true }; }
+  },
+
+  /** Buvette : total encaissé et historique (code buvette/bénévole ou organisateur). */
+  async barLog(id, pin) {
+    if (this.mode === 'local') { const t = await this.get(id); return { ...barLog(t), version: t.version }; }
+    return this.api(`t/${id}/barlog`, { method: 'POST', body: JSON.stringify({ pin }) }, id);
   },
 
   /** Cartes à points : op = 'issue' | 'lookup' | 'blank'. */

@@ -1,6 +1,6 @@
 // Buvette (caisse tactile + gestion) et cagnotte solidaire.
 import { store } from '../store.js';
-import { html, raw, toast, modal, confirmBox, euros, plural, qrSvg, download, logo, clubMark, safeUrl, $ } from '../ui.js';
+import { html, raw, toStr, toast, modal, confirmBox, euros, plural, qrSvg, download, logo, clubMark, safeUrl, $ } from '../ui.js';
 import { uid, slotTime } from '../engine.js';
 import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn } from '../money.js';
 
@@ -218,6 +218,80 @@ export async function accueilView(ctx) {
   };
 }
 
+// ------------------------------------------------------------------ caisse : total encaissé et historique
+const barlog = { tid: null, data: null, ver: null, at: 0 };
+const hhmm = (at) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const opAmount = (s) => (s.method === 'points' ? `${s.pts} pt${s.pts > 1 ? 's' : ''}` : euros(s.total));
+
+/** Recharge le journal de caisse si le tournoi a changé (au plus toutes les 3 s), sans bloquer la caisse si le réseau manque. */
+async function refreshLog(t, pin, force = false) {
+  const fresh = barlog.tid === t.id && barlog.ver === t.version && Date.now() - barlog.at < 60000;
+  if (!force && (fresh || (barlog.tid === t.id && Date.now() - barlog.at < 3000))) return barlog.data;
+  try {
+    const d = await store.barLog(t.id, pin);
+    Object.assign(barlog, { tid: t.id, data: d, ver: t.version, at: Date.now() });
+  } catch (e) {
+    barlog.at = Date.now();
+    if (e.status === 403) sessionStorage.removeItem(barPinKey(t));
+  }
+  return barlog.tid === t.id ? barlog.data : null;
+}
+
+/** Fenêtre « Caisse » : totaux par moyen de paiement, espèces attendues, historique complet avec annulation. */
+async function showTill(ctx, pin) {
+  const { t } = ctx;
+  const d = await refreshLog(t, pin, true);
+  if (!d) return toast('Pas de réseau : totaux indisponibles pour l’instant', 'err');
+  const rows = Object.entries(PAY_METHODS).filter(([k]) => k !== 'points' && k !== 'free' && d.byMethod[k]);
+  let filter = 'all';
+  const list = () => d.ops.filter((o) => filter === 'all' || o.method === filter);
+  const opsHtml = () => html`${list().map((o) => html`<tr class="${o.cancelled ? 'op-cancelled' : ''}">
+      <td class="num">${hhmm(o.at)}</td><td>${o.label}${o.by ? html`<br><span class="hint">par ${o.by}</span>` : ''}</td>
+      <td class="small">${PAY_METHODS[o.method] || o.method}</td><td class="n num">${o.method === 'free' ? html`<s>${euros(o.total)}</s>` : opAmount(o)}</td>
+      <td>${o.cancelled ? html`<span class="pill">annulée</span>` : html`<button type="button" class="linkbtn small" data-till-cancel="${o.id}">Annuler</button>`}</td></tr>`)}
+    ${!list().length ? html`<tr><td colspan="5" class="muted">Aucune opération.</td></tr>` : ''}`;
+  const methodsUsed = [...new Set(d.ops.map((o) => o.method))];
+  modal({
+    title: 'Caisse : total encaissé',
+    wide: true, ok: '', cancel: 'Fermer',
+    body: html`<div class="till-kpis">
+        <div class="kpi"><div class="v">${euros(d.total)}</div><div class="l">encaissés · ${plural(d.count, 'opération')}</div></div>
+        <div class="kpi"><div class="v">${euros(d.cashExpected)}</div><div class="l">espèces attendues dans la caisse (fond ${euros(d.cashFund)} + espèces ${euros(d.byMethod.cash || 0)})</div></div>
+      </div>
+      <table class="t till-methods"><tbody>
+        ${rows.map(([k, l]) => html`<tr><td>${l}</td><td class="n num"><b>${euros(d.byMethod[k])}</b></td></tr>`)}
+        ${d.pointsDebited ? html`<tr><td>Payé avec les cartes à points <span class="hint">(déjà encaissé à la vente des cartes)</span></td><td class="n num">${d.pointsDebited} pts</td></tr>` : ''}
+        ${d.offered ? html`<tr><td>Offert aux bénévoles <span class="hint">(non encaissé)</span></td><td class="n num">${euros(d.offered)}</td></tr>` : ''}
+      </tbody></table>
+      <div class="row between" style="margin-top:1rem"><h3 style="margin:0">Historique</h3>
+        <div class="filters" role="group" aria-label="Filtrer par paiement"><button type="button" class="on" data-till-f="all" aria-pressed="true">Tout</button>${methodsUsed.map((k) => html`<button type="button" data-till-f="${k}" aria-pressed="false">${PAY_METHODS[k] || k}</button>`)}</div></div>
+      <div class="tscroll till-hist"><table class="t"><thead><tr><th>Heure</th><th>Opération</th><th>Paiement</th><th class="n">Montant</th><th></th></tr></thead><tbody id="tillops">${opsHtml()}</tbody></table></div>
+      ${d.truncated ? html`<p class="hint">Les ${d.ops.length} dernières opérations sont affichées. L’organisation a l’historique complet (export des ventes).</p>` : ''}`,
+    onOpen(dlg) {
+      dlg.addEventListener('click', async (e) => {
+        const f = e.target.closest('[data-till-f]');
+        if (f) {
+          filter = f.dataset.tillF;
+          dlg.querySelectorAll('[data-till-f]').forEach((b) => { b.classList.toggle('on', b === f); b.setAttribute('aria-pressed', b === f); });
+          dlg.querySelector('#tillops').innerHTML = toStr(opsHtml());
+          return;
+        }
+        const c = e.target.closest('[data-till-cancel]');
+        if (!c) return;
+        const op = d.ops.find((o) => o.id === c.dataset.tillCancel);
+        if (!(await confirmBox('Annuler cette opération ?', `${op?.label || ''} · ${op ? opAmount(op) : ''}. Elle sera retirée des comptes ; les points sont rendus (ou retirés pour une recharge).`, 'Annuler l’opération'))) return;
+        try {
+          await store.sale(t.id, { cancel: c.dataset.tillCancel, items: [] }, pin);
+          toast('Opération annulée');
+          dlg.querySelector('[data-x]')?.click();
+          barlog.at = 0; ctx.rerender();
+          showTill(ctx, pin);
+        } catch (err) { toast(err.message, 'err'); }
+      });
+    },
+  });
+}
+
 // ------------------------------------------------------------------ caisse tactile
 let cart = {};
 let method = null;
@@ -321,6 +395,8 @@ export async function caisseView(ctx) {
   const pin = sessionStorage.getItem(pinKey) || '';
   const isAdmin = store.isAdmin(t) && store.mode === 'server' ? true : store.mode === 'local';
   if (!isAdmin && !pin) return barLogin(ctx, 'caisse');
+  await refreshLog(t, pin);
+  const lg = barlog.tid === t.id ? barlog.data : null;
   const cardsOn = t.pointsCards !== false;
   const methods = Object.fromEntries(Object.entries(PAY_METHODS).filter(([k]) => k !== 'points' || cardsOn));
   if (!method || !methods[method]) method = cardsOn ? 'points' : 'cash';
@@ -331,7 +407,7 @@ export async function caisseView(ctx) {
   const pts = Object.entries(cart).reduce((a, [pid, q]) => a + q * productPoints(prods.find((p) => p.id === pid)), 0);
   const any = Object.values(cart).some(Boolean);
   const cats = [...new Set(prods.map((p) => p.category || 'Autre'))];
-  const recent = (t.sales || []).filter((s) => !s.cancelled).slice(-6).reverse();
+  const recent = (lg?.ops || []).filter((s) => !s.cancelled).slice(0, 5);
   const payLabel = method === 'points' ? `Débiter ${pts} pt${pts > 1 ? 's' : ''}` : `Encaisser ${euros(total)}`;
   return {
     title: 'Caisse buvette',
@@ -346,6 +422,10 @@ export async function caisseView(ctx) {
           ${cart[p.id] ? html`<span class="pos-q">${cart[p.id]}</span>` : ''}<b>${p.name}</b><span>${cardsOn ? html`<span class="pos-pts">${productPoints(p)} pt${productPoints(p) > 1 ? 's' : ''}</span> · ` : ''}${euros(p.price)}</span>${l != null ? html`<small>${out ? 'Épuisé' : `Reste ${l - (cart[p.id] || 0)}`}</small>` : ''}</button>`;
       })}`)}<h3 class="pos-cat">Autre montant</h3><button class="pos-item pos-free" data-act="free-amount"><b>Montant libre</b><span>prix saisi à la main</span></button>${!prods.length ? html`<div class="empty">Aucun produit. Ajoutez la carte dans l’administration (onglet Buvette).</div>` : ''}</section>
       <aside class="pos-cart card">
+        <button type="button" class="till" data-act="till" aria-label="Voir les totaux et l’historique de la caisse">
+          <span><small>Encaissé</small><b class="num">${lg ? euros(lg.total) : '—'}</b></span>
+          <span><small>Espèces en caisse</small><b class="num">${lg ? euros(lg.cashExpected) : '—'}</b></span>
+          <span class="till-go">Historique ›</span></button>
         <h3>Panier</h3>
         <div class="stack" style="gap:.4rem">${Object.entries(cart).filter(([, q]) => q).map(([pid, q]) => { const p = prods.find((x) => x.id === pid); return p ? html`<div class="row between"><span>${q} × ${p.name}</span><span class="row"><b>${method === 'points' ? `${q * productPoints(p)} pt${q * productPoints(p) > 1 ? 's' : ''}` : euros(q * p.price)}</b><button class="btn danger sm icon" data-rm="${pid}" aria-label="Retirer un ${p.name}">−</button></span></div>` : ''; })}
           ${!any ? html`<p class="muted">Touchez un produit pour l’ajouter.</p>` : ''}</div>
@@ -355,7 +435,7 @@ export async function caisseView(ctx) {
         ${method === 'cash' && total ? html`<label class="f">Montant donné (pour calculer le rendu)<input type="number" step="0.5" min="0" id="given" inputmode="decimal"></label><p id="change" class="num" style="font-size:1.4rem;margin:0"></p>` : ''}
         <button class="btn ball block" style="min-height:60px;font-size:1.2rem" data-act="pay" ${any ? '' : raw('disabled')}>${payLabel}</button>
         <button class="linkbtn small" data-act="clear">Vider le panier</button>
-        ${recent.length ? html`<div class="stack" style="gap:.3rem;margin-top:.5rem"><b class="small">Dernières opérations</b>${recent.map((s) => html`<div class="oprow small"><span>${new Date(s.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${s.kind === 'topup' ? `Carte ${s.card} +${s.points} pts` : s.items.map((i) => `${i.qty} ${i.name}`).join(', ')}</span><span class="opamt">${s.method === 'points' ? `${s.pts} pts` : euros(s.total)} <button class="linkbtn small" data-cancel="${s.id}">Annuler</button></span></div>`)}</div>` : ''}
+        ${recent.length ? html`<div class="stack" style="gap:.3rem;margin-top:.5rem"><b class="small">Dernières opérations</b>${recent.map((s) => html`<div class="oprow small"><span>${hhmm(s.at)} · ${s.label}</span><span class="opamt">${opAmount(s)} <button class="linkbtn small" data-cancel="${s.id}">Annuler</button></span></div>`)}</div>` : ''}
       </aside>
     </main>`,
     mount(root) {
@@ -366,7 +446,8 @@ export async function caisseView(ctx) {
         if (m) { method = m.dataset.method; ctx.repaint(); }
         if (act?.dataset.act === 'clear') { cart = {}; ctx.repaint(); }
         if (act?.dataset.act === 'sell-card') return sellCard(ctx, pin);
-        if (act?.dataset.act === 'free-amount') { if (await freeAmount(t, pin)) ctx.rerender(); return; }
+        if (act?.dataset.act === 'free-amount') { if (await freeAmount(t, pin)) { barlog.at = 0; ctx.rerender(); } return; }
+        if (act?.dataset.act === 'till') return showTill(ctx, pin);
         if (act?.dataset.act === 'check-card') {
           const code = await askCard(t, { title: 'Solde d’une carte', allowNew: false });
           if (!code) return;
@@ -374,7 +455,7 @@ export async function caisseView(ctx) {
           catch (err) { toast(err.message, 'err'); }
         }
         if (cancel && (await confirmBox('Annuler cette opération ?', 'Elle sera retirée des comptes ; les points sont rendus (ou retirés pour une recharge).', 'Annuler l’opération'))) {
-          try { await store.sale(t.id, { cancel: cancel.dataset.cancel, items: [] }, pin); toast('Opération annulée'); ctx.rerender(); } catch (err) { toast(err.message, 'err'); }
+          try { await store.sale(t.id, { cancel: cancel.dataset.cancel, items: [] }, pin); toast('Opération annulée'); barlog.at = 0; ctx.rerender(); } catch (err) { toast(err.message, 'err'); }
         }
         if (act?.dataset.act === 'pay') {
           const items = Object.entries(cart).filter(([, q]) => q).map(([pid, qty]) => ({ pid, qty }));
@@ -387,7 +468,7 @@ export async function caisseView(ctx) {
               rememberCard(t.id, { code: r.code, name: r.name, balance: r.balance });
               toast(`✓ ${r.name ? `${r.name} : ` : `Carte ${r.code} : `}−${r.pts} pts · reste ${r.balance} pts`, 'ok');
               navigator.vibrate?.([30, 40, 30]);
-              cart = {}; ctx.rerender();
+              cart = {}; barlog.at = 0; ctx.rerender();
             } catch (err) {
               if (err.status === 409) { const top = await modal({ title: 'Solde insuffisant', body: html`<p style="margin:0">${err.message}.</p>`, ok: 'Recharger la carte', cancel: 'Fermer' }); if (top) sellCard(ctx, pin, code); }
               else toast(err.message, 'err');
@@ -403,7 +484,7 @@ export async function caisseView(ctx) {
           try {
             const r = await store.sale(t.id, { items, method, by: store.role(t.id)?.name || '' }, pin);
             toast(r?.queued ? `Vente enregistrée hors ligne (${euros(total)})` : `Encaissé : ${euros(total)} ✓`, r?.queued ? '' : 'ok');
-            cart = {};
+            cart = {}; barlog.at = 0;
             ctx.rerender();
           } catch (err) { toast(err.message, 'err'); act.disabled = false; if (err.status === 403) { sessionStorage.removeItem(pinKey); ctx.rerender(); } }
         }

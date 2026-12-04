@@ -239,3 +239,31 @@ export function cancelSale(t, id) {
   if (card && x.kind === 'topup') { card.balance -= x.points || 0; card.ops.push({ at: new Date().toISOString(), delta: -(x.points || 0), label: 'Recharge annulée' }); }
   return x;
 }
+
+/**
+ * Vue caisse pour les bénévoles : ce qui a été encaissé (par moyen de paiement), les espèces attendues
+ * dans la caisse, et l'historique des opérations, la plus récente d'abord. Sans prix d'achat ni marge.
+ */
+export function barLog(t, limit = 400) {
+  const st = buvetteStats(t);
+  const all = t.sales || [];
+  const live = all.filter((s) => !s.cancelled);
+  const pts = live.filter((s) => s.method === 'points').reduce((a, s) => a + (+s.pts || 0), 0);
+  // la plus récente d'abord, à l'heure de l'opération (une vente faite hors réseau peut arriver plus tard)
+  const ops = all.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limit).map((s) => ({
+    id: s.id, at: s.at, method: s.method, by: s.by || '', cancelled: !!s.cancelled,
+    total: s.method === 'points' ? 0 : +s.total || 0, pts: s.method === 'points' ? +s.pts || 0 : 0,
+    label: s.kind === 'topup' ? `Carte ${s.card} : +${s.points} pts${s.name ? ` (${s.name})` : ''}` : (s.items || []).map((i) => `${i.qty > 1 ? `${i.qty} × ` : ''}${i.name}`).join(', ') + (s.method === 'points' && s.card ? ` · carte ${s.card}` : ''),
+  }));
+  return {
+    total: st.revenue,
+    byMethod: st.byMethod,
+    pointsDebited: pts,
+    offered: st.offered,
+    cashFund: +t.cashFund || 0,
+    cashExpected: st.cash,
+    count: live.length,
+    ops,
+    truncated: all.length > limit,
+  };
+}

@@ -68,3 +68,25 @@ test('montant libre à la buvette : enregistré au prix saisi, borné, compté u
   assert.deepEqual(s[0].items, [{ pid: 'libre', name: 'Accueil · Équipe A', qty: 1, price: 12.35 }]);
   assert.equal(s[0].total, 12.35);
 });
+
+test('caisse : total encaissé et historique avec le code buvette, sans prix d’achat ni marge', async () => {
+  const t = await create('acc-3');
+  const pid = t.buvette[0].id, price = +t.buvette[0].price;
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', sid: 'b1', method: 'cash', items: [{ pid, qty: 2 }] })).status, 201);
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', sid: 'b2', method: 'card', items: [{ pid: 'libre', price: 10, name: 'Tombola' }] })).status, 201);
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', sid: 'b3', method: 'cash', items: [{ pid, qty: 1 }] })).status, 201);
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', cancel: 'b3', items: [] })).status, 200);
+  assert.equal((await post(`t/${t.id}/barlog`, { pin: '0000' })).status, 403);
+  const r = await post(`t/${t.id}/barlog`, { pin: '7319' });
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  const demo = (await read(t.id, t.adminPin)).sales.filter((s) => !s.cancelled && !['b1', 'b2', 'b3'].includes(s.id));
+  const before = demo.filter((s) => s.method !== 'points' && s.method !== 'free').reduce((a, s) => a + s.total, 0);
+  assert.equal(Math.round((d.total - before) * 100) / 100, Math.round((2 * price + 10) * 100) / 100, 'vente annulée non comptée');
+  assert.equal(d.ops[0].id, 'b3', 'la plus récente d’abord');
+  assert.equal(d.ops[0].cancelled, true);
+  assert.equal(d.ops.find((o) => o.id === 'b2').label, 'Tombola');
+  assert.ok(d.cashExpected >= d.cashFund);
+  assert.equal(JSON.stringify(d).includes('margin'), false);
+  assert.equal(JSON.stringify(d).includes('cost'), false);
+});
