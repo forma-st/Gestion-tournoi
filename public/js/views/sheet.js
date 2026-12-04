@@ -92,7 +92,7 @@ function sheetFor(ctx, m, { token, court }) {
       <div style="margin-top:12px">${banner}</div>
       ${allowed && m.status === 'scheduled' ? html`<p class="hint" style="text-align:center;margin:.6rem 0 0">Touchez le score d’une équipe à chaque point marqué : le match démarre au premier point.</p>` : ''}
       ${allowed ? '' : html`<div class="card" style="margin-top:1rem;text-align:center"><p><b>Lecture seule.</b> Scannez le QR code du terrain ou connectez-vous avec le code de votre équipe pour saisir le score.</p><a class="btn" href="#/t/${t.id}">Se connecter au portail</a></div>`}
-      <div class="row" style="justify-content:center;margin-top:1rem"><button class="linkbtn small" data-act="swap">Inverser les côtés</button><a class="small" href="#/t/${t.id}">Matchs et classements</a></div>
+      <div class="row sheetlinks"><button class="linkbtn small" data-act="swap">Inverser les côtés</button><a class="small" href="#/t/${t.id}">Matchs et classements</a></div>
       ${allowed && m.status !== 'done' ? html`<div class="stickyact">
         <button class="btn ${matchOver ? 'ball' : ''}" data-act="finish" ${sc.mode === 'points' && !matchOver ? raw('data-early="1"') : ''} ${m.status === 'scheduled' && !(pa + pb) ? raw('disabled') : ''}>Terminer le match</button>
       </div>` : ''}

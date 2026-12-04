@@ -550,9 +550,9 @@ function adminActions(m, s) {
   const can = s.a && s.b && s.a !== BYE && s.b !== BYE;
   if (!can) return '';
   return html`<div class="row" style="flex-wrap:nowrap">
-    ${m.status === 'scheduled' ? html`<button class="btn ghost sm" data-act="m-start">Lancer</button>` : ''}
-    <button class="btn ${m.status === 'done' ? 'ghost' : ''} sm" data-act="m-score">${m.status === 'done' ? 'Corriger' : 'Score'}</button>
-    ${m.status === 'done' && !m.validated ? html`<button class="btn ghost sm" data-act="m-validate">Valider</button>` : ''}
+    ${m.status === 'scheduled' ? html`<button class="btn ghost sm" data-act="m-start" aria-label="Lancer ${s.nameA} contre ${s.nameB}">Lancer</button>` : ''}
+    <button class="btn ${m.status === 'done' ? 'ghost' : ''} sm" data-act="m-score" aria-label="${m.status === 'done' ? 'Corriger' : 'Score'} : ${s.nameA} contre ${s.nameB}">${m.status === 'done' ? 'Corriger' : 'Score'}</button>
+    ${m.status === 'done' && !m.validated ? html`<button class="btn ghost sm" data-act="m-validate" aria-label="Valider ${s.nameA} contre ${s.nameB}">Valider</button>` : ''}
   </div>`;
 }
 

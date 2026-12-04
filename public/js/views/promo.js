@@ -93,6 +93,7 @@ export async function registerView(ctx) {
   return {
     title: `Inscription · ${t.name}`,
     html: html`<header class="topbar" style="background:${t.theme || 'var(--ink)'}"><div class="in"><a class="brand ${contrastInk(t.theme || '#0F2A17')}" href="#/p/${t.id}" style="${contrastInk(t.theme || '#0F2A17') ? 'color:var(--ink)' : ''}">${logo}<span>${t.name}</span></a></div></header>
+    <h1 class="sr">Inscription · ${t.name}</h1>
     <main class="wrap narrow" id="reg">
       ${closed ? html`<div class="empty"><h2>Les inscriptions sont fermées</h2><p>Contactez l’organisation : ${t.contact || t.organizer}</p></div>` : html`
       ${t.entry === 'players' ? html`<form class="card stack" id="playerform">

@@ -44,7 +44,7 @@ export async function donView(ctx) {
   const payee = c.payee || t.organizer || 'le club';
   return {
     title: `Faire un don · ${t.name}`,
-    html: html`<main class="sheet" style="max-width:520px">
+    html: html`<main class="sheet" style="max-width:520px"><h1 class="sr">Faire un don · ${t.name}</h1>
       ${charityCard(t, { donate: false })}
       <div class="card stack"><h2 style="margin:0">Faire un don</h2>
         <p style="margin:0">Les dons sont collectés par <b>${payee}</b>, qui reverse l’intégralité au ${c.label || 'profit de la cause'}.</p>
@@ -296,7 +296,7 @@ export async function carteView(ctx) {
   if (c) try { localStorage.setItem(`rot:card:${t.id}`, JSON.stringify({ code, key })); } catch { /* */ }
   return {
     title: `Carte buvette ${code}`,
-    html: html`<main class="sheet" style="max-width:460px">
+    html: html`<main class="sheet" style="max-width:460px"><h1 class="sr">Carte buvette · ${t.name}</h1>
       ${err ? html`<div class="empty">${err}</div>` : html`<div class="card stack dark" style="background:var(--ink);color:#fff;text-align:center">
         <span class="small" style="opacity:.8">${t.name} · carte buvette${c.name ? ` de ${c.name}` : ''}</span>
         <div class="num" style="font-size:5rem;line-height:1;color:var(--ball)">${c.balance}</div><b>points</b>

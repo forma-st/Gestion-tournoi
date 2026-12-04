@@ -110,6 +110,7 @@ function matches(ctx, role) {
     return true;
   };
   const list = t.matches.filter(filt).sort((a, b) => a.slot - b.slot || t.courts.findIndex((c) => c.id === a.courtId) - t.courts.findIndex((c) => c.id === b.courtId));
+  const ongoing = t.matches.some((m) => m.status === 'live' || m.status === 'scheduled');
   const bySlot = {};
   for (const m of list) (bySlot[m.slot] ??= []).push(m);
   const action = canScore ? (m, s) => (s.a && s.b && s.a !== BYE && s.b !== BYE && m.status !== 'done' && (t.openScoring || role?.role === 'volunteer' || [s.a, s.b, s.referee].includes(me)) ? html`<button class="btn ${m.status === 'live' ? 'ball' : ''} sm" data-act="score" aria-label="Score : ${s.nameA} contre ${s.nameB}">${m.status === 'live' ? 'Score en direct' : 'Score'}</button>` : '') : null;
@@ -117,7 +118,15 @@ function matches(ctx, role) {
     ${help}
     ${me ? html`<div class="stack" style="margin-bottom:1rem">${play ? card(play, false) : html`<div class="mycard"><b>Plus de match prévu pour l’instant.</b><span class="muted">Consultez le classement ou le tableau final.</span></div>`}${ref ? card(ref, true) : ''}${myPool(ctx, me)}</div>` : ''}
     <div class="filters" role="group" aria-label="Filtrer les matchs">${Object.entries({ ...(me ? { mine: 'Mes matchs' } : {}), all: 'Tous', live: 'En cours', next: 'À venir', done: 'Terminés' }).map(([k, l]) => html`<button class="${f === k ? 'on' : ''}" data-act="filter" data-f="${k}" aria-pressed="${f === k ? 'true' : 'false'}">${l}</button>`)}</div>
-    ${Object.keys(bySlot).length ? Object.entries(bySlot).map(([s, ms]) => html`<div class="slot-h"><h3>${slotTitle(t, +s)}</h3><span class="slot-time">${slotTime(t, +s)}</span></div>${ms.map((m) => matchRow(ctx, m, { me, action }))}`) : html`<p class="muted">Aucun match dans cette catégorie.</p>`}`;
+    ${Object.keys(bySlot).length ? Object.entries(bySlot).map(([s, ms]) => {
+      const head = html`<h3>${slotTitle(t, +s)}</h3><span class="slot-time">${slotTime(t, +s)}</span>`;
+      const rows = ms.map((m) => matchRow(ctx, m, { me, action }));
+      // Rotation déjà jouée alors que le tournoi continue : repliée, pour arriver tout de suite sur ce qui se passe
+      const played = ongoing && ms.every((m) => m.status === 'done' || m.status === 'bye');
+      return played
+        ? html`<details class="slotbox done"><summary class="slot-h"><span class="chev" aria-hidden="true">▸</span>${head}<span class="pill ok">✓ ${plural(ms.length, 'match joué', 'matchs joués')}</span></summary>${rows}</details>`
+        : html`<div class="slot-h">${head}</div>${rows}`;
+    }) : html`<p class="muted">Aucun match dans cette catégorie.</p>`}`;
 }
 
 /** La poule de l'équipe (phase en cours) : classement et matchs restants. */
