@@ -791,6 +791,7 @@ async function onClick(ctx, e) {
       return rr();
     }
     case 'rot-start': case 'rot-pause': case 'rot-resume': {
+      if (act === 'rot-start') unlock(); // le clic autorise le son : la trompe de départ retentit aussi sur cet appareil
       const slot = +b.dataset.slot, now = clock.now();
       let shifted = 0;
       await save(ctx, (d) => {

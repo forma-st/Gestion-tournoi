@@ -237,6 +237,9 @@ export function watchHorn(t) {
   useSound(t.sound?.data); // son choisi pour ce tournoi, sinon la trompe par défaut
   const check = () => {
     const live = t.matches.filter((m) => m.status === 'live' && m.timer?.running);
+    // Lancement d'une rotation : chrono tout juste parti de zéro → même son qu'à la fin du temps (une fois par rotation).
+    const fresh = live.find((m) => !m.timer.elapsed && elapsedOf(m.timer) < 20000);
+    if (fresh) hornOnce(`${t.id}:start:${fresh.slot}:${fresh.timer.since}`);
     for (const m of live) {
       const dur = (scoringFor(t, m).durationMin || 0) * 60000;
       if (dur && elapsedOf(m.timer) >= dur) { hornOnce(`${t.id}:${m.slot}:${m.timer.since}`); break; }
@@ -248,7 +251,7 @@ export function watchHorn(t) {
 }
 
 /** Bouton d'activation du son (obligatoire avant toute lecture dans les navigateurs). */
-export const soundButton = (cls = '') => html`<button class="btn ghost sm ${cls}" data-act="sound" title="La trompe de stade retentit à la fin du temps de chaque rotation">${soundReady() ? '🔊 Son activé' : '🔇 Activer le son'}</button>`;
+export const soundButton = (cls = '') => html`<button class="btn ghost sm ${cls}" data-act="sound" title="La trompe de stade retentit au lancement et à la fin du temps de chaque rotation">${soundReady() ? '🔊 Son activé' : '🔇 Activer le son'}</button>`;
 
 /** Gestion des clics sur le bouton son : active, puis fait entendre la corne pour vérifier le volume. */
 export async function onSoundClick(e, rerender) {

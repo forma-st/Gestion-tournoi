@@ -2,7 +2,7 @@
 // Chaque fichier a son empreinte (FILES) : à la publication d'une nouvelle version, seuls les fichiers
 // modifiés sont retéléchargés ; les autres sont repris de la version précédente gardée sur l'appareil.
 // FILES et VERSION sont recalculés par « npm run version » (et vérifiés par « npm test »).
-const VERSION = 'c0e5a6b607b4';
+const VERSION = 'd039972f27e2';
 const FILES = {
   'index.html': 'd5e92ce1f64d',
   'css/app.css': '3f767cab13bc',
@@ -24,9 +24,9 @@ const FILES = {
   'js/store.js': '4442924dc9a8',
   'js/time.js': '429429d4c429',
   'js/ui.js': '5d276ec77091',
-  'js/views/admin.js': 'fb9d5b32bd33',
+  'js/views/admin.js': 'f68fd7a43d50',
   'js/views/bar.js': '7e8b64e9ff6b',
-  'js/views/components.js': '1a4831191ac4',
+  'js/views/components.js': 'c67f10d03ee2',
   'js/views/home.js': '95e80a58e79c',
   'js/views/live.js': 'a26b7cde5e55',
   'js/views/portal.js': 'b7c0ab913b71',
