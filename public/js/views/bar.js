@@ -206,7 +206,7 @@ export async function caisseView(ctx) {
   return {
     title: 'Caisse buvette',
     html: html`<header class="topbar"><div class="in"><a class="brand" href="#/admin/${t.id}/buvette">${logo}<span>Buvette</span></a><span class="tname">${t.name}</span><span class="spacer"></span>
-      ${cardsOn ? html`<button class="btn ball sm" data-act="sell-card" aria-label="Vendre ou recharger une carte">💳 <span class="lg">Vendre / recharger une </span>carte</button><button class="btn ghost sm" data-act="check-card" aria-label="Solde d’une carte">Solde<span class="lg"> d’une carte</span></button>` : ''}
+      ${cardsOn ? html`<button class="btn ball sm" data-act="sell-card" aria-label="Vendre ou recharger une carte"><span>💳 <span class="lg">Vendre / recharger une </span>carte</span></button><button class="btn ghost sm" data-act="check-card" aria-label="Solde d’une carte"><span>Solde<span class="lg"> d’une carte</span></span></button>` : ''}
       ${store.pending.filter((p) => p.kind === 'sale').length ? html`<span class="net off"><i></i>${store.pending.filter((p) => p.kind === 'sale').length} en attente de réseau</span>` : ''}</div></header>
     <main class="pos"><h1 class="sr">Caisse buvette · ${t.name}</h1>
       <section class="pos-grid">${cats.map((c) => html`<h3 class="pos-cat">${c}</h3>${prods.filter((p) => (p.category || 'Autre') === c).map((p) => {
@@ -221,11 +221,11 @@ export async function caisseView(ctx) {
           ${!any ? html`<p class="muted">Touchez un produit pour l’ajouter.</p>` : ''}</div>
         <div class="row between" style="border-top:1.5px solid var(--line);padding-top:.6rem"><span>Total</span><span class="num" style="font-size:2.4rem">${method === 'points' ? `${pts} pt${pts > 1 ? 's' : ''}` : euros(total)}</span></div>
         ${cardsOn && any ? html`<p class="small muted" style="margin:-.6rem 0 0;text-align:right">soit ${method === 'points' ? euros(total) : `${pts} pts`}</p>` : ''}
-        <div class="seg" role="radiogroup" aria-label="Paiement" style="flex-wrap:wrap">${Object.entries(methods).map(([k, l]) => html`<button class="${method === k ? 'on' : ''}" data-method="${k}" role="radio" aria-checked="${method === k}">${l}</button>`)}</div>
+        <div class="seg paygrid" role="radiogroup" aria-label="Paiement">${Object.entries(methods).map(([k, l]) => html`<button class="${method === k ? 'on' : ''}" data-method="${k}" role="radio" aria-checked="${method === k}">${l}</button>`)}</div>
         ${method === 'cash' && total ? html`<label class="f">Montant donné (pour calculer le rendu)<input type="number" step="0.5" min="0" id="given" inputmode="decimal"></label><p id="change" class="num" style="font-size:1.4rem;margin:0"></p>` : ''}
         <button class="btn ball block" style="min-height:60px;font-size:1.2rem" data-act="pay" ${any ? '' : raw('disabled')}>${payLabel}</button>
         <button class="linkbtn small" data-act="clear">Vider le panier</button>
-        ${recent.length ? html`<div class="stack" style="gap:.3rem;margin-top:.5rem"><b class="small">Dernières opérations</b>${recent.map((s) => html`<div class="row between small"><span>${new Date(s.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${s.kind === 'topup' ? `Carte ${s.card} +${s.points} pts` : s.items.map((i) => `${i.qty} ${i.name}`).join(', ')}</span><span class="row">${s.method === 'points' ? `${s.pts} pts` : euros(s.total)} <button class="linkbtn small" data-cancel="${s.id}">Annuler</button></span></div>`)}</div>` : ''}
+        ${recent.length ? html`<div class="stack" style="gap:.3rem;margin-top:.5rem"><b class="small">Dernières opérations</b>${recent.map((s) => html`<div class="oprow small"><span>${new Date(s.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${s.kind === 'topup' ? `Carte ${s.card} +${s.points} pts` : s.items.map((i) => `${i.qty} ${i.name}`).join(', ')}</span><span class="opamt">${s.method === 'points' ? `${s.pts} pts` : euros(s.total)} <button class="linkbtn small" data-cancel="${s.id}">Annuler</button></span></div>`)}</div>` : ''}
       </aside>
     </main>`,
     mount(root) {

@@ -82,10 +82,8 @@ function sheetFor(ctx, m, { token, court }) {
   return {
     title: `${s.nameA} – ${s.nameB}`,
     html: html`<main class="sheet"><h1 class="sr">Feuille de match : ${s.nameA} contre ${s.nameB}</h1>
-      <div class="row between" style="margin-bottom:.5rem"><span class="pill cc" style="--c:${court?.color}">${sportOf(court).icon} ${court?.name}</span><span class="muted small">${phaseLabel(t, m)} · ${matchTime(t, m)}</span></div>
-      <div class="sheetnet">${netBadge()}</div>
-      <div class="rules">📋 ${rules}</div>
-      ${s.referee ? html`<p class="small muted" style="margin:.5rem 0 0;text-align:center">Arbitre : ${teamName(t, s.referee)}</p>` : ''}
+      <div class="sheethead"><span class="pill cc" style="--c:${court?.color}">${sportOf(court).icon} ${court?.name}</span><span class="muted small">${phaseLabel(t, m)} · ${matchTime(t, m)}</span><span class="spacer"></span><span class="sheetnet">${netBadge()}</span></div>
+      <div class="rules"><span>📋 ${rules}${s.referee ? html`<br><span class="muted">Arbitre : <b>${teamName(t, s.referee)}</b></span>` : ''}</span></div>
       ${timerBlock}
       ${sc.mode === 'points' && sets.length > 1 ? html`<div class="setstrip">${sets.map((x, i) => html`<span class="${i === cur ? 'cur' : ''}">${x[0]}-${x[1]}</span>`)}</div>` : ''}
       <div class="scorepad">${side(L, L === 'A' ? 'a' : 'b')}${side(R, R === 'A' ? 'a' : 'b')}</div>

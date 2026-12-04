@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { html, raw, toast, modal, fmtDate, euros, plural } from '../ui.js';
+import { html, raw, toast, modal, fmtDate, euros, plural, icon } from '../ui.js';
 import { buildSchedule, uid, setArchived, pin4 } from '../engine.js';
 import { buildDemo, simulate, DEMOS } from '../demo.js';
 import { shell } from './shell.js';
@@ -57,23 +57,23 @@ export async function homeView(ctx) {
         <h2>Créer un tournoi à partir d’un modèle</h2>
         <p class="muted" style="margin-top:-.4rem">La structure est prête (sports, règles, horaires, carte de la buvette) ; un assistant vous guide ensuite étape par étape.</p>
         <div class="tiles">
-          ${Object.entries(TEMPLATES).map(([k, m]) => html`<div class="tile" style="cursor:default"><b>${m.icon} ${m.label}</b><small>${m.desc}</small>
-            <div class="row" style="margin-top:.5rem"><button class="btn sm" data-act="tpl" data-kind="${k}">Utiliser ce modèle</button>${DEMOS[k] ? html`<button class="linkbtn small" data-act="demo" data-kind="${k}" data-sim="${k === 'interne' ? -1 : k === 'fluo' ? 7 : 3}">Voir la démo</button>` : ''}</div></div>`)}
+          ${Object.entries(TEMPLATES).map(([k, m]) => html`<div class="tile tpl" style="cursor:default"><b>${m.icon} ${m.label}</b><small>${m.desc}</small>
+            <div class="row tpl-act"><button class="btn sm" data-act="tpl" data-kind="${k}">Utiliser ce modèle</button>${DEMOS[k] ? html`<button class="linkbtn small" data-act="demo" data-kind="${k}" data-sim="${k === 'interne' ? -1 : k === 'fluo' ? 7 : 3}">Voir la démo</button>` : ''}</div></div>`)}
         </div>
       </section>
       <section class="section">
         <h2>Tout le tournoi dans un seul outil</h2>
         <div class="feature-list">
           ${[
-            ['🔁', 'Rotations multisport', 'Chaque équipe joue autant de fois chaque sport. Une seule équipe au repos, qui arbitre.'],
-            ['📱', 'Feuilles de match par QR code', 'Un QR code par terrain : les joueurs comptent les points sur leur téléphone, le classement suit.'],
-            ['📺', 'Grand écran', 'Terrains en cours, prochains matchs et classement défilent sur la TV de la salle.'],
-            ['🏆', 'Poules, tableaux, repêchage', 'Poules puis phases finales, consolante, double élimination avec tableau de repêchage.'],
-            ['⏱️', 'Aux points ou au temps', 'Sets de 25, 2 sets de 21, ou matchs chronométrés : chaque terrain a sa règle.'],
-            ['💳', 'Inscriptions et paiement', 'Formulaire en ligne, liste d’attente, paiement HelloAsso, Stripe ou sur place.'],
-            ['📣', 'Page de promotion', 'Une page à partager et une affiche prête pour Instagram et Facebook.'],
-            ['📶', 'Hors ligne', 'Un ordinateur suffit : le réseau local du gymnase fait le reste, sans Internet.'],
-          ].map(([ic, b, s]) => html`<div class="feature"><span class="ic">${ic}</span><b>${b}</b><span>${s}</span></div>`)}
+            ['rotate', 'Rotations multisport', 'Chaque équipe joue autant de fois chaque sport. Une seule équipe au repos, qui arbitre.'],
+            ['phone', 'Feuilles de match par QR code', 'Un QR code par terrain : les joueurs comptent les points sur leur téléphone, le classement suit.'],
+            ['tv', 'Grand écran', 'Terrains en cours, prochains matchs et classement défilent sur la TV de la salle.'],
+            ['trophy', 'Poules, tableaux, repêchage', 'Poules puis phases finales, consolante, double élimination avec tableau de repêchage.'],
+            ['clock', 'Aux points ou au temps', 'Sets de 25, 2 sets de 21, ou matchs chronométrés : chaque terrain a sa règle.'],
+            ['card', 'Inscriptions et paiement', 'Formulaire en ligne, liste d’attente, paiement HelloAsso, Stripe ou sur place.'],
+            ['megaphone', 'Page de promotion', 'Une page à partager et une affiche prête pour Instagram et Facebook.'],
+            ['wifi', 'Hors ligne', 'Un ordinateur suffit : le réseau local du gymnase fait le reste, sans Internet.'],
+          ].map(([ic, b, s]) => html`<div class="feature"><span class="ic">${icon(ic)}</span><b>${b}</b><span>${s}</span></div>`)}
         </div>
       </section>
       ${store.keyRequired ? html`<p class="small section" style="margin-bottom:0">${store.adminKey() ? '🔑 Clé organisateur enregistrée sur cet appareil.' : '🔑 Pour créer un tournoi, la clé organisateur vous sera demandée.'} <button class="linkbtn small" data-act="admin-key">${store.adminKey() ? 'Changer' : 'Saisir la clé'}</button></p>` : ''}

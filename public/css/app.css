@@ -396,7 +396,8 @@ table.t td:has(> .pill) { white-space: nowrap; }
 .pos-q { position: absolute; top: 8px; right: 8px; background: var(--ink); color: #fff !important; border-radius: 99px; min-width: 28px; height: 28px; display: grid; place-items: center; font-family: var(--display); font-weight: 800; }
 .pos-cart { position: sticky; top: 76px; display: grid; gap: .8rem; }
 .pos-cart h3 { margin: 0; }
-@media (max-width: 820px) { .pos { grid-template-columns: 1fr; } .pos-cart { position: static; } .pos-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.2rem), 1fr)); } }
+@media (max-width: 1024px) { .pos { grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; padding: 12px; } .pos-cart { top: 68px; } }
+@media (max-width: 640px) { .pos { grid-template-columns: 1fr; } .pos-cart { position: static; } .pos-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.2rem), 1fr)); } }
 
 /* cagnotte sur grand écran */
 .tvdon { display: grid; gap: .6vh; }
@@ -499,7 +500,7 @@ table.t tr.chosen-row td:first-child { box-shadow: inset 5px 0 0 var(--court); }
 
 /* QR des terrains sur le grand écran : alternés gauche / droite pour qu'un téléphone n'en capte qu'un */
 .tvcourts .court .cqr { padding: 7px; border-radius: 8px; }
-.tvcourts .court:nth-child(odd) .cqr { right: auto; left: 14px; }
+.tvcourts .court .cqr { right: auto; left: 50%; transform: translateX(-50%); bottom: 1.2vh; width: 8vh; }
 
 /* Rotations repliables (onglet Matchs) : jouées fermées, en cours et à venir ouvertes */
 details.slotbox > summary { cursor: pointer; list-style: none; }
@@ -525,7 +526,8 @@ details.slotbox[open] + .pill, details.slotbox[open] + details.slotbox { margin-
 .tvstatus .net { font-size: 1.4vh; }
 
 /* Feuille de match : voyant de connexion bien visible (hors ligne = points gardés sur le téléphone) */
-.sheetnet { display: flex; justify-content: center; margin: 0 0 .5rem; }
+.sheethead { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .6rem; margin-bottom: .6rem; }
+.sheetnet { display: flex; }
 .sheetnet .net { background: var(--ink); color: #fff; font-size: .9rem; }
 
 /* Fiche Jour J imprimable */
@@ -552,8 +554,34 @@ details.slotbox[open] + .pill, details.slotbox[open] + details.slotbox { margin-
 }
 .sheet .linkbtn, .sheet a.small { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .6rem; }
 .poshead-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
-@media (max-width: 820px) { .pos-cart [data-act=pay] { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.18); } .pos-cart [data-act=pay][disabled] { opacity: 1; background: #C9D6CC; color: var(--ink-2); box-shadow: none; } }
+@media (max-width: 640px) { .pos-cart [data-act=pay] { position: sticky; bottom: 8px; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,.18); } .pos-cart [data-act=pay][disabled] { opacity: 1; background: #C9D6CC; color: var(--ink-2); box-shadow: none; } }
 @media (max-width: 640px) { .lg { display: none; } }
 .sheetlinks { justify-content: center; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: 1.25rem; }
 /* Texte agrandi (réglage d'accessibilité du téléphone) ou très petit écran : les boutons et étiquettes passent à la ligne au lieu de déborder */
 @media (max-width: 480px) { .btn, .pill { white-space: normal; text-align: center; } .row { flex-wrap: wrap; } }
+.helpbox { margin-bottom: 1rem; border-left: 6px solid var(--court); padding-top: .7rem; padding-bottom: .7rem; }
+.helpbox > summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; cursor: pointer; list-style: none; min-height: 32px; }
+.helpbox > summary::-webkit-details-marker { display: none; }
+.helpbox > summary .chev { transition: transform .15s; color: var(--court); }
+.helpbox[open] > summary .chev { transform: rotate(90deg); }
+.helpbox[open] > summary { margin-bottom: .5rem; }
+/* Accueil : modèles alignés (bouton en bas de chaque carte), icônes au trait */
+.tile.tpl { grid-template-rows: auto 1fr auto; align-items: start; }
+.tile.tpl .tpl-act { margin-top: .75rem; align-self: end; }
+.feature .ic { color: var(--court); }
+.feature .ic svg { width: 22px; height: 22px; }
+@media (max-width: 640px) { .promo-hero .poster-preview { display: none; } }
+/* Administration : barre d'onglets qui défile, signalée par un fondu, même sur grand écran */
+.adminbar .tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); padding-right: 40px; }
+@media (min-width: 821px) { .tabs a { padding: .55rem .75rem; } }
+/* Tuiles de terrain (aperçu admin) : nom du terrain sur sa ligne, chrono / arbitre / direct toujours sur la suivante */
+.courts-grid .court .ch > span:first-child { flex-basis: 100%; }
+/* Caisse : moyens de paiement en grille régulière, opérations récentes alignées (libellé | montant | annuler) */
+.seg.paygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); border-radius: var(--r-sm); }
+.seg.paygrid button { min-height: 44px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.oprow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .6rem; align-items: baseline; }
+.oprow .opamt { white-space: nowrap; display: inline-flex; gap: .5rem; align-items: baseline; }
+.oprow .opamt .linkbtn { min-height: 0; }
+.courts-grid .court .ch .spacer { display: none; }
+.feature { align-content: start; }
+.tile.tpl .tpl-act { align-self: start; align-content: flex-start; min-height: 5.4rem; }

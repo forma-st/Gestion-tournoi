@@ -32,6 +32,8 @@ export async function view(ctx) {
       const stop = startTimers(root);
       this.cleanup = stop;
       notifyIfSoon(ctx, me);
+      // l'aide reste comme le joueur l'a laissée, même quand la page se met à jour (à chaque point)
+      root.querySelector('details[data-help]')?.addEventListener('toggle', (e) => { try { sessionStorage.setItem('rot:helpopen', e.target.open ? '1' : '0'); } catch { /* */ } });
       root.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-act]');
         if (!b) return;
@@ -85,8 +87,11 @@ function matches(ctx, role) {
   // Pendant le tournoi, un spectateur arrive directement sur les matchs en cours (pas sur ceux déjà joués)
   const f = sessionStorage.getItem('rot:pf') || (me ? 'mine' : t.matches.some((m) => m.status === 'live') ? 'live' : 'all');
   let seen = false; try { seen = !!localStorage.getItem(`rot:help:${t.id}`); } catch { /* */ }
-  const help = !seen ? html`<div class="card stack" style="margin-bottom:1rem;border-left:6px solid var(--court)" data-help><div class="row between"><b>Première fois ? En 3 gestes</b><button class="linkbtn small" data-act="help-ok">J’ai compris</button></div>
-    <ol class="steps-list">${appSteps(t).slice(1).map((s) => html`<li><b>${s.title}</b>${s.text}</li>`)}</ol><a class="small" href="#/t/${t.id}/infos">Voir les règles du tournoi</a></div>` : '';
+  // Aide repliée : sur un téléphone, les matchs restent visibles dès l'ouverture ; dépliée seulement avant le début
+  let pref = null; try { pref = sessionStorage.getItem('rot:helpopen'); } catch { /* */ }
+  const started = pref ? pref === '0' : t.matches.some((m) => m.status !== 'scheduled');
+  const help = !seen ? html`<details class="card helpbox" data-help ${started ? '' : raw('open')}><summary><b>Première fois ? Le portail en 3 gestes</b><span class="chev" aria-hidden="true">▸</span></summary>
+    <ol class="steps-list">${appSteps(t).slice(1).map((s) => html`<li><b>${s.title}</b>${s.text}</li>`)}</ol><div class="row between"><a class="small" href="#/t/${t.id}/infos">Voir les règles du tournoi</a><button class="linkbtn small" data-act="help-ok">J’ai compris, ne plus afficher</button></div></details>` : '';
   if (!t.matches.length) return html`${help}<div class="empty"><p><b>Le planning arrive bientôt.</b></p><p>Les matchs s’afficheront ici dès que l’organisation l’aura publié.</p></div>`;
   const { play, ref } = me ? nextFor(ctx, me) : {};
   const card = (m, isRef) => {

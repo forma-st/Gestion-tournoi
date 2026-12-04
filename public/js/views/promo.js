@@ -183,12 +183,6 @@ export async function drawPoster(c, t, format, base) {
   const theme = t.theme || '#0B6E2E';
   const ink = contrastInk(theme) ? '#0F2A17' : '#FFFFFF';
   g.fillStyle = theme; g.fillRect(0, 0, W, H);
-  // terrain vu du dessus en filigrane
-  g.save(); g.globalAlpha = 0.18; g.strokeStyle = ink; g.lineWidth = 10;
-  g.strokeRect(70, H * 0.56, W - 140, H * 0.42);
-  g.beginPath(); g.moveTo(70, H * 0.77); g.lineTo(W - 70, H * 0.77); g.stroke();
-  g.setLineDash([18, 14]); g.beginPath(); g.moveTo(70, H * 0.77 - 90); g.lineTo(W - 70, H * 0.77 - 90); g.stroke();
-  g.restore();
   // ballon
   g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(W - 150, 170, 90, 0, Math.PI * 2); g.fill();
   g.strokeStyle = '#0B6E2E'; g.lineWidth = 7; g.lineCap = 'round';
@@ -215,6 +209,16 @@ export async function drawPoster(c, t, format, base) {
   for (const l of wrap(g, sub, W - 140).slice(0, 3)) { g.fillText(l, 70, y); y += 52; }
   // bandeau infos
   const by = H - (format === 'story' ? 560 : 420);
+  // terrain vu du dessus en filigrane, dans l'espace libre entre le texte et le bandeau (jamais caché dessous)
+  const top = y + 10, bottom = by - 40;
+  if (bottom - top >= 140) {
+    const mid = (top + bottom) / 2, att = Math.min(90, (bottom - top) / 4);
+    g.save(); g.globalAlpha = 0.18; g.strokeStyle = ink; g.lineWidth = 10;
+    g.strokeRect(70, top, W - 140, bottom - top);
+    g.beginPath(); g.moveTo(70, mid); g.lineTo(W - 70, mid); g.stroke();
+    g.setLineDash([18, 14]); g.beginPath(); g.moveTo(70, mid - att); g.lineTo(W - 70, mid - att); g.moveTo(70, mid + att); g.lineTo(W - 70, mid + att); g.stroke();
+    g.restore();
+  }
   g.fillStyle = '#0F2A17'; roundRect(g, 50, by, W - 100, format === 'story' ? 470 : 350, 36); g.fill();
   g.fillStyle = '#FFFFFF';
   g.font = '700 58px "Barlow Condensed", sans-serif';
