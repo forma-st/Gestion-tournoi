@@ -90,7 +90,7 @@ function telethon() {
       date: nextSaturday(), startTime: '20:30', endTime: '23:00', slotMinutes: 10,
       venue: 'Gymnase', address: '',
       organizer: 'Rambouillet Volleyball', contact: 'contact@exemple.fr',
-      theme: '#0B6E2E',
+      theme: '#1E3F94',
       courts: [
         { id: 'c1', name: 'Terrain 1', sport: 'tennistable', color: COURT_COLORS[0], token: uid(10), scoring: time(8) },
         { id: 'c2', name: 'Terrain 2', sport: 'dodgeball', color: COURT_COLORS[1], token: uid(10), scoring: time(8) },
@@ -130,7 +130,7 @@ function buildOther(kind) {
       tagline: 'Venez seul ou à plusieurs : les équipes sont tirées sur place, équilibrées par niveau.',
       description: 'Le tournoi mensuel du club, ouvert à tous les adhérents. Inscription individuelle, équipes mixtes formées sur place.',
       date: nextSaturday(), startTime: '19:30', endTime: '22:00', slotMinutes: 15,
-      venue: 'Gymnase', organizer: 'Rambouillet Volleyball', theme: '#0B6E2E', entry: 'players',
+      venue: 'Gymnase', organizer: 'Rambouillet Volleyball', theme: '#1E3F94', entry: 'players',
       courts: [0, 1, 2].map((i) => ({ id: `c${i + 1}`, name: `Terrain ${i + 1}`, sport: 'volley', color: COURT_COLORS[i], token: uid(10) })),
       format: { type: 'roundrobin', legs: 1 },
       scoring: { ...SCORING_PRESETS['time-12'], preset: 'time-12' },

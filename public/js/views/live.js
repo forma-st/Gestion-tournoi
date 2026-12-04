@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { netBadge } from './shell.js';
-import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, qrSvg, logo, $ } from '../ui.js';
+import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, qrSvg, clubMark, $ } from '../ui.js';
 import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle } from '../engine.js';
 import { courtsInPlay, courtTile, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
@@ -27,7 +27,7 @@ export async function view(ctx) {
     title: `${t.name} · grand écran`,
     bodyClass: 'tv',
     html: html`<div class="tvwrap">
-      <header class="tvhead"><span style="width:6vh;display:block">${logo}</span><h1>${t.name}</h1>
+      <header class="tvhead"><span class="tvmark">${clubMark(t)}</span><h1>${t.name}</h1>
         ${ch ? html`<div style="min-width:26vw"><div style="font-size:1.8vh;opacity:.75">${t.charity.label}${ch.goal ? ` · objectif ${euros(ch.goal)}` : ''}${ch.pledgeOn ? ` · ${ch.points} points = ${euros(ch.pledge)}` : ''}</div><div class="num" style="font-size:4.4vh;color:var(--ball)">${euros(ch.total)}</div>${ch.goal ? html`<div class="places"><i style="width:${ch.pct}%"></i></div>` : ''}</div>` : ''}
         ${rotClock(t)}<span class="clock" data-clock></span><span class="tvstatus">${netBadge()}${soundButton('tvsound')}</span></header>
       <div class="tvmain" style="${only ? 'grid-template-columns:1fr' : ''}">
@@ -78,7 +78,7 @@ function welcome(ctx, portal) {
     title: `${t.name} · bienvenue`,
     bodyClass: 'tv',
     html: html`<div class="tvwrap" style="grid-template-rows:auto 1fr">
-      <header class="tvhead"><span style="width:6vh;display:block">${logo}</span><h1>Bienvenue au ${t.name}</h1>
+      <header class="tvhead"><span class="tvmark">${clubMark(t)}</span><h1>Bienvenue au ${t.name}</h1>
         <div style="text-align:right;font-size:2.2vh;opacity:.85">Premier match à<br><b class="num" style="font-size:4vh;color:var(--ball)">${t.startTime}</b></div><span class="clock" data-clock></span></header>
       <div class="welcome">
         <section class="tvside"><h2>Les règles du tournoi</h2>

@@ -184,15 +184,15 @@ const PANELS = {
           <label class="btn">Choisir le son de fin de temps<input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" data-act="sound-file" class="sr"></label>
           ${t.sound?.data ? html`<button class="btn ghost" data-act="sound-reset">Revenir à la trompe par défaut</button>` : ''}</div></div>
       <div class="card section row between" style="gap:.6rem"><span>Code organisateur de ce tournoi : <b class="num" style="font-size:1.3rem">${t.adminPin}</b></span><span class="hint">À donner à un co-organisateur pour ce tournoi seulement. Votre clé organisateur générale ouvre tous les tournois.</span></div>
-      <div class="card section"><h3>Liens utiles</h3><div class="row">
-        <a class="btn ghost" href="#/t/${t.id}" target="_blank">Portail des joueurs</a>
-        <a class="btn ghost" href="#/live/${t.id}" target="_blank">Grand écran</a>
-        <a class="btn ghost" href="#/live/${t.id}?accueil=1" target="_blank">Écran d’accueil (règles)</a>
-        <a class="btn ghost" href="#/print/${t.id}/regles" target="_blank">Affiche des règles</a>
-        <a class="btn ghost" href="#/print/${t.id}/qr" target="_blank">Affiches QR des terrains</a>
-        <a class="btn ghost" href="#/print/${t.id}/feuilles" target="_blank">Feuilles de match papier</a>
-        <a class="btn ghost" href="#/print/${t.id}/jourj" target="_blank">📋 Fiche Jour J (que faire si…)</a>
-        <a class="btn ghost" href="#/p/${t.id}" target="_blank">Page de promotion</a>
+      <div class="card section"><h3>Liens utiles</h3><div class="linklist">
+        <a href="#/t/${t.id}" target="_blank"><span>Portail des joueurs</span><span aria-hidden="true">↗</span></a>
+        <a href="#/live/${t.id}" target="_blank"><span>Grand écran</span><span aria-hidden="true">↗</span></a>
+        <a href="#/live/${t.id}?accueil=1" target="_blank"><span>Écran d’accueil (règles)</span><span aria-hidden="true">↗</span></a>
+        <a href="#/print/${t.id}/regles" target="_blank"><span>Affiche des règles</span><span aria-hidden="true">↗</span></a>
+        <a href="#/print/${t.id}/qr" target="_blank"><span>Affiches QR des terrains</span><span aria-hidden="true">↗</span></a>
+        <a href="#/print/${t.id}/feuilles" target="_blank"><span>Feuilles de match papier</span><span aria-hidden="true">↗</span></a>
+        <a href="#/print/${t.id}/jourj" target="_blank"><span>Fiche Jour J (que faire si…)</span><span aria-hidden="true">↗</span></a>
+        <a href="#/p/${t.id}" target="_blank"><span>Page de promotion</span><span aria-hidden="true">↗</span></a>
       </div></div>`;
   },
 
@@ -409,8 +409,11 @@ ${connexionCard(t)}
             <label class="f">Instagram<input type="url" data-path="social.instagram" value="${t.social?.instagram}" placeholder="https://instagram.com/…"></label>
             <label class="f">Site web<input type="url" data-path="social.website" value="${t.social?.website}"></label>
           </div>
-          <label class="f">Couleur de l’affiche<input type="color" data-path="theme" value="${t.theme || '#0B6E2E'}" style="width:60px;height:40px;padding:0;border:0"></label>
+          <label class="f">Couleur de l’affiche<input type="color" data-path="theme" value="${t.theme || '#1E3F94'}" style="width:60px;height:40px;padding:0;border:0"></label>
         </form>
+        <div class="card stack"><h3>Logo du club</h3><p class="hint" style="margin:0">Il remplace le ballon en tête de la page de promotion, de l’inscription, du portail des joueurs, du grand écran et sur l’affiche.</p>
+          <div class="row" style="gap:.8rem"><label class="sponsor-logo club" title="Choisir le logo du club">${t.clubLogo ? html`<img src="${t.clubLogo}" alt="Logo du club">` : html`<span>+ Logo</span>`}<input type="file" accept="image/*" data-act="club-logo" class="sr"></label>
+            ${t.clubLogo ? html`<button class="btn ghost sm" data-act="rm-club-logo">Retirer le logo</button>` : html`<span class="small muted">PNG ou JPG, fond blanc ou transparent.</span>`}</div></div>
         <div class="card stack"><h3>Partenaires</h3><p class="hint" style="margin:0">Leurs logos défilent sur le grand écran et apparaissent sur la page de promotion et le portail des joueurs.</p>
           ${(t.sponsors || []).map((b, i) => html`<div class="card flat row" style="gap:.6rem">
             <label class="sponsor-logo" title="Choisir le logo">${b.logo ? html`<img src="${b.logo}" alt="">` : html`<span>+ Logo</span>`}<input type="file" accept="image/*" data-act="sponsor-logo" data-i="${i}" class="sr"></label>
@@ -634,6 +637,10 @@ async function onChange(ctx, e) {
     } catch (err) { toast(err.message, 'err'); }
     return ctx.rerender();
   }
+  if (el.dataset.act === 'club-logo' && el.files?.[0]) {
+    try { const url = await imageToDataUrl(el.files[0], 400, 400); await save(ctx, (d) => { d.clubLogo = url; }, 'Logo du club ajouté'); ctx.rerender(); } catch (err) { toast(err.message, 'err'); }
+    return;
+  }
   if (el.dataset.act === 'sponsor-logo' && el.files?.[0]) {
     try { const url = await imageToDataUrl(el.files[0]); await save(ctx, (d) => { d.sponsors[+el.dataset.i].logo = url; }, 'Logo ajouté'); }
     catch (err) { toast(err.message, 'err'); }
@@ -678,6 +685,7 @@ async function withMedia(t) {
     } catch { return url; }
   };
   for (const sp of copy.sponsors || []) sp.logo = await inline(sp.logo);
+  if (copy.clubLogo) copy.clubLogo = await inline(copy.clubLogo);
   if (copy.sound?.data) copy.sound.data = await inline(copy.sound.data);
   return copy;
 }
@@ -817,6 +825,7 @@ async function onClick(ctx, e) {
     case 'rm-sponsor': await save(ctx, (d) => { d.sponsors.splice(+b.dataset.i, 1); }); rr(); break;
     case 'sound-test': useSound(ctx.t.sound?.data); if (await unlock()) horn(); else toast('Le navigateur bloque le son', 'err'); break;
     case 'sound-reset': await save(ctx, (d) => { delete d.sound; }, 'Retour à la trompe par défaut'); useSound(null); if (await unlock()) horn(); rr(); break;
+    case 'rm-club-logo': await save(ctx, (d) => { delete d.clubLogo; }, 'Logo du club retiré'); rr(); break;
     case 'rm-logo': await save(ctx, (d) => { delete d.sponsors[+b.dataset.i].logo; }); rr(); break;
     case 'pick-formula': await save(ctx, (d) => { d.format = { type: 'roundrobin', legs: +b.dataset.legs, finalsTop: +b.dataset.top, thirdPlace: true }; }); rr(); break;
     case 'read-all': await save(ctx, (d) => { (d.messages || []).forEach((m) => { m.read = true; }); }); rr(); break;

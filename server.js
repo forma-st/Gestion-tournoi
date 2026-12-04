@@ -38,7 +38,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 // ------------------------------------------------------------------ stockage
 const load = (id) => storage.get(id);
 
-// Médias (logos des partenaires, son de fin de temps) : stockés à part et servis avec un cache long.
+// Médias (logo du club, logos des partenaires, son de fin de temps) : stockés à part et servis avec un cache long.
 // Le tournoi ne garde que leur adresse : il reste léger (≈ 25 Ko) et se recharge vite à chaque point marqué.
 const DATA_URL = /^data:([a-z]+\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i;
 // Seuls des images et des sons sont acceptés : un fichier HTML ou JavaScript servi depuis l'adresse de
@@ -62,6 +62,8 @@ async function extractMedia(t) {
     if (sp && !okMediaRef(sp.logo)) { sp.logo = ''; changed = true; }
     if (typeof sp?.logo === 'string' && sp.logo.startsWith('data:')) { sp.logo = await stashMedia(sp.logo); changed = true; }
   }
+  if (t.clubLogo != null && !okMediaRef(t.clubLogo)) { t.clubLogo = ''; changed = true; }
+  if (typeof t.clubLogo === 'string' && t.clubLogo.startsWith('data:')) { t.clubLogo = await stashMedia(t.clubLogo); changed = true; }
   if (t.sound && typeof t.sound === 'object' && !okMediaRef(t.sound.data)) { t.sound.data = null; changed = true; }
   if (typeof t.sound?.data === 'string' && t.sound.data.startsWith('data:')) { t.sound.data = await stashMedia(t.sound.data); changed = true; }
   return changed;
@@ -358,7 +360,7 @@ async function api(req, res, url) {
   let t = await load(parts[1]);
   if (!t) return send(res, 404, { error: 'Tournoi introuvable' });
   // Ancien tournoi avec logos ou son intégrés : on les range à part une fois pour toutes
-  if (method === 'GET' && (t.sound?.data?.startsWith?.('data:') || (t.sponsors || []).some((x) => x?.logo?.startsWith?.('data:')))) {
+  if (method === 'GET' && (t.sound?.data?.startsWith?.('data:') || t.clubLogo?.startsWith?.('data:') || (t.sponsors || []).some((x) => x?.logo?.startsWith?.('data:')))) {
     const copy = structuredClone(t);
     if (await extractMedia(copy)) { try { t = await save(copy); } catch { /* conflit : ce sera fait à la prochaine lecture */ } }
   }

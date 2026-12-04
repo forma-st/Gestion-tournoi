@@ -51,7 +51,7 @@ export const SPORTS = {
 };
 
 // Couleurs des terrains : verts du club, faciles à distinguer de loin
-export const COURT_COLORS = ['#0B6E2E', '#00796B', '#5A7D3A', '#2F5D50', '#327A4D', '#4E6E5D'];
+export const COURT_COLORS = ['#2C5BC9', '#B0175A', '#00796B', '#6A3FB5', '#9A4A0B', '#1E3F94'];
 
 /** Règles de score effectives d'un match : celles du terrain si surchargées, sinon celles du tournoi. */
 export function scoringFor(t, match) {
@@ -774,7 +774,7 @@ export function newTournament(over = {}) {
     contact: '',
     description: '',
     tagline: '',
-    theme: '#0B6E2E',
+    theme: '#1E3F94',
     courts: [
       { id: 'c1', name: 'Terrain 1', sport: 'volley', color: COURT_COLORS[0], token: uid(10) },
       { id: 'c2', name: 'Terrain 2', sport: 'volley', color: COURT_COLORS[1], token: uid(10) },

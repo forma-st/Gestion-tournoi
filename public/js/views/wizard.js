@@ -167,8 +167,8 @@ export async function wizardView(ctx) {
           </div>
         </form>
         <div class="stack">
-          <aside class="card stack helpbox"><h3 style="margin:0">💡 Aide</h3>${help}</aside>
           ${previewCard(t, p, n)}
+          <aside class="card stack helpbox"><h3 style="margin:0">💡 Aide</h3>${help}</aside>
         </div>
       </div>
     </main>`,

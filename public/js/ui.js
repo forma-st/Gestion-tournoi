@@ -82,7 +82,7 @@ export function formData(form) {
 }
 
 // ------------------------------------------------------------------ QR codes (SVG, hors-ligne)
-export function qrSvg(text, { margin = 2, dark = '#0F2A17' } = {}) {
+export function qrSvg(text, { margin = 2, dark = '#1B1D3A' } = {}) {
   const q = qrcode(0, 'M');
   q.addData(text);
   q.make();
@@ -110,7 +110,7 @@ const I = {
   wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.8 16a5 5 0 0 1 6.4 0"/><circle cx="12" cy="19.5" r=".9"/>',
 };
 export const icon = (n) => raw(`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ''}</svg>`);
-export const logo = raw(`<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#FFFFFF"/><path d="M16 2c4.5 4 6 10 4 17M3 12c6-1.5 12 0 17 4.5M8 28c1.5-6 6-11 13-13" fill="none" stroke="#0B6E2E" stroke-width="2.2" stroke-linecap="round"/></svg>`);
+export const logo = raw(`<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#FFFFFF"/><path d="M16 2c4.5 4 6 10 4 17M3 12c6-1.5 12 0 17 4.5M8 28c1.5-6 6-11 13-13" fill="none" stroke="#C2185B" stroke-width="2.2" stroke-linecap="round"/></svg>`);
 
 // ------------------------------------------------------------------ formatage
 export const sportOf = (court) => SPORTS[court?.sport] || SPORTS.autre;
@@ -174,6 +174,9 @@ export const contrastInk = (hex) => {
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? 'light' : '';
 };
+
+/** Marque en tête des pages : le logo du club s'il a été ajouté, sinon le ballon de l'application. */
+export const clubMark = (t, alt = '') => (t?.clubLogo ? html`<img class="clublogo" src="${t.clubLogo}" alt="${alt}">` : logo);
 
 /** Réduit une image (logo) et la renvoie en data URL légère, pour la stocker dans le tournoi. */
 export function imageToDataUrl(file, maxW = 360, maxH = 180) {

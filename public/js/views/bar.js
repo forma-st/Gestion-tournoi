@@ -186,8 +186,10 @@ export async function caisseView(ctx) {
   if (!isAdmin && !pin) {
     return {
       title: 'Caisse buvette',
-      html: html`<main class="wrap narrow"><form class="card stack" id="barlogin" style="max-width:420px;margin:2rem auto"><h2>Caisse de la buvette</h2><p>${t.name}</p>
-        <label class="f">Code buvette ou bénévole<input type="text" name="pin" inputmode="numeric" required autofocus></label><button class="btn">Ouvrir la caisse</button></form></main>`,
+      html: html`<header class="topbar"><div class="in"><a class="brand" href="#/t/${t.id}">${logo}<span>Buvette</span></a><span class="tname">${t.name}</span></div></header>
+      <main class="wrap narrow"><form class="card stack" id="barlogin" style="max-width:420px;margin:2rem auto"><h1 style="margin:0;font-size:1.6rem">Ouvrir la caisse</h1><p style="margin:0;font-weight:600">${t.name}</p><p class="muted" style="margin:0">Saisissez le code buvette ou bénévole donné par l’organisation.</p>
+        <label class="f">Code<input type="text" name="pin" inputmode="numeric" autocomplete="off" required autofocus></label><button class="btn block">Ouvrir la caisse</button>
+        <a class="small" href="#/t/${t.id}">Retour au tournoi</a></form></main>`,
       mount(root) { $('#barlogin', root).addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem(pinKey, e.target.pin.value.trim()); ctx.rerender(); }); },
     };
   }

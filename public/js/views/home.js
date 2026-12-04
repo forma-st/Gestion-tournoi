@@ -15,7 +15,7 @@ export async function homeView(ctx) {
   const active = list.filter((t) => !isArch(t));
   const archived = list.filter(isArch).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const canEdit = (t) => store.mode === 'local' || !!store.pin(t.id) || !!store.adminKey();
-  const card = (t) => html`<div class="tcard" style="--c:${t.theme || '#0B6E2E'};${isArch(t) ? 'opacity:.85' : ''}" data-tid="${t.id}" data-name="${t.name}">
+  const card = (t) => html`<div class="tcard" style="--c:${t.theme || '#1E3F94'};${isArch(t) ? 'opacity:.85' : ''}" data-tid="${t.id}" data-name="${t.name}">
     <a href="#/admin/${t.id}" style="text-decoration:none;color:inherit;display:grid;gap:.5rem">
       <h3>${t.name}</h3>
       <span class="muted">${fmtDate(t.date)}${t.venue ? ` · ${t.venue}` : ''}</span>
@@ -24,9 +24,9 @@ export async function homeView(ctx) {
     ${canEdit(t) ? html`<div class="row"><button class="linkbtn small" data-act="${isArch(t) ? 'unarchive' : 'archive'}">${isArch(t) ? 'Désarchiver' : 'Archiver'}</button></div>` : ''}
   </div>`;
   const demoCourts = [
-    { c: '#0B6E2E', s: '🏐 Volley', a: 'Les Smasheurs', b: 'Block Party', pa: 6, pb: 4, t: '08:12' },
-    { c: '#00897B', s: '⚽ Football', a: 'Filet Mignon', b: 'Ace Ventura', pa: 2, pb: 2, t: '05:40' },
-    { c: '#5A7D3A', s: '🏀 Basket', a: 'Les Manchettes', b: 'Service Gagnant', pa: 14, pb: 9, t: '10:03' },
+    { c: '#B0175A', s: '🏐 Volley', a: 'Les Smasheurs', b: 'Block Party', pa: 6, pb: 4, t: '08:12' },
+    { c: '#00796B', s: '⚽ Football', a: 'Filet Mignon', b: 'Ace Ventura', pa: 2, pb: 2, t: '05:40' },
+    { c: '#2C5BC9', s: '🏀 Basket', a: 'Les Manchettes', b: 'Service Gagnant', pa: 14, pb: 9, t: '10:03' },
   ];
   return {
     title: '',

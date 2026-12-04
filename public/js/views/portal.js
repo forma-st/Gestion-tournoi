@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { activeSponsors, sponsorBadge, html, raw, toast, modal, fmtDate, euros, plural, sides, matchTime, teamName, sportOf, icon } from '../ui.js';
+import { activeSponsors, sponsorBadge, clubMark, html, raw, toast, modal, fmtDate, euros, plural, sides, matchTime, teamName, sportOf, icon } from '../ui.js';
 import { BYE, slotTime, slotTitle } from '../engine.js';
 import { matchRow, rankingsView, startTimers, standingsTable } from './components.js';
 import { charityCard, declareDonation } from './bar.js';
@@ -17,7 +17,7 @@ export async function view(ctx) {
     title: t.name,
     html: html`<div class="portal">
       <header class="phead">
-        <div class="row between"><a href="#/t/${t.id}" style="color:#fff;text-decoration:none"><h1>${t.name}</h1></a></div>
+        <div class="row between"><a href="#/t/${t.id}" class="ptitle" style="color:#fff;text-decoration:none">${t.clubLogo ? clubMark(t) : ''}<h1>${t.name}</h1></a></div>
         <div class="meta">${fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}${t.venue ? ` · ${t.venue}` : ''}</div>
         <div class="whoami">
           ${role ? html`<span class="pill">${role.role === 'volunteer' ? '🙋 Bénévole' : role.role === 'team' ? `🏐 ${teamName(t, role.teamId)}` : `👀 Je suis ${teamName(t, role.teamId)}`}</span><button class="linkbtn" style="color:#fff" data-act="logout">Changer</button>`

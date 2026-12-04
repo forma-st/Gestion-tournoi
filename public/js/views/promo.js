@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { activeSponsors, sponsorBadge, html, raw, toStr, toast, fmtDate, euros, plural, download, logo, contrastInk, safeUrl, $ } from '../ui.js';
+import { activeSponsors, sponsorBadge, html, raw, toStr, toast, fmtDate, euros, plural, download, clubMark, contrastInk, safeUrl, $ } from '../ui.js';
 import { SPORTS } from '../engine.js';
 import { FORMATS, PROVIDERS } from './settings.js';
 import qrcode from '../../vendor/qrcode.mjs';
@@ -27,13 +27,13 @@ export async function view(ctx) {
   const { t } = ctx;
   const left = placesLeft(t);
   const r = t.registration;
-  const ink = contrastInk(t.theme || '#0B6E2E');
+  const ink = contrastInk(t.theme || '#1E3F94');
   const sports = [...new Set(t.courts.map((c) => c.sport))].map((k) => SPORTS[k]);
   return {
     title: t.name,
     html: html`<section class="promo-hero" style="background:${t.theme || 'var(--court)'};${ink ? 'color:var(--ink)' : ''}"><div class="in">
       <div>
-        <a href="#/" class="brand" style="${ink ? 'color:var(--ink)' : ''};font-size:1.1rem;margin-bottom:1.5rem">${logo}<span>${t.organizer || 'Rotation'}</span></a>
+        <a href="#/" class="brand" style="${ink ? 'color:var(--ink)' : ''};font-size:1.1rem;margin-bottom:1.5rem">${clubMark(t)}<span>${t.organizer || 'Rotation'}</span></a>
         <div class="when" style="${ink ? 'color:var(--ink)' : ''}">${fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })} · ${t.startTime.replace(':', ' h ')}</div>
         <h1>${t.name}</h1>
         ${t.tagline ? html`<p style="font-size:1.25rem;max-width:32em">${t.tagline}</p>` : ''}
@@ -92,7 +92,7 @@ export async function registerView(ctx) {
   const closed = !r.open || t.archived || (r.deadline && new Date(r.deadline + 'T23:59:59') < new Date());
   return {
     title: `Inscription · ${t.name}`,
-    html: html`<header class="topbar" style="background:${t.theme || 'var(--ink)'}"><div class="in"><a class="brand ${contrastInk(t.theme || '#0F2A17')}" href="#/p/${t.id}" style="${contrastInk(t.theme || '#0F2A17') ? 'color:var(--ink)' : ''}">${logo}<span>${t.name}</span></a></div></header>
+    html: html`<header class="topbar" style="background:${t.theme || 'var(--ink)'}"><div class="in"><a class="brand ${contrastInk(t.theme || '#1B1D3A')}" href="#/p/${t.id}" style="${contrastInk(t.theme || '#1B1D3A') ? 'color:var(--ink)' : ''}">${clubMark(t)}<span>${t.name}</span></a></div></header>
     <h1 class="sr">Inscription · ${t.name}</h1>
     <main class="wrap narrow" id="reg">
       ${closed ? html`<div class="empty"><h2>Les inscriptions sont fermées</h2><p>Contactez l’organisation : ${t.contact || t.organizer}</p></div>` : html`
@@ -176,18 +176,30 @@ export async function posterCanvas(t, format = 'post', base = '') {
   return c;
 }
 
+/** Image chargée pour le dessin de l'affiche ; null si elle ne se charge pas (l'affiche reste dessinable). */
+function loadImage(src) {
+  return new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+}
+
 export async function drawPoster(c, t, format, base) {
   try { await Promise.all([document.fonts.load('800 120px "Barlow Condensed"'), document.fonts.load('700 60px "Barlow Condensed"'), document.fonts.load('500 40px Barlow')]); } catch { /* */ }
   const g = c.getContext('2d');
   const W = c.width, H = c.height;
-  const theme = t.theme || '#0B6E2E';
-  const ink = contrastInk(theme) ? '#0F2A17' : '#FFFFFF';
+  const theme = t.theme || '#1E3F94';
+  const ink = contrastInk(theme) ? '#1B1D3A' : '#FFFFFF';
   g.fillStyle = theme; g.fillRect(0, 0, W, H);
-  // ballon
-  g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(W - 150, 170, 90, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#0B6E2E'; g.lineWidth = 7; g.lineCap = 'round';
-  g.beginPath(); g.arc(W - 150, 170, 90, -1.2, 0.6); g.stroke();
-  g.beginPath(); g.moveTo(W - 235, 140); g.quadraticCurveTo(W - 150, 120, W - 80, 210); g.stroke();
+  // logo du club dans une pastille blanche, sinon le ballon
+  const club = t.clubLogo ? await loadImage(t.clubLogo) : null;
+  g.fillStyle = '#FFFFFF'; g.beginPath(); g.arc(W - 150, 170, club ? 110 : 90, 0, Math.PI * 2); g.fill();
+  if (club) {
+    const k = Math.min(170 / club.naturalWidth, 170 / club.naturalHeight);
+    const w = club.naturalWidth * k, h = club.naturalHeight * k;
+    g.drawImage(club, W - 150 - w / 2, 170 - h / 2, w, h);
+  } else {
+    g.strokeStyle = '#C2185B'; g.lineWidth = 7; g.lineCap = 'round';
+    g.beginPath(); g.arc(W - 150, 170, 90, -1.2, 0.6); g.stroke();
+    g.beginPath(); g.moveTo(W - 235, 140); g.quadraticCurveTo(W - 150, 120, W - 80, 210); g.stroke();
+  }
 
   g.fillStyle = ink; g.textBaseline = 'alphabetic';
   let y = format === 'story' ? 300 : 210;
@@ -219,7 +231,7 @@ export async function drawPoster(c, t, format, base) {
     g.setLineDash([18, 14]); g.beginPath(); g.moveTo(70, mid - att); g.lineTo(W - 70, mid - att); g.moveTo(70, mid + att); g.lineTo(W - 70, mid + att); g.stroke();
     g.restore();
   }
-  g.fillStyle = '#0F2A17'; roundRect(g, 50, by, W - 100, format === 'story' ? 470 : 350, 36); g.fill();
+  g.fillStyle = '#1B1D3A'; roundRect(g, 50, by, W - 100, format === 'story' ? 470 : 350, 36); g.fill();
   g.fillStyle = '#FFFFFF';
   g.font = '700 58px "Barlow Condensed", sans-serif';
   g.fillText(t.venue || '', 100, by + 95);
@@ -227,7 +239,7 @@ export async function drawPoster(c, t, format, base) {
   g.fillText(t.address || '', 100, by + 145);
   const r = t.registration;
   g.font = '700 46px "Barlow Condensed", sans-serif';
-  g.fillStyle = '#A6E3B4';
+  g.fillStyle = '#F7AFD4';
   g.fillText(`${r.maxTeams} ÉQUIPES · ${r.fee ? euros(r.fee).toUpperCase() + (r.feeMode === 'player' ? ' / JOUEUR' : ' / ÉQUIPE') : 'GRATUIT'}`, 100, by + 215);
   if (t.charity?.enabled) { g.fillText(`AU PROFIT DU ${String(t.charity.label || '').toUpperCase()}`, 100, by + 270); }
   g.fillStyle = '#FFFFFF'; g.font = '600 32px Barlow, sans-serif';
@@ -237,7 +249,7 @@ export async function drawPoster(c, t, format, base) {
     const q = qrcode(0, 'M'); q.addData(`${base}#/inscription/${t.id}`); q.make();
     const n = q.getModuleCount(), size2 = 250, cell = size2 / (n + 4), qx = W - 100 - size2, qy = by + 50;
     g.fillStyle = '#fff'; roundRect(g, qx, qy, size2, size2, 16); g.fill();
-    g.fillStyle = '#0F2A17';
+    g.fillStyle = '#1B1D3A';
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) g.fillRect(qx + (j + 2) * cell, qy + (i + 2) * cell, cell + 0.5, cell + 0.5);
   }
 }
