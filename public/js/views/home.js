@@ -23,26 +23,16 @@ export async function homeView(ctx) {
     </a>
     ${canEdit(t) ? html`<div class="row"><button class="linkbtn small" data-act="${isArch(t) ? 'unarchive' : 'archive'}">${isArch(t) ? 'Désarchiver' : 'Archiver'}</button></div>` : ''}
   </div>`;
-  const demoCourts = [
-    { c: '#B0175A', s: '🏐 Volley', a: 'Les Smasheurs', b: 'Block Party', pa: 6, pb: 4, t: '08:12' },
-    { c: '#00796B', s: '⚽ Football', a: 'Filet Mignon', b: 'Ace Ventura', pa: 2, pb: 2, t: '05:40' },
-    { c: '#2C5BC9', s: '🏀 Basket', a: 'Les Manchettes', b: 'Service Gagnant', pa: 14, pb: 9, t: '10:03' },
-  ];
   return {
     title: '',
     html: html`${shell()}
     <section class="hero"><div class="in">
-      <div>
-        <h1>Votre tournoi, du premier service au <mark>podium</mark>.</h1>
-        <p class="lead">Poules, rotations multisport, phases finales et repêchage. Les joueurs saisissent les scores sur leur téléphone par QR code, le grand écran suit en direct. Fonctionne même sans Internet.</p>
-        <div class="row"><button class="btn ball" data-act="tpl" data-kind="vide">Créer un tournoi</button><button class="btn ghost" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="demo" data-kind="multisport" data-sim="3">Voir le Téléthon en direct</button></div>
+      <div class="hero-txt">
+        <h1>Le tournoi du club, du premier service au podium.</h1>
+        <p class="lead">Les équipes tournent sur les terrains, comptent leurs points au téléphone, et le grand écran de la salle suit en direct. Même sans Internet.</p>
+        <div class="row"><button class="btn ball" data-act="tpl" data-kind="vide">Créer un tournoi</button><button class="btn ghost" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="demo" data-kind="multisport" data-sim="3">Voir un tournoi en direct</button></div>
       </div>
-      <div class="court-art stack" aria-hidden="true">
-        ${demoCourts.map((d, i) => html`<div class="court ${d.light ? 'light' : ''}" style="--c:${d.c}">
-          <div class="ch"><span>Terrain ${i + 1} · ${d.s}</span></div>
-          <div class="halves"><div class="half"><div class="tn">${d.a}</div><div class="pts">${d.pa}</div></div><div class="half"><div class="tn">${d.b}</div><div class="pts">${d.pb}</div></div></div>
-          <div class="foot"><span>⏱ ${d.t}</span></div></div>`)}
-      </div>
+      ${rotationCourt()}
     </div></section>
     <main class="wrap">
       <section>
@@ -80,6 +70,7 @@ export async function homeView(ctx) {
       <p class="small muted section">${store.mode === 'local' ? 'Mode autonome : vos tournois sont enregistrés dans ce navigateur. Lancez le serveur Rotation pour partager les scores entre téléphones.' : 'Connecté au serveur Rotation : les scores sont partagés en direct entre tous les appareils du réseau.'}</p>
     </main>`,
     mount(root) {
+      this.cleanup = startRotation(root);
       root.querySelector('[data-arch]')?.addEventListener('toggle', (e) => { showArch = e.target.open; });
       root.querySelector('[data-arch-q]')?.addEventListener('input', (e) => {
         const q = e.target.value.toLowerCase();
@@ -133,6 +124,39 @@ export async function homeView(ctx) {
       });
     },
   };
+}
+
+// ------------------------------------------------------------------ terrain de l'accueil
+// Terrain de volley vu de dessus, posé sur un parquet de gymnase (lignes des autres sports en filigrane).
+// Repère : 20 unités = 1 m. Notre équipe (à gauche) regarde le filet ; postes : 4-3-2 devant, 5-6-1 derrière.
+const POSTS = { 1: [62, 168], 2: [168, 168], 3: [168, 110], 4: [168, 52], 5: [62, 52], 6: [62, 110] };
+const NEXT = { 2: 1, 1: 6, 6: 5, 5: 4, 4: 3, 3: 2 }; // rotation : chacun avance d'un poste dans le sens des aiguilles d'une montre
+const JERSEYS = { 1: 7, 2: 11, 3: 4, 4: 9, 5: 2, 6: 14 }; // numéros de maillot : on voit qui a bougé
+const move = ([x, y]) => `translate(${x}px,${y}px)`;
+const tr = (p) => `transform:${move(p)}`;
+
+function rotationCourt() {
+  const players = [1, 2, 3, 4, 5, 6];
+  return html`<figure class="rot" aria-hidden="true"><svg viewBox="0 0 400 220">
+    <rect width="400" height="220" rx="10" class="rot-free"/>
+    <rect x="20" y="20" width="360" height="180" class="rot-court"/>
+    <circle cx="200" cy="110" r="36" class="rot-other"/><path d="M20 38h46a72 72 0 0 1 0 144H20M380 38h-46a72 72 0 0 0 0 144h46" class="rot-other"/>
+    <path d="M140 20v180M260 20v180" class="rot-line"/>
+    <path d="M200 8v204" class="rot-net"/>
+    ${players.map((n) => html`<text x="${POSTS[n][0]}" y="${POSTS[n][1] + 29}" class="rot-post">${n}</text>`)}
+    ${players.map((n) => html`<circle cx="${400 - POSTS[n][0]}" cy="${220 - POSTS[n][1]}" r="11" class="rot-opp"/>`)}
+    ${players.map((n) => html`<g class="rot-p" data-post="${n}" style="${tr(POSTS[n])}"><circle r="14"/><text y="4.5">${JERSEYS[n]}</text></g>`)}
+    <circle r="6" class="rot-ball" style="${tr([POSTS[1][0] - 20, POSTS[1][1] - 12])}"/>
+  </svg></figure>`;
+}
+
+/** Une seule animation : au chargement, l'équipe tourne d'un poste et le ballon passe au nouveau serveur. */
+function startRotation(root) {
+  const timer = setTimeout(() => {
+    root.querySelectorAll('.rot-p').forEach((g) => { g.style.transform = move(POSTS[NEXT[g.dataset.post]]); });
+    root.querySelector('.rot')?.classList.add('turned');
+  }, 700);
+  return () => clearTimeout(timer);
 }
 
 /** Crée le tournoi ; si le serveur est en ligne, demande la clé organisateur affichée à son démarrage. */
