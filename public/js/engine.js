@@ -598,7 +598,56 @@ export function slotTime(t, slot) {
   const per = (t.slotMinutes || 20);
   let total = h * 60 + m + slot * per;
   for (const b of t.breaks || []) if (slot > b.afterSlot) total += b.minutes;
-  return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  total += slotDelay(t, slot);
+  total = ((total % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
+// ---------------------------------------------------------------- Horaires réels du jour J
+const hhmmToMin = (v) => { const [h, m] = String(v || '00:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const minToHhmm = (n) => { const x = ((Math.round(n) % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+const clockMin = (now) => { const d = new Date(now); return d.getHours() * 60 + d.getMinutes(); };
+
+/** Décalage (min) appliqué à une rotation par les recalages faits pendant le tournoi. */
+export function slotDelay(t, slot) {
+  return (t.delays || []).reduce((a, d) => a + (slot >= d.fromSlot ? +d.minutes || 0 : 0), 0);
+}
+
+/** Première rotation du planning (celle qui fixe l'heure de début réelle). */
+export const firstSlot = (t) => { const s = t.matches.filter((m) => m.slot != null && m.status !== 'bye').map((m) => m.slot); return s.length ? Math.min(...s) : null; };
+
+/** Retard (min, négatif = avance) d'une rotation lancée à l'instant `now` par rapport à son heure prévue. */
+export function slotLateness(t, slot, now) {
+  let d = clockMin(now) - hhmmToMin(slotTime(t, slot));
+  if (d > 720) d -= 1440; if (d < -720) d += 1440; // autour de minuit
+  return d;
+}
+
+/**
+ * Change l'heure de début du tournoi : tous les horaires (planning, portail, grand écran) se recalculent.
+ * L'heure annoncée au départ est gardée dans plannedStart. resetDelays efface les recalages faits en cours de route.
+ */
+export function setStartTime(t, hhmm, { resetDelays = false } = {}) {
+  if (!/^\d{1,2}:\d{2}$/.test(String(hhmm))) return false;
+  t.plannedStart ??= t.startTime;
+  t.startTime = minToHhmm(hhmmToMin(hhmm));
+  if (resetDelays) t.delays = [];
+  return true;
+}
+
+/**
+ * Lancement de la première rotation : l'heure de début devient l'heure réelle du lancement.
+ * Pour une rotation suivante, recale (sur demande) cette rotation et les suivantes sur l'heure réelle.
+ */
+export function retimeAt(t, slot, now) {
+  const late = slotLateness(t, slot, now);
+  if (!late) return 0;
+  if (slot === firstSlot(t)) setStartTime(t, minToHhmm(hhmmToMin(t.startTime) + late));
+  else {
+    t.plannedStart ??= t.startTime;
+    t.delays = [...(t.delays || []).filter((d) => d.fromSlot !== slot), { fromSlot: slot, minutes: late + (t.delays || []).filter((d) => d.fromSlot === slot).reduce((a, d) => a + d.minutes, 0) }];
+  }
+  return late;
 }
 
 // ---------------------------------------------------------------- Résolution & classements

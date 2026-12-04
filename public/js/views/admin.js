@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, qrSvg, download, $, $$ } from '../ui.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, startRotation, toggleRotation, slotTitle, isFinalsSlot } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -485,11 +485,14 @@ function rotationPanel(ctx) {
   const dur = timed ? scoringFor(t, timed).durationMin : 0;
   const over = timed && elapsedOf(timed.timer) >= dur * 60000;
   const done = ms.filter((m) => m.status === 'done').length;
+  const lateBy = slotLateness(t, slot, clock.now());
   return html`<div class="card row between dark" style="margin-top:1rem;background:var(--ink);color:#fff;gap:1rem">
     <div><div style="opacity:.75" class="small">${slotTitle(t, slot)} · prévue à ${slotTime(t, slot)} · ${plural(ms.length, 'match')}${done ? ` · ${plural(done, 'terminé')}` : ''}</div>
+      <div class="small starttime">Début du tournoi : <b>${t.startTime}</b>${t.plannedStart && t.plannedStart !== t.startTime ? html` <span style="opacity:.7">(annoncé ${t.plannedStart})</span>` : ''}${slotDelay(t, slot) ? html` · rotations décalées de ${slotDelay(t, slot) > 0 ? '+' : ''}${slotDelay(t, slot)} min` : ''} <button class="linkbtn small" style="color:var(--ball)" data-act="start-edit">Modifier</button></div>
       ${timed ? html`<div class="num" style="font-size:3rem;line-height:1;color:${over ? 'var(--ball)' : '#fff'}" data-timer="${JSON.stringify(timed.timer)}" data-dur="${dur}">⏱</div>`
       : live.length ? html`<div class="num" style="font-size:1.8rem">En cours</div>` : html`<div class="num" style="font-size:1.8rem">Prête à démarrer</div>`}</div>
     <div class="row">
+      ${ready.length && !live.length && slot !== firstSlot(t) && Math.abs(lateBy) >= 3 ? html`<button class="btn ghost" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="rot-retime" data-slot="${slot}" title="Décale cette rotation et les suivantes sur l’heure actuelle">Recaler les horaires (${lateBy > 0 ? '+' : ''}${lateBy} min)</button>` : ''}
       ${ready.length ? html`<button class="btn ball" style="min-height:56px;font-size:1.15rem" data-act="rot-start" data-slot="${slot}">▶ Lancer ${isFinalsSlot(t, slot) ? `: ${slotTitle(t, slot)}` : `la rotation ${slot + 1}`}</button>` : ''}
       ${timed && timed.timer.running ? html`<button class="btn ghost" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="rot-pause" data-slot="${slot}">Pause</button>` : ''}
       ${timed && !timed.timer.running ? html`<button class="btn ball" data-act="rot-resume" data-slot="${slot}">Reprendre</button>` : ''}
@@ -789,10 +792,48 @@ async function onClick(ctx, e) {
     }
     case 'rot-start': case 'rot-pause': case 'rot-resume': {
       const slot = +b.dataset.slot, now = clock.now();
+      let shifted = 0;
       await save(ctx, (d) => {
-        if (act === 'rot-start') startRotation(d, slot, now);
-        else toggleRotation(d, slot, now, act === 'rot-resume');
+        if (act === 'rot-start') {
+          // Tout premier lancement : l'heure de début devient l'heure réelle, tous les horaires suivent
+          // Lancement d'une rotation : ses horaires (et ceux des suivantes) suivent l'heure réelle,
+          // pour la 1re (l'heure de début devient l'heure réelle) comme pour les suivantes (à partir de 2 min d'écart).
+          const fresh = !d.matches.some((m) => m.slot === slot && (m.timer || m.status === 'done'));
+          const first = slot === firstSlot(d) && !d.matches.some((m) => m.timer || m.status === 'done');
+          const late = slotLateness(d, slot, now);
+          if (fresh && Math.abs(late) < 360 && (first || Math.abs(late) >= 2)) shifted = retimeAt(d, slot, now);
+          startRotation(d, slot, now);
+        } else toggleRotation(d, slot, now, act === 'rot-resume');
       }, act === 'rot-start' ? `${slotTitle(ctx.t, slot)} : c’est parti` : act === 'rot-pause' ? 'Chronos en pause' : 'Chronos relancés');
+      if (shifted) { const d = await store.get(t.id); toast(slot === firstSlot(d) ? `Horaires recalculés : début à ${d.startTime} (${shifted > 0 ? '+' : ''}${shifted} min)` : `Horaires suivants décalés de ${shifted > 0 ? '+' : ''}${shifted} min`, 'ok'); }
+      return rr();
+    }
+    case 'rot-retime': {
+      const slot = +b.dataset.slot;
+      let late = 0;
+      await save(ctx, (d) => { late = retimeAt(d, slot, clock.now()); });
+      toast(late ? `${slotTitle(t, slot)} et les suivantes décalées de ${late > 0 ? '+' : ''}${late} min` : 'Horaires déjà à l’heure', 'ok');
+      return rr();
+    }
+    case 'start-edit': {
+      const delay = (t.delays || []).reduce((a, x) => a + x.minutes, 0);
+      const r = await modal({
+        title: 'Heure de début du tournoi',
+        ok: 'Recalculer les horaires',
+        body: html`<p class="hint" style="margin:0">Tous les horaires se recalculent à partir de cette heure : planning, portail des joueurs, grand écran.${t.plannedStart && t.plannedStart !== t.startTime ? ` Heure annoncée au départ : ${t.plannedStart}.` : ''}</p>
+          <div class="row" style="align-items:end"><label class="f" style="flex:1">Première rotation à<input type="time" name="start" value="${t.startTime}" required style="font-size:1.6rem"></label>
+            <button type="button" class="btn ghost" data-now>Maintenant</button></div>
+          <div class="row"><button type="button" class="btn ghost sm" data-step="-5">− 5 min</button><button type="button" class="btn ghost sm" data-step="5">+ 5 min</button><button type="button" class="btn ghost sm" data-step="15">+ 15 min</button></div>
+          ${(t.delays || []).length ? html`<label class="check"><input type="checkbox" name="reset"> Effacer aussi les recalages faits en cours de tournoi (${delay > 0 ? '+' : ''}${delay} min)</label>` : ''}`,
+        onOpen(dlg) {
+          const inp = dlg.querySelector('input[name=start]');
+          const fmt = (n) => { const x = ((n % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
+          dlg.querySelector('[data-now]').addEventListener('click', () => { const d = new Date(clock.now()); inp.value = fmt(d.getHours() * 60 + d.getMinutes()); });
+          dlg.querySelectorAll('[data-step]').forEach((x) => x.addEventListener('click', () => { const [h, m] = (inp.value || t.startTime).split(':').map(Number); inp.value = fmt(h * 60 + m + +x.dataset.step); }));
+        },
+      });
+      if (!r?.start) return;
+      await save(ctx, (d) => { setStartTime(d, r.start, { resetDelays: !!r.reset }); }, `Début à ${r.start} : horaires recalculés`);
       return rr();
     }
     case 'courts-dec': case 'courts-inc': {

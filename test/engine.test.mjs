@@ -340,3 +340,27 @@ test('lancer la rotation : un match où les joueurs ont déjà marqué démarre 
   assert.deepEqual(first[0].sets, [[3, 1]]);
   assert.equal(first[0].timer?.running, true);
 });
+
+test('jour J : la 1re rotation fixe l’heure de début réelle, les suivantes se recalent, l’heure se change à la main', async () => {
+  const { slotTime, retimeAt, setStartTime, slotLateness, firstSlot } = await import('../public/js/engine.js');
+  const t = { startTime: '20:30', slotMinutes: 12, breaks: [{ afterSlot: 1, minutes: 10 }], matches: [0, 1, 2, 3].map((slot) => ({ slot, status: 'scheduled' })) };
+  const at = (h, m) => new Date(2026, 11, 4, h, m, 30).getTime();
+  assert.equal(firstSlot(t), 0);
+  assert.equal(retimeAt(t, 0, at(20, 47)), 17);
+  assert.equal(t.startTime, '20:47');
+  assert.equal(t.plannedStart, '20:30', 'heure annoncée gardée');
+  assert.deepEqual([0, 1, 2, 3].map((s) => slotTime(t, s)), ['20:47', '20:59', '21:21', '21:33'], 'pause comprise');
+  // rotation 3 lancée 5 min en retard : elle et les suivantes bougent, pas les précédentes
+  assert.equal(slotLateness(t, 2, at(21, 26)), 5);
+  retimeAt(t, 2, at(21, 26));
+  assert.deepEqual([0, 1, 2, 3].map((s) => slotTime(t, s)), ['20:47', '20:59', '21:26', '21:38']);
+  // changement à la main, en effaçant les recalages
+  setStartTime(t, '20:40', { resetDelays: true });
+  assert.deepEqual([0, 3].map((s) => slotTime(t, s)), ['20:40', '21:26']);
+  assert.equal(t.plannedStart, '20:30');
+  assert.equal(setStartTime(t, 'n’importe quoi'), false);
+  // autour de minuit
+  const n = { startTime: '23:50', slotMinutes: 20, breaks: [], matches: [{ slot: 0, status: 'scheduled' }] };
+  assert.equal(retimeAt(n, 0, at(0, 5)), 15);
+  assert.equal(n.startTime, '00:05');
+});
