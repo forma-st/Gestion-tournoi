@@ -46,7 +46,7 @@ export async function homeView(ctx) {
     </div></section>
     <main class="wrap">
       <section>
-        <div class="row between"><h2>Mes tournois</h2><div class="row"><label class="btn ghost" title="Reprendre un tournoi exporté (onglet Bilan) depuis un autre ordinateur ou depuis Vercel">Importer une sauvegarde<input type="file" accept=".json,application/json" data-act="import-t" hidden></label><button class="btn" data-act="tpl" data-kind="vide">Nouveau tournoi</button></div></div>
+        <div class="row between"><h2>Mes tournois</h2><div class="row"><label class="btn ghost" title="Reprendre un tournoi exporté (onglet Bilan) depuis un autre ordinateur ou depuis Vercel">Importer une sauvegarde<input type="file" accept=".json,application/json" data-act="import-t" class="sr"></label><button class="btn" data-act="tpl" data-kind="vide">Nouveau tournoi</button></div></div>
         ${active.length ? html`<div class="tlist">${active.map(card)}</div>`
         : html`<div class="empty"><p><b>${archived.length ? 'Aucun tournoi en cours.' : 'Aucun tournoi pour l’instant.'}</b></p><p>Créez le vôtre en quelques minutes à partir d’un modèle ci-dessous.</p></div>`}
         ${archived.length ? html`<details class="section" ${showArch ? raw('open') : ''} data-arch><summary style="cursor:pointer;font-weight:600">Archives (${archived.length})</summary>

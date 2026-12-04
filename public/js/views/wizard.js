@@ -155,7 +155,7 @@ export async function wizardView(ctx) {
   return {
     title: 'Nouveau tournoi',
     html: html`${shell({ title: 'Nouveau tournoi' })}
-    <main class="wrap">
+    <main class="wrap"><h1 class="sr">Nouveau tournoi</h1>
       <nav class="stepper" aria-label="Étapes">${STEPS.map((s, i) => html`<a href="#/new/${s.key}" class="${i === idx ? 'on' : i < idx ? 'done' : ''}" ${i === idx ? raw('aria-current="step"') : ''}><b>${i < idx ? '✓' : i + 1}</b>${s.label}</a>`)}</nav>
       <div class="wizard section" style="margin-top:1.2rem">
         <form class="card stack" id="wform" data-nosubmit>

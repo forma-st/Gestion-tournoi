@@ -51,7 +51,7 @@ export const SPORTS = {
 };
 
 // Couleurs des terrains : verts du club, faciles à distinguer de loin
-export const COURT_COLORS = ['#0B6E2E', '#00897B', '#5A7D3A', '#2F5D50', '#3B8F5A', '#4E6E5D'];
+export const COURT_COLORS = ['#0B6E2E', '#00796B', '#5A7D3A', '#2F5D50', '#327A4D', '#4E6E5D'];
 
 /** Règles de score effectives d'un match : celles du terrain si surchargées, sinon celles du tournoi. */
 export function scoringFor(t, match) {

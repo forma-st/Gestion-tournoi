@@ -46,7 +46,7 @@ export async function view(ctx) {
         ${r.open ? html`<div class="stack" style="max-width:420px">
           <div class="places"><i style="width:${(100 * (r.maxTeams - left)) / (r.maxTeams || 1)}%"></i></div>
           <span>${left ? `${plural(left, 'place restante', 'places restantes')} sur ${r.maxTeams}` : 'Complet : inscription possible en liste d’attente'}</span>
-          <div class="row"><a class="btn ${ink ? '' : 'ball'}" href="#/inscription/${t.id}" style="min-height:52px;font-size:1.1rem">Inscrire mon équipe</a><button class="btn ghost" style="${ink ? '' : 'color:#fff;border-color:rgba(255,255,255,.4)'}" data-act="ics">Ajouter à mon agenda</button></div>
+          <div class="row"><a class="btn ${ink ? '' : 'ball'}" href="#/inscription/${t.id}" style="min-height:52px;font-size:1.1rem">${r.maxTeams && !left ? 'Rejoindre la liste d’attente' : 'Inscrire mon équipe'}</a><button class="btn ghost" style="${ink ? '' : 'color:#fff;border-color:rgba(255,255,255,.4)'}" data-act="ics">Ajouter à mon agenda</button></div>
         </div>` : html`<a class="btn ball" href="#/t/${t.id}">Suivre le tournoi en direct</a>`}
       </div>
       <canvas id="poster" width="1080" height="1350" class="poster-preview" aria-label="Affiche du tournoi"></canvas>

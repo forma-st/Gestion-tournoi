@@ -58,10 +58,17 @@ Variables utiles : `PORT`, `DATA_DIR`, `PUBLIC_URL`, `ADMIN_KEY`, `TUNNEL_TOKEN`
 Le code est gardé sur les téléphones et sur le Mac : il n'est retéléchargé que lorsqu'il change, et seulement les fichiers modifiés.
 Avant chaque publication, lancez `npm run version`, qui recalcule les empreintes dans `public/sw.js`. `npm test` échoue si on l'oublie.
 
+### Sécurité
+
+- Les codes (organisateur, bénévole, buvette, équipes) sont protégés contre la force brute : après 25 codes faux différents en 10 minutes, un appareil ne peut plus rien essayer pendant 10 minutes (les autres ne sont pas gênés).
+- Seules des images et des sons peuvent être déposés (logos, son de fin) ; la page n'exécute que ses propres fichiers JavaScript (politique CSP), même si un nom d'équipe ou un lien est piégé.
+- Les erreurs imprévues sont détaillées dans la fenêtre du serveur, jamais montrées aux visiteurs.
+- En ligne, définissez toujours `ADMIN_KEY` (une clé longue) : c'est elle qui protège la création de tournois.
+
 ### Tests
 
 ```bash
-npm test              # moteur (rotations, poules, tableaux, classements) + serveur (scores simultanés, doublons, médias)
+npm test              # moteur (rotations, poules, tableaux, classements) + serveur (scores simultanés, doublons, médias) + sécurité
 npm run test:charge   # simule une soirée : spectateurs en direct + arbitres, vérifie qu'aucun point n'est perdu
 ```
 

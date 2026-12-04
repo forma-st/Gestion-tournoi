@@ -81,11 +81,14 @@ export async function view(ctx) {
     title: t.name,
     html: html`${shell({ title: t.name, right: html`<a class="btn ghost sm" href="#/t/${t.id}" target="_blank" rel="noopener">Portail</a><a class="btn ghost sm" href="#/live/${t.id}" target="_blank" rel="noopener">Grand écran</a>` })}
     <nav class="adminbar" aria-label="Administration"><div class="in"><div class="tabs">
-      ${tabs.map(([k, l]) => html`<a href="#/admin/${t.id}/${k}" class="${k === tab ? 'on' : ''}">${l}${k === 'apercu' && unread ? html`<span class="badge">${unread}</span>` : ''}${k === 'equipes' && pendingTeams ? html`<span class="badge">${pendingTeams}</span>` : ''}${k === 'matchs' && toValidate ? html`<span class="badge">${toValidate}</span>` : ''}${k === 'cagnotte' && donsPending ? html`<span class="badge">${donsPending}</span>` : ''}</a>`)}
+      ${tabs.map(([k, l]) => html`<a href="#/admin/${t.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${l}${k === 'apercu' && unread ? html`<span class="badge">${unread}</span>` : ''}${k === 'equipes' && pendingTeams ? html`<span class="badge">${pendingTeams}</span>` : ''}${k === 'matchs' && toValidate ? html`<span class="badge">${toValidate}</span>` : ''}${k === 'cagnotte' && donsPending ? html`<span class="badge">${donsPending}</span>` : ''}</a>`)}
     </div></div></nav>
     ${t.archived ? html`<div class="wrap" style="padding-bottom:0"><div class="next-step"><p style="flex:1;margin:0"><b>Tournoi archivé.</b> Les résultats et les comptes restent consultables ; les inscriptions sont fermées.</p><button class="btn ghost sm" data-act="unarchive">Désarchiver</button></div></div>` : ''}
-    <main class="wrap" id="admin">${body}${flowNav(t, tab)}</main>`,
+    <main class="wrap" id="admin"><h1 class="sr">${t.name} · ${tabs.find(([k]) => k === tab)?.[1] || 'Administration'}</h1>${body}${flowNav(t, tab)}</main>`,
     mount(root) {
+      // téléphone : l'onglet ouvert reste visible dans la barre (elle défile horizontalement)
+      const bar = root.querySelector('.tabs'), on = bar?.querySelector('a.on');
+      if (bar && on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
       const stop = startTimers(root);
       const stopHorn = watchHorn(t);
       if (soundWanted()) unlock();
@@ -168,7 +171,7 @@ const PANELS = {
           ${phases.length ? html`<div class="phases">${phases.map((p) => html`<div class="phase"><b>${p.label}</b><span class="muted small">${p.done}/${p.total}</span><div class="bar"><i style="width:${p.total ? (100 * p.done) / p.total : 0}%"></i></div></div>`)}</div>` : html`<p class="muted">Le planning n’est pas encore généré.</p>`}
         </div>
         <div class="card stack"><h3>Annonce aux participants</h3>
-          <form class="stack" data-form="announce"><textarea name="text" required maxlength="200" placeholder="Ex. : Les demi-finales commencent à 16 h sur le terrain 1."></textarea><div><button class="btn">Envoyer l’annonce</button></div></form>
+          <form class="stack" data-form="announce"><textarea name="text" required maxlength="200" aria-label="Texte de l’annonce" placeholder="Ex. : Les demi-finales commencent à 16 h sur le terrain 1."></textarea><div><button class="btn">Envoyer l’annonce</button></div></form>
           ${(t.announcements || []).slice(-3).reverse().map((a) => html`<div class="small"><span class="muted">${new Date(a.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span> ${a.text}</div>`)}
         </div>
       </div>
@@ -178,7 +181,7 @@ const PANELS = {
           <span class="pill">${t.sound?.data ? `Son du tournoi : ${t.sound.name || 'fichier'}${t.sound.duration ? ` (${(+t.sound.duration).toFixed(1).replace(".", ",")} s)` : ''}` : 'Trompe de stade (son par défaut)'}</span></div>
         <p class="hint" style="margin:0">Il retentit sur le grand écran et ici quand le chrono d’une rotation arrive à zéro. Fichier MP3, WAV ou OGG, 8 secondes et 400 Ko maximum.</p>
         <div class="row"><button class="btn ghost" data-act="sound-test">▶ Écouter</button>
-          <label class="btn">Choisir le son de fin de temps<input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" data-act="sound-file" hidden></label>
+          <label class="btn">Choisir le son de fin de temps<input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" data-act="sound-file" class="sr"></label>
           ${t.sound?.data ? html`<button class="btn ghost" data-act="sound-reset">Revenir à la trompe par défaut</button>` : ''}</div></div>
       <div class="card section row between" style="gap:.6rem"><span>Code organisateur de ce tournoi : <b class="num" style="font-size:1.3rem">${t.adminPin}</b></span><span class="hint">À donner à un co-organisateur pour ce tournoi seulement. Votre clé organisateur générale ouvre tous les tournois.</span></div>
       <div class="card section"><h3>Liens utiles</h3><div class="row">
@@ -200,7 +203,7 @@ const PANELS = {
     const opts = teamOptions(present.length, t.courts.filter((c) => c.active !== false).length, 3, 6);
     const byLvl = Object.keys(LEVELS).map((l) => [l, present.filter((p) => +p.level === +l).length]);
     return html`<div class="row between"><h2 style="margin:0">Joueurs <span class="muted">${present.length} présents / ${ps.length} inscrits</span></h2>
-        <div class="row"><a class="btn ghost" href="#/inscription/${t.id}" target="_blank">Formulaire d’inscription</a><label class="btn ghost">Importer Excel/CSV<input type="file" accept=".csv,.txt" data-act="players-import" hidden></label></div></div>
+        <div class="row"><a class="btn ghost" href="#/inscription/${t.id}" target="_blank">Formulaire d’inscription</a><label class="btn ghost">Importer Excel/CSV<input type="file" accept=".csv,.txt" data-act="players-import" class="sr"></label></div></div>
       <form class="card row" data-form="addplayer" style="margin-top:1rem;align-items:end">
         <label class="f" style="flex:2;min-width:180px">Inscription sur place<input type="text" name="name" required placeholder="Prénom Nom" autocomplete="off"></label>
         <label class="f" style="min-width:150px">Niveau<select name="level">${Object.entries(LEVELS).map(([k, l]) => html`<option value="${k}" ${k === '2' ? raw('selected') : ''}>${k} · ${l}</option>`)}</select></label>
@@ -209,7 +212,7 @@ const PANELS = {
       <div class="grid2 section" style="margin-top:1rem">
         <div class="card tscroll" style="padding:.5rem"><table class="t"><thead><tr><th>Joueur</th><th>Niveau</th><th>Genre</th><th>Présent</th>${t.registration.fee ? html`<th>Payé</th>` : ''}<th></th></tr></thead>
           <tbody>${ps.map((p) => html`<tr data-player="${p.id}"><td class="teamname">${p.name}${p.source === 'online' ? html` <span class="pill small">en ligne</span>` : ''}</td>
-            <td><select data-player-field="level">${Object.entries(LEVELS).map(([k, l]) => html`<option value="${k}" ${+p.level === +k ? raw('selected') : ''}>${k} · ${l}</option>`)}</select></td>
+            <td><select data-player-field="level" aria-label="Niveau de ${p.name}">${Object.entries(LEVELS).map(([k, l]) => html`<option value="${k}" ${+p.level === +k ? raw('selected') : ''}>${k} · ${l}</option>`)}</select></td>
             <td><select data-player-field="gender"><option value="">—</option><option value="F" ${p.gender === 'F' ? raw('selected') : ''}>F</option><option value="H" ${p.gender === 'H' ? raw('selected') : ''}>H</option></select></td>
             <td><input type="checkbox" data-player-field="present" ${p.present ? raw('checked') : ''} aria-label="Présent"></td>
             ${t.registration.fee ? html`<td><input type="checkbox" data-player-field="paid" ${p.paid ? raw('checked') : ''} aria-label="Payé"></td>` : ''}
@@ -270,7 +273,7 @@ const PANELS = {
     const conf = t.teams.filter((x) => x.status === 'confirmed').length;
     return html`
       <div class="row between"><h2 style="margin:0">Équipes <span class="muted">${conf}/${t.registration.maxTeams}</span></h2>
-        <div class="row"><button class="btn" data-act="team-add">Ajouter une équipe</button><button class="btn ghost" data-act="team-bulk">Ajouter une liste</button><label class="btn ghost">Importer Excel/CSV<input type="file" accept=".csv,.txt,.tsv" data-act="team-import" hidden></label></div></div>
+        <div class="row"><button class="btn" data-act="team-add">Ajouter une équipe</button><button class="btn ghost" data-act="team-bulk">Ajouter une liste</button><label class="btn ghost">Importer Excel/CSV<input type="file" accept=".csv,.txt,.tsv" data-act="team-import" class="sr"></label></div></div>
       <p class="hint">Le niveau (1 = fort, 3 = débutant) sert à répartir équitablement les équipes dans les poules. Le PIN permet à l’équipe de se connecter au portail pour saisir ses scores.</p>
       ${t.teams.length ? html`<div class="card tscroll" style="padding:.5rem">
       <table class="t">
@@ -278,9 +281,9 @@ const PANELS = {
         <tbody>${teams.map((x) => html`<tr data-team="${x.id}" style="${x.status === 'withdrawn' ? 'opacity:.5' : ''}">
           <td><span class="teamname">${x.name}</span>${x.source === 'online' ? html` <span class="pill small">en ligne</span>` : ''}<br><span class="hint">${plural(x.players?.length || 0, 'joueur')}${x.ref ? ` · réf. ${x.ref}` : ''}</span></td>
           <td>${x.captain}<br><span class="hint">${x.phone || x.email || ''}</span></td>
-          <td><select data-team-field="level" style="min-width:70px">${[1, 2, 3].map((l) => html`<option value="${l}" ${+x.level === l ? raw('selected') : ''}>${l}</option>`)}</select></td>
-          <td><select data-team-field="status">${Object.entries({ confirmed: 'Confirmée', pending: 'À valider', waitlist: 'Liste d’attente', withdrawn: 'Désistée' }).map(([k, l]) => html`<option value="${k}" ${x.status === k ? raw('selected') : ''}>${l}</option>`)}</select></td>
-          ${fee ? html`<td><span class="small muted">${euros(teamDue(t, x))}</span><select data-team-field="payment">${Object.entries({ unpaid: 'À payer', paid: 'Payé en ligne', onsite: 'Payé sur place', free: 'Offert' }).map(([k, l]) => html`<option value="${k}" ${x.payment === k ? raw('selected') : ''}>${l}</option>`)}</select></td>` : ''}
+          <td><select data-team-field="level" style="min-width:70px" aria-label="Niveau de ${x.name}">${[1, 2, 3].map((l) => html`<option value="${l}" ${+x.level === l ? raw('selected') : ''}>${l}</option>`)}</select></td>
+          <td><select data-team-field="status" aria-label="Statut de ${x.name}">${Object.entries({ confirmed: 'Confirmée', pending: 'À valider', waitlist: 'Liste d’attente', withdrawn: 'Désistée' }).map(([k, l]) => html`<option value="${k}" ${x.status === k ? raw('selected') : ''}>${l}</option>`)}</select></td>
+          ${fee ? html`<td><span class="small muted">${euros(teamDue(t, x))}</span><select data-team-field="payment" aria-label="Paiement de ${x.name}">${Object.entries({ unpaid: 'À payer', paid: 'Payé en ligne', onsite: 'Payé sur place', free: 'Offert' }).map(([k, l]) => html`<option value="${k}" ${x.payment === k ? raw('selected') : ''}>${l}</option>`)}</select></td>` : ''}
           <td><label class="check"><input type="checkbox" data-team-field="checkedIn" ${x.checkedIn ? raw('checked') : ''}> <span class="small">${x.checkedIn ? 'Arrivée' : 'Pas encore'}</span></label></td>
           <td class="num">${x.pin}</td>
           <td><div class="row" style="flex-wrap:nowrap"><button class="btn ghost sm" data-act="team-edit">Modifier</button><button class="btn danger sm" data-act="team-del" aria-label="Supprimer ${x.name}">✕</button></div></td>
@@ -321,7 +324,7 @@ const PANELS = {
     const filt = (m) => f === 'all' || m.status === f || (f === 'validate' && m.status === 'done' && t.scoreValidation && !m.validated);
     return html`${rotationPanel(ctx)}<div class="row between" style="margin-top:1rem"><h2 style="margin:0">Matchs</h2>
       <div class="row"><a class="btn ghost sm" href="#/print/${t.id}/feuilles" target="_blank">🖨 Toutes les feuilles papier</a><a class="btn ghost sm" href="#/print/${t.id}/feuilles?vierge=1" target="_blank">Feuilles vierges</a></div></div><div class="row between">
-      <div class="filters">${Object.entries({ all: 'Tous', live: 'En cours', scheduled: 'À venir', done: 'Terminés', ...(t.scoreValidation ? { validate: 'À valider' } : {}) }).map(([k, l]) => html`<button class="${f === k ? 'on' : ''}" data-act="filter" data-f="${k}">${l}</button>`)}</div></div>
+      <div class="filters" role="group" aria-label="Filtrer les matchs">${Object.entries({ all: 'Tous', live: 'En cours', scheduled: 'À venir', done: 'Terminés', ...(t.scoreValidation ? { validate: 'À valider' } : {}) }).map(([k, l]) => html`<button class="${f === k ? 'on' : ''}" data-act="filter" data-f="${k}" aria-pressed="${f === k ? 'true' : 'false'}">${l}</button>`)}</div></div>
       <div class="row" style="justify-content:flex-end;margin-top:.6rem"><button class="linkbtn small" data-act="slots-all" data-open="1">Tout déplier</button><button class="linkbtn small" data-act="slots-all" data-open="0">Tout replier</button></div>
       ${slots.map((s) => {
         const all = t.matches.filter((m) => m.slot === s && m.status !== 'bye');
@@ -410,7 +413,7 @@ ${connexionCard(t)}
         </form>
         <div class="card stack"><h3>Partenaires</h3><p class="hint" style="margin:0">Leurs logos défilent sur le grand écran et apparaissent sur la page de promotion et le portail des joueurs.</p>
           ${(t.sponsors || []).map((b, i) => html`<div class="card flat row" style="gap:.6rem">
-            <label class="sponsor-logo" title="Choisir le logo">${b.logo ? html`<img src="${b.logo}" alt="">` : html`<span>+ Logo</span>`}<input type="file" accept="image/*" data-act="sponsor-logo" data-i="${i}" hidden></label>
+            <label class="sponsor-logo" title="Choisir le logo">${b.logo ? html`<img src="${b.logo}" alt="">` : html`<span>+ Logo</span>`}<input type="file" accept="image/*" data-act="sponsor-logo" data-i="${i}" class="sr"></label>
             <div class="stack" style="flex:1;gap:.4rem;min-width:180px"><input type="text" data-path="sponsors.${i}.name" value="${b.name}" placeholder="Nom du partenaire"><input type="url" data-path="sponsors.${i}.url" value="${b.url || ''}" placeholder="Site (facultatif)"></div>
             <div class="stack" style="gap:.3rem">${b.logo ? html`<button class="btn ghost sm" data-act="rm-logo" data-i="${i}">Retirer le logo</button>` : ''}<button class="btn danger sm" data-act="rm-sponsor" data-i="${i}">Supprimer</button></div></div>`)}
           <div><button class="btn ghost sm" data-act="add-sponsor">Ajouter un partenaire</button></div></div>
@@ -447,7 +450,7 @@ ${connexionCard(t)}
           <button class="btn" data-act="export-xls">Export Excel (équipes, matchs, classements)</button>
           <button class="btn ghost" data-act="export-csv">Équipes en CSV</button>
           <button class="btn ghost" data-act="export-json">Sauvegarde complète (.json)</button>
-          <label class="btn ghost">Restaurer une sauvegarde<input type="file" accept=".json" data-act="import-json" hidden></label>
+          <label class="btn ghost">Restaurer une sauvegarde<input type="file" accept=".json" data-act="import-json" class="sr"></label>
         </div>
         <p class="hint" style="margin:0">Faites une sauvegarde en cours de journée : c’est votre roue de secours.</p></div>
       <div class="card stack"><h3 style="margin:0">${t.archived ? 'Tournoi archivé' : 'Archiver le tournoi'}</h3>
@@ -501,7 +504,7 @@ function connexionCard(t) {
     : html`<p class="pill warn" style="justify-self:start">Mode autonome</p>
       <p style="margin:0">Les données restent dans ce navigateur. Pour que les joueurs saisissent les scores sur leur téléphone, lancez le serveur Rotation (<code>npm run en-ligne</code>, voir le guide).</p>`}
     <details ${custom ? raw('open') : ''}><summary class="small">Forcer une autre adresse pour les QR codes</summary>
-      <div class="stack" style="margin-top:.5rem"><input type="url" name="url" value="${custom}" placeholder="https://mon-tournoi.exemple.fr/"><div><button class="btn ghost sm">Enregistrer</button></div></div></details>
+      <div class="stack" style="margin-top:.5rem"><input type="url" name="url" value="${custom}" aria-label="Adresse à mettre dans les QR codes" placeholder="https://mon-tournoi.exemple.fr/"><div><button class="btn ghost sm">Enregistrer</button></div></div></details>
   </form>`;
 }
 

@@ -119,12 +119,24 @@ async function paint(fn, ctx, soft, seq) {
   document.body.className = out.bodyClass || '';
   document.title = out.title ? `${out.title} · Rotation` : 'Rotation · Tournois de volley et multisport';
   const scrollY = soft ? scrollY0() : 0;
+  const focus = soft ? focusKey(document.activeElement) : null;
   const el = document.createElement('div');
   el.innerHTML = toStr(out.html);
   root.replaceChildren(el);
   out.mount?.(el);
   current = { view: fn, cleanup: () => out.cleanup?.(), keep: out.keep };
   if (soft) window.scrollTo(0, scrollY); else window.scrollTo(0, 0);
+  // La page est redessinée à chaque point marqué : le clavier (et le lecteur d'écran) reste sur le même bouton
+  if (focus) { try { el.querySelector(focus)?.focus({ preventScroll: true }); } catch { /* sélecteur invalide */ } }
+}
+
+/** Sélecteur qui retrouve l'élément actif après un redessin (même action, même cible). */
+function focusKey(a) {
+  if (!a || a === document.body || !root.contains(a)) return null;
+  if (a.id) return `#${CSS.escape(a.id)}`;
+  const attrs = ['data-act', 'data-k', 'data-i', 'data-add', 'data-rm', 'data-method', 'data-f', 'data-path', 'data-mid', 'name'];
+  const sel = attrs.filter((k) => a.hasAttribute(k)).map((k) => `[${k}="${CSS.escape(a.getAttribute(k))}"]`).join('');
+  return sel ? `${a.tagName.toLowerCase()}${sel}` : null;
 }
 const scrollY0 = () => window.scrollY;
 

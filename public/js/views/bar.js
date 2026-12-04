@@ -206,9 +206,9 @@ export async function caisseView(ctx) {
   return {
     title: 'Caisse buvette',
     html: html`<header class="topbar"><div class="in"><a class="brand" href="#/admin/${t.id}/buvette">${logo}<span>Buvette</span></a><span class="tname">${t.name}</span><span class="spacer"></span>
-      ${cardsOn ? html`<button class="btn ball sm" data-act="sell-card">💳 Vendre / recharger une carte</button><button class="btn ghost sm" data-act="check-card">Solde d’une carte</button>` : ''}
+      ${cardsOn ? html`<button class="btn ball sm" data-act="sell-card" aria-label="Vendre ou recharger une carte">💳 <span class="lg">Vendre / recharger une </span>carte</button><button class="btn ghost sm" data-act="check-card" aria-label="Solde d’une carte">Solde<span class="lg"> d’une carte</span></button>` : ''}
       ${store.pending.filter((p) => p.kind === 'sale').length ? html`<span class="net off"><i></i>${store.pending.filter((p) => p.kind === 'sale').length} en attente de réseau</span>` : ''}</div></header>
-    <main class="pos">
+    <main class="pos"><h1 class="sr">Caisse buvette · ${t.name}</h1>
       <section class="pos-grid">${cats.map((c) => html`<h3 class="pos-cat">${c}</h3>${prods.filter((p) => (p.category || 'Autre') === c).map((p) => {
         const l = left[p.id];
         const out = l != null && l <= (cart[p.id] || 0);
@@ -325,14 +325,14 @@ export function adminBuvette(ctx) {
     <div class="card tscroll"><div class="row between"><h3 style="margin:0">Carte et stock</h3><button class="btn ghost sm" data-act="add-buvette">Ajouter un produit</button></div>
       <table class="t" style="margin-top:.5rem"><thead><tr><th>Produit</th><th>Catégorie</th><th class="n">Prix de vente</th>${t.pointsCards !== false ? html`<th class="n">Points</th>` : ''}<th class="n">Prix d’achat</th><th class="n">Stock de départ</th><th class="n">Vendus</th><th class="n">Reste</th><th class="n">CA</th>${t.lastYear ? html`<th class="n" title="Vendus la dernière fois">${t.lastYear.label}</th>` : ''}<th>En vente</th><th></th></tr></thead>
       <tbody>${(t.buvette || []).map((p, i) => { const s = st.stock[i] || {}; return html`<tr>
-        <td><input type="text" data-path="buvette.${i}.name" value="${p.name}" style="min-width:140px"></td>
-        <td><select data-path="buvette.${i}.category">${CATS.map((c) => html`<option ${p.category === c ? raw('selected') : ''}>${c}</option>`)}</select></td>
-        <td><input type="number" step="0.1" min="0" data-type="num" data-path="buvette.${i}.price" value="${p.price}" style="width:90px"></td>
-        ${t.pointsCards !== false ? html`<td><input type="number" step="1" min="0" data-type="nullnum" data-path="buvette.${i}.points" value="${p.points ?? ''}" placeholder="${productPoints({ price: p.price })}" style="width:70px" title="Vide = arrondi du prix"></td>` : ''}
-        <td><input type="number" step="0.01" min="0" data-type="num" data-path="buvette.${i}.cost" value="${p.cost || ''}" placeholder="${productCost(t, { ...p, cost: 0 }).toFixed(2)}" style="width:90px" title="Vide = calculé depuis la recette"></td>
-        <td><input type="number" step="1" min="0" data-type="nullnum" data-path="buvette.${i}.stock" value="${p.stock ?? ''}" style="width:90px" placeholder="∞"></td>
+        <td><input type="text" data-path="buvette.${i}.name" aria-label="Nom du produit" value="${p.name}" style="min-width:140px"></td>
+        <td><select data-path="buvette.${i}.category" aria-label="Catégorie de ${p.name}">${CATS.map((c) => html`<option ${p.category === c ? raw('selected') : ''}>${c}</option>`)}</select></td>
+        <td><input type="number" step="0.1" min="0" data-type="num" data-path="buvette.${i}.price" aria-label="Prix de ${p.name}" value="${p.price}" style="width:90px"></td>
+        ${t.pointsCards !== false ? html`<td><input type="number" step="1" min="0" data-type="nullnum" data-path="buvette.${i}.points" aria-label="Points de ${p.name}" value="${p.points ?? ''}" placeholder="${productPoints({ price: p.price })}" style="width:70px" title="Vide = arrondi du prix"></td>` : ''}
+        <td><input type="number" step="0.01" min="0" data-type="num" data-path="buvette.${i}.cost" aria-label="Coût de revient de ${p.name}" value="${p.cost || ''}" placeholder="${productCost(t, { ...p, cost: 0 }).toFixed(2)}" style="width:90px" title="Vide = calculé depuis la recette"></td>
+        <td><input type="number" step="1" min="0" data-type="nullnum" data-path="buvette.${i}.stock" aria-label="Stock de ${p.name}" value="${p.stock ?? ''}" style="width:90px" placeholder="∞"></td>
         <td class="n">${s.sold || 0}</td><td class="n" style="${s.low ? 'color:var(--loss);font-weight:700' : ''}">${s.left ?? '∞'}</td><td class="n">${euros(st.top.find((x) => x.pid === p.id)?.revenue || 0)}</td>${t.lastYear ? html`<td class="n muted">${t.lastYear.sold?.[p.id] ?? '—'}</td>` : ''}
-        <td><input type="checkbox" data-path="buvette.${i}.active" ${p.active !== false ? raw('checked') : ''} aria-label="En vente"></td>
+        <td><input type="checkbox" data-path="buvette.${i}.active" ${p.active !== false ? raw('checked') : ''} aria-label="${p.name} en vente"></td>
         <td><div class="row" style="flex-wrap:nowrap"><button class="btn ghost sm" data-act="recipe" data-i="${i}">Recette${p.recipe?.length ? ` (${p.recipe.length})` : ''}</button><button class="btn danger sm" data-act="rm-buvette" data-i="${i}" aria-label="Supprimer">✕</button></div></td></tr>`; })}</tbody></table></div>
     ${cardsCard(t)}
     ${ingredientsCard(t)}
@@ -376,10 +376,10 @@ function ingredientsCard(t) {
     <div class="row"><button class="btn ghost sm" data-act="add-ing">Ajouter un ingrédient</button><button class="btn ghost sm" data-act="import-bar">Reprendre un autre tournoi</button><button class="btn ghost sm" data-act="export-ing">Liste d’achats</button></div></div>
     ${ing.length ? html`<table class="t" style="margin-top:.5rem"><thead><tr><th>Ingrédient</th><th>Unité</th><th class="n">Acheté</th><th class="n">Prix / unité</th><th class="n">Consommé</th><th class="n">Reste</th>${t.lastYear ? html`<th class="n">${t.lastYear.label}</th>` : ''}<th class="n">À prévoir</th><th></th></tr></thead>
     <tbody>${ing.map((x, i) => html`<tr>
-      <td><input type="text" data-path="ingredients.${i}.name" value="${x.name}" style="min-width:130px"></td>
-      <td><input type="text" data-path="ingredients.${i}.unit" value="${x.unit}" style="width:90px" placeholder="tranche, kg…"></td>
-      <td><input type="number" step="any" min="0" data-type="nullnum" data-path="ingredients.${i}.bought" value="${x.bought ?? ''}" style="width:90px"></td>
-      <td><input type="number" step="0.01" min="0" data-type="num" data-path="ingredients.${i}.price" value="${x.price || ''}" style="width:90px"></td>
+      <td><input type="text" data-path="ingredients.${i}.name" aria-label="Nom de la matière première" value="${x.name}" style="min-width:130px"></td>
+      <td><input type="text" data-path="ingredients.${i}.unit" aria-label="Unité de ${x.name}" value="${x.unit}" style="width:90px" placeholder="tranche, kg…"></td>
+      <td><input type="number" step="any" min="0" data-type="nullnum" data-path="ingredients.${i}.bought" aria-label="Quantité achetée de ${x.name}" value="${x.bought ?? ''}" style="width:90px"></td>
+      <td><input type="number" step="0.01" min="0" data-type="num" data-path="ingredients.${i}.price" aria-label="Prix unitaire de ${x.name}" value="${x.price || ''}" style="width:90px"></td>
       <td class="n">${x.used}</td><td class="n" style="${x.low ? 'color:var(--loss);font-weight:700' : ''}">${x.left ?? '—'}</td>${t.lastYear ? html`<td class="n muted">${x.last ?? '—'}</td>` : ''}<td class="n"><b>${x.suggest}</b></td>
       <td><button class="btn danger sm" data-act="rm-ing" data-i="${i}" aria-label="Supprimer">✕</button></td></tr>`)}</tbody></table>`
     : html`<p class="muted" style="margin:.5rem 0 0">Ajoutez pain, jambon, fromage… puis la recette de chaque produit : la consommation se calcule toute seule.</p>`}

@@ -7,6 +7,8 @@ import { netBadge } from './shell.js';
 import { clock, elapsedOf } from '../time.js';
 
 /** #/court/:id/:courtId?k=jeton : le match en cours (ou le prochain) sur ce terrain. */
+const alarmed = new Set();
+
 export async function courtView(ctx) {
   const { t, resolved } = ctx;
   const court = t.courts.find((c) => c.id === ctx.route.params[1]);
@@ -79,7 +81,7 @@ function sheetFor(ctx, m, { token, court }) {
 
   return {
     title: `${s.nameA} – ${s.nameB}`,
-    html: html`<main class="sheet">
+    html: html`<main class="sheet"><h1 class="sr">Feuille de match : ${s.nameA} contre ${s.nameB}</h1>
       <div class="row between" style="margin-bottom:.5rem"><span class="pill cc" style="--c:${court?.color}">${sportOf(court).icon} ${court?.name}</span><span class="muted small">${phaseLabel(t, m)} · ${matchTime(t, m)}</span></div>
       <div class="sheetnet">${netBadge()}</div>
       <div class="rules">📋 ${rules}</div>
@@ -98,7 +100,6 @@ function sheetFor(ctx, m, { token, court }) {
     keep: () => local?.busy,
     mount(root) {
       // Chrono (matchs au temps)
-      let alarm = false;
       const tick = () => {
         const el = $('[data-clock]', root);
         if (!el) return;
@@ -108,7 +109,9 @@ function sheetFor(ctx, m, { token, court }) {
         const left = dur - elapsed;
         el.textContent = fmtClock(Math.max(0, left));
         el.parentElement.classList.toggle('over', left <= 0);
-        if (left <= 0 && tm?.running && !alarm) { alarm = true; navigator.vibrate?.([400, 150, 400, 150, 400]); toast('⏱ Temps écoulé !', 'ann'); }
+        // une seule alerte par chrono, même si la page est redessinée entre-temps (à chaque point marqué)
+        const key = `${m.id}:${tm?.since}`;
+        if (left <= 0 && tm?.running && !alarmed.has(key)) { alarmed.add(key); navigator.vibrate?.([400, 150, 400, 150, 400]); toast('⏱ Temps écoulé !', 'ann'); }
       };
       tick();
       const h = setInterval(tick, 500);
