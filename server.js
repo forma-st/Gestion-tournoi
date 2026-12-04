@@ -523,6 +523,24 @@ async function api(req, res, url) {
     return false;
   };
 
+  // Accueil sur tablette : pointage des arrivées (code organisateur, bénévole ou buvette).
+  // Sans équipe : vérifie seulement le code (écran de connexion).
+  if (action === 'checkin' && method === 'POST') {
+    const b = await readBody(req, 2000);
+    if (!barOk(req, b)) return send(res, 403, { error: 'Code incorrect' });
+    if (b.teamId == null) return send(res, 200, { ok: true });
+    const team = t.teams.find((x) => x.id === b.teamId && x.status === 'confirmed');
+    if (!team) return send(res, 404, { error: 'Équipe introuvable' });
+    const on = !!b.checkedIn;
+    if (team.checkedIn !== on) {
+      team.forceIn = on;
+      team.checkedIn = on;
+      if (on) { team.late = false; team.arrivedAt = new Date().toISOString(); } else team.present = [];
+      t = await save(t);
+    }
+    return send(res, 200, { ok: true, checkedIn: on, version: t.version });
+  }
+
   // Carte à points côté buvette : vendre / recharger, consulter, créer des cartes à imprimer
   if (action === 'card' && method === 'POST') {
     const b = await readBody(req, 10000);
@@ -551,6 +569,8 @@ async function api(req, res, url) {
     const sid = str(b.sid, 40) || crypto.randomBytes(6).toString('hex');
     if (t.sales.some((x) => x.id === sid)) return send(res, 200, { ok: true, duplicate: true });
     const items = (Array.isArray(b.items) ? b.items : []).slice(0, 50).map((it) => {
+      // montant libre (article hors carte, encaissement à l'accueil) : prix saisi à la main
+      if (it?.pid === 'libre') { const price = Math.round((+it.price || 0) * 100) / 100; return price > 0 && price <= 2000 ? { pid: 'libre', name: str(it.name, 60) || 'Montant libre', qty: 1, price } : null; }
       const p = (t.buvette || []).find((x) => x.id === it.pid);
       return p && +it.qty > 0 ? { pid: p.id, name: p.name, qty: Math.min(99, Math.floor(+it.qty)), price: +p.price || 0 } : null;
     }).filter(Boolean);

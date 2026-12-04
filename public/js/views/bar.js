@@ -1,7 +1,7 @@
 // Buvette (caisse tactile + gestion) et cagnotte solidaire.
 import { store } from '../store.js';
-import { html, raw, toast, modal, confirmBox, euros, plural, qrSvg, download, logo, safeUrl, $ } from '../ui.js';
-import { uid } from '../engine.js';
+import { html, raw, toast, modal, confirmBox, euros, plural, qrSvg, download, logo, clubMark, safeUrl, $ } from '../ui.js';
+import { uid, slotTime } from '../engine.js';
 import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn } from '../money.js';
 
 const CATS = ['Boissons', 'Snacks', 'Sucré', 'Salé', 'Autre'];
@@ -79,6 +79,143 @@ export async function declareDonation(t) {
   if (!r) return;
   try { await store.donate(t.id, { name: r.name, amount: +r.amount, method: r.method, message: r.message, anonymous: r.anonymous }); toast('Merci ! Votre don sera affiché après vérification 💛', 'ok'); }
   catch (e) { toast(e.message, 'err'); }
+}
+
+// ------------------------------------------------------------------ connexion buvette / accueil
+const barPinKey = (t) => `rot:barpin:${t.id}`;
+const staffNav = (t, on) => html`<nav class="seg staffnav" aria-label="Écrans bénévoles"><a href="#/accueil/${t.id}" class="${on === 'accueil' ? 'on' : ''}" ${on === 'accueil' ? raw('aria-current="page"') : ''}>Accueil</a><a href="#/caisse/${t.id}" class="${on === 'caisse' ? 'on' : ''}" ${on === 'caisse' ? raw('aria-current="page"') : ''}>Caisse</a></nav>`;
+
+/** Écran de connexion commun : le même code (buvette ou bénévole) ouvre la caisse et l'accueil des équipes. */
+function barLogin(ctx, kind) {
+  const { t } = ctx;
+  const what = kind === 'accueil' ? 'l’accueil des équipes' : 'la caisse';
+  return {
+    title: kind === 'accueil' ? 'Accueil des équipes' : 'Caisse buvette',
+    html: html`<header class="topbar"><div class="in"><a class="brand" href="#/t/${t.id}">${logo}<span>${kind === 'accueil' ? 'Accueil' : 'Buvette'}</span></a><span class="tname">${t.name}</span></div></header>
+      <main class="wrap narrow"><form class="card stack" id="barlogin" style="max-width:420px;margin:2rem auto"><h1 style="margin:0;font-size:1.6rem">Ouvrir ${what}</h1><p style="margin:0;font-weight:600">${t.name}</p><p class="muted" style="margin:0">Saisissez le code buvette ou bénévole donné par l’organisation. Il ouvre aussi ${kind === 'accueil' ? 'la caisse' : 'l’accueil des équipes'} sur cet appareil.</p>
+        <label class="f">Code<input type="text" name="pin" inputmode="numeric" autocomplete="off" required autofocus></label><p class="small" id="loginerr" role="alert" style="margin:0;color:var(--loss)"></p><button class="btn block">Ouvrir ${what}</button>
+        <a class="small" href="#/t/${t.id}">Retour au tournoi</a></form></main>`,
+    mount(root) {
+      $('#barlogin', root).addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pin = e.target.pin.value.trim(), btn = e.target.querySelector('button');
+        btn.disabled = true;
+        try { await store.checkin(t.id, null, false, pin); }
+        catch (err) {
+          // hors réseau : on ne peut pas vérifier, on laisse entrer (le serveur vérifiera à chaque envoi)
+          if (err.status) { $('#loginerr', root).textContent = err.status === 403 ? 'Code incorrect. Demandez le code buvette à l’organisation.' : err.message; btn.disabled = false; return; }
+        }
+        sessionStorage.setItem(barPinKey(t), pin);
+        ctx.rerender();
+      });
+    },
+  };
+}
+
+/** Encaissement d'un montant saisi à la main (article hors carte, somme collectée à l'accueil). */
+export async function freeAmount(t, pin, { title = 'Montant libre', label = '', hint = '' } = {}) {
+  const r = await modal({
+    title,
+    ok: 'Encaisser',
+    body: html`${hint ? html`<p class="hint" style="margin:0">${hint}</p>` : ''}
+      <label class="f">Montant (€)<input type="number" name="amount" min="0.1" max="2000" step="0.1" inputmode="decimal" required autofocus style="font-size:1.6rem"></label>
+      <label class="f">Pour quoi ? <span class="hint">facultatif, visible dans les comptes</span><input type="text" name="label" maxlength="60" value="${label}" placeholder="Ex. : crêpe maison, ticket repas"></label>
+      <label class="f">Paiement<select name="method">${['cash', 'card', 'lydia', 'check'].map((k) => html`<option value="${k}">${PAY_METHODS[k]}</option>`)}</select></label>`,
+  });
+  if (!r) return null;
+  const amount = Math.round((+String(r.amount).replace(',', '.') || 0) * 100) / 100;
+  if (!(amount > 0)) return null;
+  try {
+    const res = await store.sale(t.id, { items: [{ pid: 'libre', qty: 1, price: amount, name: r.label || label || 'Montant libre' }], method: r.method }, pin);
+    toast(res?.queued ? `${euros(amount)} enregistrés hors ligne` : `Encaissé : ${euros(amount)} ✓`, res?.queued ? '' : 'ok');
+    navigator.vibrate?.(30);
+    return amount;
+  } catch (e) {
+    toast(e.message, 'err');
+    if (e.status === 403) sessionStorage.removeItem(barPinKey(t));
+    return null;
+  }
+}
+
+// ------------------------------------------------------------------ accueil des équipes sur tablette
+let arrivalsQuery = '';
+const marks = {}; // pointages envoyés, affichés tout de suite en attendant la mise à jour du tournoi
+
+export async function accueilView(ctx) {
+  const { t, resolved } = ctx;
+  const pin = sessionStorage.getItem(barPinKey(t)) || '';
+  const isAdmin = store.mode === 'local' || store.isAdmin(t);
+  if (!isAdmin && !pin) return barLogin(ctx, 'accueil');
+  const all = t.teams.filter((x) => x.status === 'confirmed').sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  for (const x of all) if (x.id in marks && marks[x.id] === !!x.checkedIn) delete marks[x.id];
+  const isIn = (x) => (x.id in marks ? marks[x.id] : !!x.checkedIn);
+  const n = all.filter(isIn).length;
+  const nextOf = (id) => t.matches.filter((m) => m.status === 'scheduled' && [resolved?.[m.id]?.a, resolved?.[m.id]?.b].includes(id)).sort((a, b) => a.slot - b.slot)[0];
+  const waiting = store.pending.filter((p) => p.id === t.id && p.kind === 'checkin').length;
+  const norm = (v) => String(v || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const shown = (x) => !arrivalsQuery || norm(`${x.name} ${x.captain} ${(x.players || []).join(' ')}`).includes(norm(arrivalsQuery));
+  const setPin = pin || undefined;
+  return {
+    title: 'Accueil des équipes',
+    keep: () => document.activeElement?.id === 'arrq' && !!arrivalsQuery,
+    html: html`<header class="topbar"><div class="in"><a class="brand" href="#/t/${t.id}">${clubMark(t)}<span>Accueil</span></a><span class="tname">${t.name}</span><span class="spacer"></span>
+      ${waiting ? html`<span class="net off"><i></i>${waiting} en attente de réseau</span>` : ''}${staffNav(t, 'accueil')}</div></header>
+    <main class="wrap arrivals"><h1 class="sr">Accueil des équipes · ${t.name}</h1>
+      <div class="arr-head card">
+        <div><div class="num arr-count">${n}<span>/${all.length}</span></div><div class="muted">équipes arrivées</div></div>
+        <div class="places" style="flex:1"><i style="width:${all.length ? Math.round((n / all.length) * 100) : 0}%"></i></div>
+        <button class="btn ghost" data-act="free">+ Encaisser un montant</button>
+      </div>
+      <input type="search" id="arrq" class="arr-search" value="${arrivalsQuery}" placeholder="Rechercher une équipe, un capitaine ou un joueur" aria-label="Rechercher une équipe" autocomplete="off">
+      ${n === all.length && all.length ? html`<div class="next-step"><b>✓ Toutes les équipes sont arrivées.</b> Prévenez l’organisation : la première rotation peut commencer.</div>` : ''}
+      <ul class="arr-list">${all.map((x) => {
+        const on = isIn(x), nm = nextOf(x.id);
+        return html`<li class="arr-row ${on ? 'in' : ''}" data-team="${x.id}" ${shown(x) ? '' : raw('hidden')} data-s="${norm(`${x.name} ${x.captain} ${(x.players || []).join(' ')}`)}">
+          <div class="arr-info"><b class="arr-name">${x.name}</b><span class="muted small">${[x.captain && `Capitaine : ${x.captain}`, x.players?.length ? plural(x.players.length, 'joueur') : '', nm ? `prochain match ${slotTime(t, nm.slot)}` : ''].filter(Boolean).join(' · ')}</span></div>
+          <button class="btn ghost arr-money" data-act="team-free" aria-label="Encaisser un montant pour la buvette (${x.name})">€</button>
+          <button class="btn ${on ? 'ok' : 'ball'} arr-btn" data-act="arrive" aria-pressed="${on}">${on ? '✓ Arrivée' : 'Pointer l’arrivée'}</button></li>`;
+      })}</ul>
+      <p class="muted arr-none" ${all.some(shown) ? raw('hidden') : ''}>Aucune équipe ne correspond. Vérifiez l’orthographe ou demandez à l’organisation.</p>
+      ${!all.length ? html`<div class="empty">Aucune équipe confirmée pour l’instant.</div>` : ''}
+    </main>`,
+    mount(root) {
+      const q = $('#arrq', root);
+      q.addEventListener('input', () => {
+        arrivalsQuery = q.value;
+        const v = norm(q.value);
+        let any = false;
+        root.querySelectorAll('.arr-row').forEach((li) => { const ok = !v || li.dataset.s.includes(v); li.hidden = !ok; any ||= ok; });
+        $('.arr-none', root).hidden = any;
+      });
+      root.addEventListener('click', async (e) => {
+        const act = e.target.closest('[data-act]');
+        if (!act) return;
+        if (act.dataset.act === 'free') return freeAmount(t, setPin, { title: 'Encaisser pour la buvette', hint: 'Somme collectée à l’accueil (repas, tickets, avance buvette…) : elle s’ajoute aux comptes de la buvette.' });
+        const row = act.closest('[data-team]');
+        const team = row && all.find((x) => x.id === row.dataset.team);
+        if (!team) return;
+        if (act.dataset.act === 'team-free') return freeAmount(t, setPin, { title: `Encaisser · ${team.name}`, label: `Accueil · ${team.name}`, hint: 'Somme collectée pour la buvette : elle s’ajoute à ses comptes.' });
+        if (act.dataset.act === 'arrive') {
+          const on = !isIn(team);
+          if (!on && !(await confirmBox(`Annuler l’arrivée de ${team.name} ?`, 'L’équipe repassera « pas encore arrivée ».', 'Annuler l’arrivée'))) return;
+          marks[team.id] = on;
+          navigator.vibrate?.(on ? 40 : 10);
+          ctx.repaint();
+          try {
+            const r = await store.checkin(t.id, team.id, on, setPin);
+            if (r?.version != null) store.lastVer[t.id] = r.version;
+            if (on) toast(r?.queued ? `${team.name} : arrivée notée, envoi dès le retour du réseau` : `✓ ${team.name} est arrivée`, r?.queued ? '' : 'ok');
+            if (!r?.queued) ctx.rerender();
+          } catch (err) {
+            delete marks[team.id];
+            toast(err.message, 'err');
+            if (err.status === 403) sessionStorage.removeItem(barPinKey(t));
+            ctx.rerender();
+          }
+        }
+      });
+    },
+  };
 }
 
 // ------------------------------------------------------------------ caisse tactile
@@ -180,19 +317,10 @@ export function showCard(t, c, title) {
 
 export async function caisseView(ctx) {
   const { t } = ctx;
-  const pinKey = `rot:barpin:${t.id}`;
+  const pinKey = barPinKey(t);
   const pin = sessionStorage.getItem(pinKey) || '';
   const isAdmin = store.isAdmin(t) && store.mode === 'server' ? true : store.mode === 'local';
-  if (!isAdmin && !pin) {
-    return {
-      title: 'Caisse buvette',
-      html: html`<header class="topbar"><div class="in"><a class="brand" href="#/t/${t.id}">${logo}<span>Buvette</span></a><span class="tname">${t.name}</span></div></header>
-      <main class="wrap narrow"><form class="card stack" id="barlogin" style="max-width:420px;margin:2rem auto"><h1 style="margin:0;font-size:1.6rem">Ouvrir la caisse</h1><p style="margin:0;font-weight:600">${t.name}</p><p class="muted" style="margin:0">Saisissez le code buvette ou bénévole donné par l’organisation.</p>
-        <label class="f">Code<input type="text" name="pin" inputmode="numeric" autocomplete="off" required autofocus></label><button class="btn block">Ouvrir la caisse</button>
-        <a class="small" href="#/t/${t.id}">Retour au tournoi</a></form></main>`,
-      mount(root) { $('#barlogin', root).addEventListener('submit', (e) => { e.preventDefault(); sessionStorage.setItem(pinKey, e.target.pin.value.trim()); ctx.rerender(); }); },
-    };
-  }
+  if (!isAdmin && !pin) return barLogin(ctx, 'caisse');
   const cardsOn = t.pointsCards !== false;
   const methods = Object.fromEntries(Object.entries(PAY_METHODS).filter(([k]) => k !== 'points' || cardsOn));
   if (!method || !methods[method]) method = cardsOn ? 'points' : 'cash';
@@ -209,14 +337,14 @@ export async function caisseView(ctx) {
     title: 'Caisse buvette',
     html: html`<header class="topbar"><div class="in"><a class="brand" href="#/admin/${t.id}/buvette">${logo}<span>Buvette</span></a><span class="tname">${t.name}</span><span class="spacer"></span>
       ${cardsOn ? html`<button class="btn ball sm" data-act="sell-card" aria-label="Vendre ou recharger une carte"><span>💳 <span class="lg">Vendre / recharger une </span>carte</span></button><button class="btn ghost sm" data-act="check-card" aria-label="Solde d’une carte"><span>Solde<span class="lg"> d’une carte</span></span></button>` : ''}
-      ${store.pending.filter((p) => p.kind === 'sale').length ? html`<span class="net off"><i></i>${store.pending.filter((p) => p.kind === 'sale').length} en attente de réseau</span>` : ''}</div></header>
+      ${store.pending.filter((p) => p.kind === 'sale').length ? html`<span class="net off"><i></i>${store.pending.filter((p) => p.kind === 'sale').length} en attente de réseau</span>` : ''}${staffNav(t, 'caisse')}</div></header>
     <main class="pos"><h1 class="sr">Caisse buvette · ${t.name}</h1>
       <section class="pos-grid">${cats.map((c) => html`<h3 class="pos-cat">${c}</h3>${prods.filter((p) => (p.category || 'Autre') === c).map((p) => {
         const l = left[p.id];
         const out = l != null && l <= (cart[p.id] || 0);
         return html`<button class="pos-item" style="--c:${CAT_COLORS[p.category] || CAT_COLORS.Autre}" data-add="${p.id}" ${out ? raw('disabled') : ''}>
           ${cart[p.id] ? html`<span class="pos-q">${cart[p.id]}</span>` : ''}<b>${p.name}</b><span>${cardsOn ? html`<span class="pos-pts">${productPoints(p)} pt${productPoints(p) > 1 ? 's' : ''}</span> · ` : ''}${euros(p.price)}</span>${l != null ? html`<small>${out ? 'Épuisé' : `Reste ${l - (cart[p.id] || 0)}`}</small>` : ''}</button>`;
-      })}`)}${!prods.length ? html`<div class="empty">Aucun produit. Ajoutez la carte dans l’administration (onglet Buvette).</div>` : ''}</section>
+      })}`)}<h3 class="pos-cat">Autre montant</h3><button class="pos-item pos-free" data-act="free-amount"><b>Montant libre</b><span>prix saisi à la main</span></button>${!prods.length ? html`<div class="empty">Aucun produit. Ajoutez la carte dans l’administration (onglet Buvette).</div>` : ''}</section>
       <aside class="pos-cart card">
         <h3>Panier</h3>
         <div class="stack" style="gap:.4rem">${Object.entries(cart).filter(([, q]) => q).map(([pid, q]) => { const p = prods.find((x) => x.id === pid); return p ? html`<div class="row between"><span>${q} × ${p.name}</span><span class="row"><b>${method === 'points' ? `${q * productPoints(p)} pt${q * productPoints(p) > 1 ? 's' : ''}` : euros(q * p.price)}</b><button class="btn danger sm icon" data-rm="${pid}" aria-label="Retirer un ${p.name}">−</button></span></div>` : ''; })}
@@ -238,6 +366,7 @@ export async function caisseView(ctx) {
         if (m) { method = m.dataset.method; ctx.repaint(); }
         if (act?.dataset.act === 'clear') { cart = {}; ctx.repaint(); }
         if (act?.dataset.act === 'sell-card') return sellCard(ctx, pin);
+        if (act?.dataset.act === 'free-amount') { if (await freeAmount(t, pin)) ctx.rerender(); return; }
         if (act?.dataset.act === 'check-card') {
           const code = await askCard(t, { title: 'Solde d’une carte', allowNew: false });
           if (!code) return;
@@ -350,6 +479,7 @@ export function adminBuvette(ctx) {
       </form>
       <div class="card qrbox"><h3>Caisse sur téléphone ou tablette</h3><div class="qr">${qrSvg(`${base}#/caisse/${t.id}`)}</div><span class="hint">Scannez, puis saisissez le code buvette.</span></div>
     </div>
+    ${accueilQrCard(t)}
   </div>`;
 }
 
@@ -509,4 +639,15 @@ export async function barActions(ctx, act, b, save) {
     }
     default: return false;
   }
+}
+
+/** QR de l'accueil sur tablette : affiché dans l'onglet Accueil et dans l'onglet Buvette de la gestion. */
+export function accueilQrCard(t) {
+  const url = `${store.baseUrl()}#/accueil/${t.id}`;
+  const code = t.buvettePin || t.volunteerPin;
+  return html`<div class="card qrbox accqr"><div class="qr">${qrSvg(url)}</div>
+    <div class="stack" style="gap:.4rem"><h3 style="margin:0">Accueil des équipes sur tablette</h3>
+      <p class="hint" style="margin:0">Scannez avec la tablette des bénévoles. Ils pointent les arrivées et peuvent encaisser un montant pour la buvette. Le même code ouvre aussi la caisse.</p>
+      <p style="margin:0">Code à saisir : ${code ? html`<b class="num" style="font-size:1.4rem">${code}</b> <span class="hint">(${t.buvettePin ? 'code buvette' : 'code bénévole'})</span>` : html`<b>aucun</b> <span class="hint">: définissez un code buvette dans l’onglet Buvette</span>`}</p>
+      <div class="row"><a class="btn sm" href="#/accueil/${t.id}" target="_blank">Ouvrir ici</a><button class="btn ghost sm" data-act="copy" data-text="${url}">Copier le lien</button></div></div></div>`;
 }

@@ -8,7 +8,7 @@ import { compareTable } from './home.js';
 import { matchRow, courtsInPlay, courtTile, rankingsView, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
 import { unlock, soundWanted, horn, useSound, checkSoundFile } from '../sound.js';
 import { posterCanvas, drawPoster } from './promo.js';
-import { adminBuvette, adminCagnotte, barActions, showCard } from './bar.js';
+import { adminBuvette, adminCagnotte, barActions, showCard, accueilQrCard } from './bar.js';
 import { feesSummary, teamDue, barOption, issueTeamCard, findCard, charityTotals } from '../money.js';
 import { LEVELS, teamOptions, balanceTeams, applyTeams, suggestFormats, newPlayer } from '../club.js';
 
@@ -240,6 +240,7 @@ const PANELS = {
     const fs = feesSummary(t);
     const nextOf = (id) => t.matches.filter((m) => m.status === 'scheduled' && [resolved[m.id]?.a, resolved[m.id]?.b].includes(id)).sort((a, b) => a.slot - b.slot)[0];
     return html`<div class="row between"><h2 style="margin:0">Accueil des équipes</h2><span class="muted">${all.filter((x) => x.checkedIn).length}/${all.length} équipes arrivées · ${euros(fs.paid + fs.extra)} encaissés</span></div>
+      <details class="accqr-wrap" ${t.teams.some((x) => x.checkedIn) ? '' : raw('open')}><summary>📱 Pointer les arrivées sur une tablette (bénévoles buvette)</summary>${accueilQrCard(t)}</details>
       <form data-form="search" class="row" style="margin:.8rem 0"><input type="search" name="q" value="${ctx.route.query.q || ''}" placeholder="Rechercher une équipe ou un joueur" style="max-width:420px"><button class="btn ghost sm">Rechercher</button></form>
       <div class="stack">${teams.map((x) => {
         const players = x.players || [];

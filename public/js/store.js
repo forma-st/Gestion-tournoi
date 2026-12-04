@@ -288,12 +288,32 @@ export const store = {
       if (payload.cancel) return this.mutate(id, (t) => { cancelSale(t, payload.cancel); });
       return this.mutate(id, (t) => {
         t.sales ??= [];
-        const items = payload.items.map((it) => { const p = t.buvette.find((x) => x.id === it.pid); return p && { pid: p.id, name: p.name, qty: it.qty, price: +p.price || 0 }; }).filter(Boolean);
+        const items = payload.items.map((it) => { if (it.pid === 'libre') return +it.price > 0 && { pid: 'libre', name: it.name || 'Montant libre', qty: 1, price: Math.round(+it.price * 100) / 100 }; const p = t.buvette.find((x) => x.id === it.pid); return p && { pid: p.id, name: p.name, qty: it.qty, price: +p.price || 0 }; }).filter(Boolean);
         t.sales.push({ id: payload.sid, at: payload.at, items, total: Math.round(items.reduce((a, i) => a + i.qty * i.price, 0) * 100) / 100, method: payload.method, by: payload.by || '' });
       });
     }
     try { return await this.api(`t/${id}/sale`, { method: 'POST', body: JSON.stringify(payload) }, id); }
     catch (e) { if (!retryable(e)) throw e; this.queue(id, 'sale', payload); return { queued: true }; }
+  },
+
+  // -------------------------------------------------------------- accueil sur tablette
+  /** Pointe (ou dépointe) l'arrivée d'une équipe avec le code buvette/bénévole ; sans teamId, vérifie seulement le code. */
+  async checkin(id, teamId, checkedIn, pin) {
+    if (this.mode === 'local') {
+      if (teamId == null) return { ok: true };
+      return this.mutate(id, (t) => {
+        const y = t.teams.find((x) => x.id === teamId);
+        if (!y) return;
+        y.forceIn = !!checkedIn; y.checkedIn = !!checkedIn;
+        if (checkedIn) { y.late = false; y.arrivedAt = new Date().toISOString(); } else y.present = [];
+      });
+    }
+    const payload = { teamId, checkedIn: !!checkedIn, pin };
+    if (teamId == null) return this.api(`t/${id}/checkin`, { method: 'POST', body: JSON.stringify(payload) }, id);
+    // un pointage de la même équipe attend déjà le réseau : on passe derrière lui
+    if (this.pending.some((p) => p.id === id && p.kind === 'checkin' && p.payload.teamId === teamId)) { this.queue(id, 'checkin', payload); this.flush(); return { queued: true }; }
+    try { return await this.api(`t/${id}/checkin`, { method: 'POST', body: JSON.stringify(payload) }, id); }
+    catch (e) { if (!retryable(e)) throw e; this.queue(id, 'checkin', payload); return { queued: true }; }
   },
 
   /** Cartes à points : op = 'issue' | 'lookup' | 'blank'. */
@@ -328,6 +348,10 @@ export const store = {
       const m = t.matches.find((x) => x.id === p.payload.matchId);
       if (m) Object.assign(m, pick(p.payload, ['sets', 'status', 'tieWinner', 'timer']), { queued: true });
     }
+    for (const p of this.pending.filter((x) => x.id === t.id && x.kind === 'checkin')) {
+      const y = t.teams?.find((x) => x.id === p.payload.teamId);
+      if (y) y.checkedIn = p.payload.checkedIn;
+    }
     return t;
   },
 
@@ -338,8 +362,8 @@ export const store = {
       const batch = this.pending.slice();
       const left = [], blocked = new Set();
       for (const p of batch) {
-        const path = (p.kind || 'score') === 'sale' ? 'sale' : 'score';
-        const key = `${p.id}|${path}|${p.payload.matchId || ''}`;
+        const path = ['sale', 'checkin'].includes(p.kind) ? p.kind : 'score';
+        const key = `${p.id}|${path}|${p.payload.matchId || p.payload.teamId || ''}`;
         // un envoi a échoué pour ce match : les suivants attendent (l'ordre compte : « terminé » en dernier)
         if (blocked.has(key)) { left.push(p); continue; }
         try { await this.api(`t/${p.id}/${path}`, { method: 'POST', body: JSON.stringify({ ...p.payload, pin: p.payload.pin || this.role(p.id)?.pin }) }, p.id); }

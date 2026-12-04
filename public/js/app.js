@@ -40,6 +40,7 @@ const VIEWS = {
   inscription: promo.registerView,
   print: print.view,
   caisse: bar.caisseView,
+  accueil: bar.accueilView,
   carte: bar.carteView,
   don: bar.donView,
 };

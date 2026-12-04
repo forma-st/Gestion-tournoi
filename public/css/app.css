@@ -636,3 +636,38 @@ body:has(main.sheet) .toasts { bottom: auto; top: calc(env(safe-area-inset-top) 
 .sponsor-logo.club { width: 96px; height: 96px; border-radius: 50%; padding: 12px; }
 .tvmark:has(.clublogo) { width: auto; }
 .sheetnet .net { gap: .4rem; }
+
+/* ------------------------------------------------------------------ accueil des équipes sur tablette */
+.btn.ok { background: var(--win); color: #fff; }
+.btn.ok:hover { background: var(--win-ink); }
+.staffnav { margin-left: .4rem; flex: none; }
+@media (max-width: 1180px) { .topbar:has(.staffnav) .tname { display: none; } }
+.staffnav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 .9rem; font-weight: 600; font-size: .9rem; color: var(--ink-2); text-decoration: none; }
+.staffnav a.on { background: var(--ink); color: #fff; }
+.arrivals { max-width: 860px; padding-bottom: 3rem; }
+.arr-head { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; margin: 1rem 0 .8rem; }
+.arr-count { font-size: 2.6rem; line-height: 1; }
+.arr-count span { font-size: 1.3rem; color: var(--muted); }
+.arr-head .places { min-width: 160px; background: var(--soft); }
+.arr-head .places i { background: var(--win); }
+.arr-search { width: 100%; font-size: 1.15rem; min-height: 54px; margin-bottom: .8rem; }
+.arr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.arr-row { display: flex; align-items: center; gap: .7rem; background: #fff; border-radius: var(--r); box-shadow: var(--shadow); padding: .7rem .8rem .7rem 1rem; border-left: 6px solid var(--line); }
+.arr-row.in { border-left-color: var(--win); background: #F2FAF5; }
+.arr-row[hidden] { display: none; }
+.arr-info { flex: 1; min-width: 0; display: grid; gap: .15rem; }
+.arr-name { font-size: 1.2rem; overflow-wrap: anywhere; }
+.arr-btn { min-height: 56px; min-width: 170px; font-size: 1.05rem; }
+.arr-money { min-height: 56px; min-width: 56px; font-size: 1.15rem; }
+.accqr { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.accqr .qr { width: 150px; flex: none; }
+.accqr-wrap { margin: .8rem 0; }
+.accqr-wrap > summary { cursor: pointer; font-weight: 600; padding: .4rem 0; }
+.pos-item.pos-free { --c: var(--ink-2); background: var(--soft-2); }
+@media (max-width: 560px) {
+  .arr-head .places { order: 3; flex-basis: 100%; }
+  .arr-row { flex-wrap: wrap; }
+  .arr-info { flex-basis: 100%; }
+  .arr-btn { flex: 1; min-width: 0; }
+  .staffnav { margin-left: 0; }
+}

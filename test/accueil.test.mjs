@@ -1,0 +1,70 @@
+// Accueil sur tablette : pointage des arrivées et montant libre à la buvette, avec le code buvette.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { buildDemo } from '../public/js/demo.js';
+import { buildSchedule } from '../public/js/engine.js';
+
+const PORT = 20000 + Math.floor(Math.random() * 1000);
+const B = `http://127.0.0.1:${PORT}`;
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'rotation-accueil-'));
+let srv;
+
+before(async () => {
+  srv = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, HOST: '127.0.0.1', NO_CAFFEINATE: '1', ADMIN_KEY: '' }, stdio: 'ignore' });
+  for (let i = 0; i < 50; i++) { try { await fetch(`${B}/api/ping`); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+  throw new Error('serveur injoignable');
+});
+after(async () => { await new Promise((ok) => { srv.once('exit', ok); srv.kill(); }); fs.rmSync(DATA, { recursive: true, force: true, maxRetries: 5 }); });
+
+const post = (p, body, ip = '10.1.0.1') => fetch(`${B}/api/${p}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': ip }, body: JSON.stringify(body) });
+const read = async (id, adminPin) => (await fetch(`${B}/api/t/${id}`, { headers: { 'x-admin-pin': adminPin, 'x-forwarded-for': '10.1.0.9' } })).json();
+
+async function create(id) {
+  const t = buildSchedule(buildDemo('multisport'));
+  t.id = id;
+  t.buvettePin = '7319';
+  t.teams.forEach((x) => { x.checkedIn = false; x.late = x === t.teams[0]; });
+  const r = await post('tournaments', t);
+  assert.equal(r.status, 201, await r.clone().text());
+  return t;
+}
+
+test('le code buvette pointe une arrivée (et l’annule) ; un mauvais code est refusé', async () => {
+  const t = await create('acc-1');
+  const team = t.teams.find((x) => x.status === 'confirmed');
+  assert.equal((await post(`t/${t.id}/checkin`, { pin: '0000' })).status, 403);
+  assert.equal((await post(`t/${t.id}/checkin`, { pin: '7319' })).status, 200, 'vérification du code seule');
+  const r = await post(`t/${t.id}/checkin`, { pin: '7319', teamId: team.id, checkedIn: true });
+  assert.equal(r.status, 200);
+  assert.ok((await r.json()).version > t.version);
+  let doc = await read(t.id, t.adminPin);
+  let y = doc.teams.find((x) => x.id === team.id);
+  assert.equal(y.checkedIn, true);
+  assert.equal(y.late, false, 'une équipe arrivée n’est plus en retard');
+  assert.ok(y.arrivedAt);
+  // le code bénévole marche aussi ; on annule
+  assert.equal((await post(`t/${t.id}/checkin`, { pin: t.volunteerPin, teamId: team.id, checkedIn: false })).status, 200);
+  doc = await read(t.id, t.adminPin);
+  y = doc.teams.find((x) => x.id === team.id);
+  assert.equal(y.checkedIn, false);
+  assert.equal((await post(`t/${t.id}/checkin`, { pin: '7319', teamId: 'inconnue', checkedIn: true })).status, 404);
+});
+
+test('montant libre à la buvette : enregistré au prix saisi, borné, compté une seule fois', async () => {
+  const t = await create('acc-2');
+  const sale = { pin: '7319', sid: 'libre-1', method: 'cash', items: [{ pid: 'libre', qty: 5, price: 12.345, name: 'Accueil · Équipe A' }] };
+  assert.equal((await post(`t/${t.id}/sale`, sale)).status, 201);
+  assert.equal((await post(`t/${t.id}/sale`, sale)).status, 200, 'renvoi du même encaissement : ignoré');
+  assert.equal((await post(`t/${t.id}/sale`, { ...sale, sid: 'libre-2', items: [{ pid: 'libre', price: 5000 }] })).status, 400, 'montant trop élevé');
+  assert.equal((await post(`t/${t.id}/sale`, { ...sale, sid: 'libre-3', items: [{ pid: 'libre', price: -3 }] })).status, 400);
+  assert.equal((await post(`t/${t.id}/sale`, { ...sale, pin: '0000', sid: 'libre-4' })).status, 403);
+  const doc = await read(t.id, t.adminPin);
+  const s = doc.sales.filter((x) => x.id.startsWith('libre'));
+  assert.equal(s.length, 1);
+  assert.deepEqual(s[0].items, [{ pid: 'libre', name: 'Accueil · Équipe A', qty: 1, price: 12.35 }]);
+  assert.equal(s[0].total, 12.35);
+});
