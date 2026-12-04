@@ -8,6 +8,7 @@ import { charityOf } from './bar.js';
 import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } from '../rules.js';
 
 let panelIdx = 0;
+let welcomeIdx = 0;
 let rotTimer = null;
 
 export async function view(ctx) {
@@ -24,7 +25,8 @@ export async function view(ctx) {
   // Règles du jeu de chaque sport, en grand (?regles=1)
   if (ctx.route.query.regles === '1') return rulesScreen(ctx);
   // Avant le premier match (ou ?accueil=1) : écran d'accueil avec les règles et le mode d'emploi
-  if ((ctx.route.query.accueil === '1' || !hasStarted(t)) && ctx.route.query.accueil !== '0' && !only) return welcome(ctx, portal);
+  // (le lien « écran d'accueil » bascule tout seul sur les terrains dès le lancement de la 1re rotation)
+  if (!hasStarted(t) && ctx.route.query.accueil !== '0' && !only) return welcome(ctx, portal);
   return {
     title: `${t.name} · grand écran`,
     bodyClass: 'tv',
@@ -103,6 +105,7 @@ function welcome(ctx, portal) {
   const { t } = ctx;
   const rules = tournamentRules(t);
   const steps = appSteps(t);
+  const up = upcomingBody(ctx, 3);
   return {
     title: `${t.name} · bienvenue`,
     bodyClass: 'tv',
@@ -110,8 +113,9 @@ function welcome(ctx, portal) {
       <header class="tvhead"><span class="tvmark">${clubMark(t)}</span><h1>Bienvenue au ${t.name}</h1>
         <div style="text-align:right;font-size:2.2vh;opacity:.85">Premier match à<br><b class="num" style="font-size:4vh;color:var(--ball)">${t.startTime}</b></div><span class="clock" data-clock></span></header>
       <div class="welcome">
-        <section class="tvside"><h2>Les règles du tournoi</h2>
-          <div class="wrules">${rules.filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${r.icon}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div></section>
+        ${up && welcomeIdx % 2 === 0 ? html`<section class="tvside fade-in"><h2>Les premiers matchs</h2><div style="flex:1;min-height:0;overflow:hidden">${up}</div></section>`
+        : html`<section class="tvside fade-in"><h2>Les règles du tournoi</h2>
+          <div class="wrules">${rules.filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${r.icon}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div></section>`}
         <section class="tvside"><h2>Comment ça marche ?</h2>
           <div class="wqr"><div class="qr">${qrSvg(portal)}</div><div><b>Scannez ce QR code</b><br>avec l’appareil photo de votre téléphone</div></div>
           <ol class="wsteps">${steps.map((s) => html`<li><b>${s.title}</b><span>${s.text}</span></li>`)}</ol>
@@ -130,6 +134,9 @@ function welcome(ctx, portal) {
       });
       const h = setInterval(clock, 10000);
       const poll = store.mode === 'local' ? setInterval(() => ctx.rerender(), 5000) : null;
+      // alternance premiers matchs / règles, avec les données déjà là (aucune requête réseau)
+      clearInterval(rotTimer);
+      rotTimer = up ? setInterval(() => { welcomeIdx++; ctx.repaint(); }, 15000) : null;
       this.cleanup = () => { clearInterval(h); clearInterval(poll); };
       root.addEventListener('dblclick', () => document.documentElement.requestFullscreen?.().catch(() => {}));
     },
@@ -144,21 +151,27 @@ function rotClock(t) {
   return html`<div style="text-align:right"><div style="font-size:1.8vh;opacity:.75">${slotTitle(t, slot)}</div><div class="num" style="font-size:6vh;line-height:1;color:var(--ball)" data-timer="${JSON.stringify(m.timer)}" data-dur="${scoringFor(t, m).durationMin}">⏱</div></div>`;
 }
 
+/** Les prochaines rotations (2 au plus) : terrain, équipes, arbitre. Vide s'il n'y a plus de match à venir. */
+function upcomingBody(ctx, nSlots = 2) {
+  const { t, resolved } = ctx;
+  const up = t.matches.filter((m) => m.status === 'scheduled').sort((a, b) => a.slot - b.slot);
+  if (!up.length) return '';
+  const slots = [...new Set(up.map((m) => m.slot))].slice(0, nSlots);
+  return html`${slots.map((sl) => html`<div class="upblock"><div class="uprot"><b>${slotTitle(t, sl)}</b><span class="num">${slotTime(t, sl)}</span></div>
+      ${t.matches.filter((m) => m.slot === sl && m.status === 'scheduled').sort((a, b) => t.courts.findIndex((c) => c.id === a.courtId) - t.courts.findIndex((c) => c.id === b.courtId)).map((m) => {
+        const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId);
+        return html`<div class="up2"><span class="ccourt" style="--c:${c?.color}">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span><span><b>${s.nameA}</b> – <b>${s.nameB}</b>${s.referee ? html`<br><small style="opacity:.65">Arbitre : ${teamName(t, s.referee)}</small>` : ''}</span></div>`;
+      })}</div>`)}`;
+}
+
 function buildPanels(ctx) {
   const { t, resolved, standings } = ctx;
   const out = [];
   const podium = finalPodium(t, resolved);
   if (podium.length) out.push({ title: 'Podium', body: html`<div style="display:grid;gap:2vh;margin-top:2vh">${podium.map((id, i) => html`<div style="display:flex;gap:1.5vw;align-items:center"><span style="font-size:7vh">${['🥇', '🥈', '🥉'][i]}</span><span class="num" style="font-size:5vh">${teamName(t, id)}</span></div>`)}</div>` });
 
-  const up = t.matches.filter((m) => m.status === 'scheduled').sort((a, b) => a.slot - b.slot).slice(0, 8);
-  if (up.length) {
-    const slots = [...new Set(up.map((m) => m.slot))].slice(0, 2);
-    out.push({ title: 'Prochains matchs', body: html`${slots.map((sl) => html`<div class="upblock"><div class="uprot"><b>${slotTitle(t, sl)}</b><span class="num">${slotTime(t, sl)}</span></div>
-      ${t.matches.filter((m) => m.slot === sl && m.status === 'scheduled').sort((a, b) => t.courts.findIndex((c) => c.id === a.courtId) - t.courts.findIndex((c) => c.id === b.courtId)).map((m) => {
-        const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId);
-        return html`<div class="up2"><span class="ccourt" style="--c:${c?.color}">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span><span><b>${s.nameA}</b> – <b>${s.nameB}</b>${s.referee ? html`<br><small style="opacity:.65">Arbitre : ${teamName(t, s.referee)}</small>` : ''}</span></div>`;
-      })}</div>`)}` });
-  }
+  const upBody = upcomingBody(ctx);
+  const upPanel = upBody ? { title: 'Prochains matchs', body: upBody, up: true } : null;
 
   for (const [L, rows] of Object.entries(standings)) {
     if (!rows.some((r) => r.played)) continue;
@@ -180,6 +193,8 @@ function buildPanels(ctx) {
   }
   const steps = appSteps(t);
   out.push({ title: 'Comment ça marche ?', body: html`<ol class="wsteps" style="font-size:2.1vh">${steps.map((s) => html`<li><b>${s.title}</b><span>${s.text}</span></li>`)}</ol>` });
-  if (!out.length) out.push({ title: 'Bienvenue', body: html`<p style="font-size:2.4vh">Le tournoi commence à ${t.startTime}.</p>` });
-  return out;
+  if (!upPanel && !out.length) out.push({ title: 'Bienvenue', body: html`<p style="font-size:2.4vh">Le tournoi commence à ${t.startTime}.</p>` });
+  if (!upPanel) return out;
+  // les prochains matchs reviennent un panneau sur deux : c'est ce que les joueurs cherchent
+  return out.length ? out.flatMap((x) => [upPanel, x]) : [upPanel];
 }

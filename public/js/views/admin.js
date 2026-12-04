@@ -188,7 +188,7 @@ const PANELS = {
       <div class="card section"><h3>Liens utiles</h3><div class="linklist">
         <a href="#/t/${t.id}" target="_blank"><span>Portail des joueurs</span><span aria-hidden="true">↗</span></a>
         <a href="#/live/${t.id}" target="_blank"><span>Grand écran</span><span aria-hidden="true">↗</span></a>
-        <a href="#/live/${t.id}?accueil=1" target="_blank"><span>Écran d’accueil (règles)</span><span aria-hidden="true">↗</span></a>
+        <a href="#/live/${t.id}?accueil=1" target="_blank"><span>Écran d’accueil (règles et premiers matchs, bascule seul au lancement)</span><span aria-hidden="true">↗</span></a>
         <a href="#/print/${t.id}/regles" target="_blank"><span>Affiche des règles du tournoi</span><span aria-hidden="true">↗</span></a>
         <a href="#/live/${t.id}?regles=1" target="_blank"><span>Grand écran : règles du jeu</span><span aria-hidden="true">↗</span></a>
         <a href="#/print/${t.id}/jeu" target="_blank"><span>Affiches des règles du jeu (une par terrain)</span><span aria-hidden="true">↗</span></a>
