@@ -801,7 +801,7 @@ export function newTournament(over = {}) {
     sponsors: [],
     infos: '',
     status: 'draft',
-    adminPin: String(Math.floor(1000 + Math.random() * 9000)),
+    adminPin: pin4(),
     version: 1,
     createdAt: new Date().toISOString(),
     ...over,
@@ -809,7 +809,12 @@ export function newTournament(over = {}) {
   return t;
 }
 
-export const pin4 = () => String(1000 + Math.floor(Math.random() * 9000));
+/** Code à 4 chiffres (1000-9999), tiré par le générateur cryptographique quand il existe : impossible à deviner d'après les précédents. */
+export const pin4 = () => {
+  const c = globalThis.crypto;
+  if (c?.getRandomValues) { const b = c.getRandomValues(new Uint32Array(1)); return String(1000 + (b[0] % 9000)); }
+  return String(1000 + Math.floor(Math.random() * 9000));
+};
 
 export function makeTeam(name, over = {}) {
   return { id: uid(6), pin: pin4(), level: 2, name, captain: '', email: '', phone: '', players: [], status: 'confirmed', payment: 'unpaid', checkedIn: false, source: 'admin', createdAt: new Date().toISOString(), ...over };

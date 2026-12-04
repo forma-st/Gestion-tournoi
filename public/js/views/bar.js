@@ -1,6 +1,6 @@
 // Buvette (caisse tactile + gestion) et cagnotte solidaire.
 import { store } from '../store.js';
-import { html, raw, toast, modal, confirmBox, euros, plural, qrSvg, download, logo, $ } from '../ui.js';
+import { html, raw, toast, modal, confirmBox, euros, plural, qrSvg, download, logo, safeUrl, $ } from '../ui.js';
 import { uid } from '../engine.js';
 import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn } from '../money.js';
 
@@ -48,7 +48,7 @@ export async function donView(ctx) {
       ${charityCard(t, { donate: false })}
       <div class="card stack"><h2 style="margin:0">Faire un don</h2>
         <p style="margin:0">Les dons sont collectés par <b>${payee}</b>, qui reverse l’intégralité au ${c.label || 'profit de la cause'}.</p>
-        ${c.payUrl ? html`<a class="btn ball block" style="min-height:54px;font-size:1.1rem" href="${c.payUrl}" target="_blank" rel="noopener">Donner en ligne (carte bancaire)</a>` : ''}
+        ${safeUrl(c.payUrl) ? html`<a class="btn ball block" style="min-height:54px;font-size:1.1rem" href="${safeUrl(c.payUrl)}" target="_blank" rel="noopener noreferrer">Donner en ligne (carte bancaire)</a>` : ''}
         ${c.payPhone ? html`<div class="card flat stack" style="gap:.4rem"><b>Par Wero ou Lydia</b><span>Envoyez votre don au <b class="num" style="font-size:1.4rem">${c.payPhone}</b> (${payee}), avec « ${c.label || 'Don'} » en message.</span><div><button class="btn ghost sm" data-copy="${c.payPhone.replace(/\s/g, '')}">Copier le numéro</button></div></div>` : ''}
         <div class="card flat stack" style="gap:.4rem"><b>Sur place</b><span>En espèces ou par carte, à l’accueil ou à la buvette.</span></div>
         <button class="btn ghost block" data-act="declare-don">J’ai donné : je le signale pour l’afficher à l’écran</button>
@@ -341,7 +341,7 @@ export function adminBuvette(ctx) {
       <div class="card"><h3>Meilleures ventes</h3>${st.top.length ? html`<ol style="margin:0;padding-left:1.2rem">${st.top.slice(0, 6).map((p) => html`<li>${p.name} <span class="muted">· ${p.qty} vendus · ${euros(p.revenue)}</span></li>`)}</ol>` : html`<p class="muted">Pas encore de vente.</p>`}</div>
     </div>
     <div class="grid2">
-      <form class="card stack" onsubmit="return false"><h3>Caisse</h3>
+      <form class="card stack" data-nosubmit><h3>Caisse</h3>
         <label class="f">Fond de caisse au départ (€)<input type="number" step="0.5" min="0" data-type="num" data-path="cashFund" value="${t.cashFund || 0}"></label>
         <label class="f">Code buvette <span class="hint">Pour les bénévoles qui tiennent la caisse (le code bénévole marche aussi)</span><input type="text" data-path="buvettePin" value="${t.buvettePin || ''}" inputmode="numeric" maxlength="8"></label>
         ${t.charity?.enabled ? html`<label class="check"><input type="checkbox" data-path="charity.includeBuvette" ${t.charity.includeBuvette ? raw('checked') : ''}> Reverser la buvette à la cagnotte (${t.charity.label})</label>` : ''}
@@ -412,7 +412,7 @@ export function adminCagnotte(ctx) {
     </div>
     ${pending.length ? html`<div class="card stack"><h3 style="margin:0">Dons à vérifier</h3>${pending.map((d) => html`<div class="row between" data-don="${d.id}"><span><b>${d.name}</b> · ${euros(d.amount)} · ${({ online: 'en ligne', cash: 'espèces', card: 'carte', lydia: 'Lydia' })[d.method] || ''}${d.message ? html` · <i>« ${d.message} »</i>` : ''}</span><span class="row"><button class="btn sm" data-act="don-ok">Valider</button><button class="btn danger sm" data-act="don-no">Refuser</button></span></div>`)}</div>` : ''}
     <div class="grid2">
-      <form class="card stack" onsubmit="return false"><h3>Sources de la cagnotte</h3>
+      <form class="card stack" data-nosubmit><h3>Sources de la cagnotte</h3>
         <div class="grid2"><label class="f">Objectif (€)<input type="number" min="0" data-type="num" data-path="charity.goal" value="${c.goal}"></label>
         <label class="f">Déjà collecté avant (€)<input type="number" min="0" data-type="num" data-path="charity.raised" value="${c.raised}"></label></div>
         <label class="check"><input type="checkbox" data-path="charity.includeFees" ${c.includeFees ? raw('checked') : ''}> Inscriptions encaissées (${euros(fs.paid)} sur ${euros(fs.due)})</label>
@@ -420,7 +420,7 @@ export function adminCagnotte(ctx) {
         ${c.includeBuvette ? html`<label class="f">Compter pour la buvette<select data-path="charity.buvetteMode"><option value="margin" ${c.buvetteMode !== 'revenue' ? raw('selected') : ''}>Le bénéfice (recette − achats)</option><option value="revenue" ${c.buvetteMode === 'revenue' ? raw('selected') : ''}>Toute la recette (produits offerts)</option></select></label>` : ''}
         ${donSettings(t)}
       </form>
-      <form class="card stack" onsubmit="return false"><h3>Fil rouge de la soirée</h3>
+      <form class="card stack" data-nosubmit><h3>Fil rouge de la soirée</h3>
         <label class="check"><input type="checkbox" data-path="charity.filRouge" ${filRougeOn(c) ? raw('checked') : ''}> <span><b>Activer un fil rouge</b> <span class="hint">(facultatif : rien ne s’affiche s’il n’est pas coché)</span></span></label>
         ${filRougeOn(c) ? html`
         <p class="hint" style="margin:0"><b>Chaque point compte :</b> un partenaire (ou le club) s’engage à verser une somme par point marqué. Le compteur tourne en direct sur le grand écran à chaque point saisi.</p>

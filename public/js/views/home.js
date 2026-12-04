@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { html, raw, toast, modal, fmtDate, euros, plural } from '../ui.js';
-import { buildSchedule, uid, setArchived } from '../engine.js';
+import { buildSchedule, uid, setArchived, pin4 } from '../engine.js';
 import { buildDemo, simulate, DEMOS } from '../demo.js';
 import { shell } from './shell.js';
 import { TEMPLATES, makeTemplate, saveDraft } from './wizard.js';
@@ -94,7 +94,7 @@ export async function homeView(ctx) {
           if (!data.teams || !data.matches || !data.name) throw new Error('Fichier non reconnu : choisissez une « Sauvegarde complète (.json) »');
           const t = { ...data, version: 0, archived: false };
           t.id = /^[a-z0-9_-]{3,40}$/i.test(data.id || '') ? data.id : `${slug(data.name)}-${uid(4)}`;
-          t.adminPin ||= String(1000 + Math.floor(Math.random() * 9000));
+          t.adminPin ||= pin4();
           try { await createTournament(t); }
           catch (err) {
             if (err.status !== 409) throw err;

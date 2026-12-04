@@ -300,8 +300,8 @@ const PANELS = {
           ${sugg.some((x) => fmtKey(x.format) === fmtKey(t.format)) ? '' : html`<tr class="chosen-row"><td><b>Formule actuelle : ${FORMAT_LABEL(t)}</b></td><td class="n">${t.matches.filter((m) => m.status !== 'bye').length}</td><td class="n">—</td><td class="n"><b>${lastEnd(t)}</b></td><td><span class="pill chosen">✓ Choisie</span></td></tr>`}
           ${sugg.map((x) => { const on = fmtKey(x.format) === fmtKey(t.format); return html`<tr class="${on ? 'chosen-row' : x.fits ? '' : 'muted'}"><td><b>${x.label}</b></td><td class="n">${x.matches}</td><td class="n">${x.minPerTeam}</td><td class="n"><b style="${x.fits ? '' : 'color:var(--loss)'}">${x.end}</b>${x.fits ? '' : ' (trop tard)'}</td>
             <td>${on ? html`<span class="pill chosen">✓ Choisie</span>` : html`<button class="btn ${x.fits ? '' : 'ghost'} sm" data-act="use-format" data-f="${JSON.stringify(x.format)}">Choisir</button>`}</td></tr>`; })}</tbody></table></div></div>` : ''}
-        <form class="card stack" onsubmit="return false"><h2>Format</h2>${sectionFormat(t)}${compare && !sugg ? compareTable(compare, t) : ''}</form>
-        <form class="card stack" onsubmit="return false"><h2>Règles et horaires</h2>${sectionRules(t)}</form>
+        <form class="card stack" data-nosubmit><h2>Format</h2>${sectionFormat(t)}${compare && !sugg ? compareTable(compare, t) : ''}</form>
+        <form class="card stack" data-nosubmit><h2>Règles et horaires</h2>${sectionRules(t)}</form>
         <div class="card stack">
           <div class="row between"><h2 style="margin:0">Planning</h2>
             <div class="row">${t.matches.length ? html`<a class="btn ghost sm" href="#/print/${t.id}/planning" target="_blank">Imprimer</a>` : ''}<button class="btn ball" data-act="generate">${t.matches.length ? 'Regénérer le planning' : 'Générer le planning'}</button></div></div>
@@ -351,7 +351,7 @@ const PANELS = {
     const { t } = ctx;
     const base = store.baseUrl();
     return html`<div class="stack">
-      <form class="card stack" onsubmit="return false"><h2>Terrains</h2>${sectionCourts(t)}</form>
+      <form class="card stack" data-nosubmit><h2>Terrains</h2>${sectionCourts(t)}</form>
       <div class="card stack">
         <div class="row between"><h2 style="margin:0">QR codes des feuilles de match</h2><a class="btn" href="#/print/${t.id}/qr" target="_blank">Imprimer les affiches</a></div>
         <p class="hint">Collez une affiche au poteau de chaque terrain : en la scannant, les joueurs (ou l’arbitre) ouvrent directement la feuille du match en cours sur ce terrain et comptent les points.</p>
@@ -379,7 +379,7 @@ ${connexionCard(t)}
     const byN = (k) => conf.filter((x) => x.payment === k).length;
     const byE = (k) => conf.filter((x) => x.payment === k).reduce((a, x) => a + teamDue(t, x), 0);
     return html`<div class="wizard">
-      <form class="card stack" onsubmit="return false"><h2>Inscriptions et paiement</h2>${sectionRegistration(t)}</form>
+      <form class="card stack" data-nosubmit><h2>Inscriptions et paiement</h2>${sectionRegistration(t)}</form>
       <aside class="stack">
         <div class="card qrbox"><h3>Formulaire d’inscription</h3><div class="qr">${qrSvg(url)}</div><a class="small" href="#/inscription/${t.id}" target="_blank">Ouvrir le formulaire</a><button class="btn ghost sm" data-act="copy" data-text="${url}">Copier le lien</button></div>
         ${fee ? html`<div class="card"><h3>Paiements</h3><table class="t"><tbody>
@@ -400,7 +400,7 @@ ${connexionCard(t)}
     const url = store.mode === 'server' ? `${base.replace(/\/$/, '')}/p/${t.id}`.replace(/\/\/p\//, '/p/') : `${base}#/p/${t.id}`;
     return html`<div class="wizard">
       <div class="stack">
-        <form class="card stack" onsubmit="return false"><h2>Page de promotion</h2>${sectionEssentials(t)}
+        <form class="card stack" data-nosubmit><h2>Page de promotion</h2>${sectionEssentials(t)}
           <div class="grid3">
             <label class="f">Facebook<input type="url" data-path="social.facebook" value="${t.social?.facebook}" placeholder="https://facebook.com/…"></label>
             <label class="f">Instagram<input type="url" data-path="social.instagram" value="${t.social?.instagram}" placeholder="https://instagram.com/…"></label>

@@ -12,6 +12,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { pickStorage } from './storage.js';
 import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale } from './public/js/money.js';
+import { resolve as resolveMatches } from './public/js/engine.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -40,9 +41,16 @@ const load = (id) => storage.get(id);
 // Médias (logos des partenaires, son de fin de temps) : stockés à part et servis avec un cache long.
 // Le tournoi ne garde que leur adresse : il reste léger (≈ 25 Ko) et se recharge vite à chaque point marqué.
 const DATA_URL = /^data:([a-z]+\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i;
+// Seuls des images et des sons sont acceptés : un fichier HTML ou JavaScript servi depuis l'adresse de
+// l'application pourrait lire les codes gardés dans le navigateur des organisateurs.
+const MEDIA_TYPES = /^(image\/(png|jpeg|gif|webp|avif|svg\+xml)|audio\/(mpeg|mp3|mp4|aac|ogg|wav|x-wav|wave|webm|x-m4a))$/i;
+/** Adresse de média acceptable dans un tournoi : un média rangé par le serveur, ou une image/un son intégré. */
+const okMediaRef = (v) => v == null || v === '' || (typeof v === 'string' && (/^api\/media\/[0-9a-f]{32}$/.test(v) || v.startsWith('data:')));
 async function stashMedia(dataUrl) {
   if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return dataUrl;
-  if (dataUrl.length > 1_500_000 || !DATA_URL.test(dataUrl)) throw Object.assign(new Error('Fichier trop lourd ou illisible'), { code: 413 });
+  const m = dataUrl.length <= 1_500_000 && DATA_URL.exec(dataUrl);
+  if (!m) throw Object.assign(new Error('Fichier trop lourd ou illisible'), { code: 413 });
+  if (!MEDIA_TYPES.test(m[1])) throw Object.assign(new Error('Type de fichier non accepté : image ou son seulement'), { code: 415 });
   const hash = crypto.createHash('sha256').update(dataUrl).digest('hex').slice(0, 32);
   await storage.putMedia(hash, dataUrl);
   return `api/media/${hash}`;
@@ -51,8 +59,10 @@ async function stashMedia(dataUrl) {
 async function extractMedia(t) {
   let changed = false;
   for (const sp of Array.isArray(t.sponsors) ? t.sponsors : []) {
+    if (sp && !okMediaRef(sp.logo)) { sp.logo = ''; changed = true; }
     if (typeof sp?.logo === 'string' && sp.logo.startsWith('data:')) { sp.logo = await stashMedia(sp.logo); changed = true; }
   }
+  if (t.sound && typeof t.sound === 'object' && !okMediaRef(t.sound.data)) { t.sound.data = null; changed = true; }
   if (typeof t.sound?.data === 'string' && t.sound.data.startsWith('data:')) { t.sound.data = await stashMedia(t.sound.data); changed = true; }
   return changed;
 }
@@ -87,10 +97,26 @@ async function save(t) {
 }
 
 async function listAll() {
-  return (await storage.list()).map(summary).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
+  return (await storage.list()).filter((t) => t && t.id).map(summary).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
 }
 
-const summary = (t) => ({ id: t.id, name: t.name, date: t.date, venue: t.venue, theme: t.theme, teams: t.teams.filter((x) => x.status === 'confirmed').length, maxTeams: t.registration?.maxTeams, courts: t.courts.length, format: t.format?.type, version: t.version, fee: t.registration?.fee || 0, open: !!t.registration?.open && !t.archived, archived: !!t.archived, archivedAt: t.archivedAt || null });
+/**
+ * Forme minimale d'un tournoi : sans elle, une seule fiche abîmée ferait planter la liste pour tout le monde.
+ * Renvoie un message d'erreur, ou '' si le document est utilisable.
+ */
+export function checkDoc(t) {
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return 'Tournoi illisible';
+  for (const k of ['teams', 'matches', 'courts']) if (!Array.isArray(t[k])) return `Tournoi incomplet (${k})`;
+  if (t.teams.length > 2000 || t.matches.length > 20000 || t.courts.length > 200) return 'Tournoi trop volumineux';
+  if (t.teams.some((x) => !x || typeof x !== 'object' || typeof x.id !== 'string')) return 'Équipe illisible';
+  if (t.matches.some((x) => !x || typeof x !== 'object' || typeof x.id !== 'string')) return 'Match illisible';
+  if (t.courts.some((x) => !x || typeof x !== 'object' || typeof x.id !== 'string')) return 'Terrain illisible';
+  if (t.players != null && !Array.isArray(t.players)) return 'Liste de joueurs illisible';
+  if (t.adminPin != null && !/^[A-Za-z0-9]{4,32}$/.test(String(t.adminPin))) return 'Code organisateur invalide (4 à 32 lettres ou chiffres)';
+  return '';
+}
+
+const summary = (t) => ({ id: t.id, name: t.name, date: t.date, venue: t.venue, theme: t.theme, teams: (t.teams || []).filter((x) => x?.status === 'confirmed').length, maxTeams: t.registration?.maxTeams, courts: (t.courts || []).length, format: t.format?.type, version: t.version, fee: t.registration?.fee || 0, open: !!t.registration?.open && !t.archived, archived: !!t.archived, archivedAt: t.archivedAt || null });
 
 /** Vue publique : sans code admin, jetons ni coordonnées. */
 function publicView(t) {
@@ -115,10 +141,41 @@ function publicView(t) {
 
 /** Organisateur du tournoi : son code à 4 chiffres, ou la clé organisateur générale (ADMIN_KEY) qui ouvre tous les tournois. */
 const isMasterKey = (v) => !!ADMIN_KEY && !!v && String(v).length <= 80 && safeEq(String(v).trim().toUpperCase(), ADMIN_KEY.toUpperCase());
+/** Compare un code saisi à un code attendu ; un code attendu absent ne correspond jamais à rien. */
+const pinIs = (given, expected) => !!given && expected != null && expected !== '' && String(given).length <= 64 && safeEq(String(given), String(expected));
+
+/**
+ * Anti force brute : les codes sont courts (4 chiffres). Chaque code faux, sur n'importe quelle route,
+ * est noté pour l'adresse du visiteur. Au-delà de AUTH_MAX codes faux DIFFÉRENTS en 10 minutes, ses codes
+ * ne sont plus vérifiés du tout (il ne voit plus que la vue publique) jusqu'à la fin du délai.
+ * Un ancien code resté dans un navigateur (renvoyé à chaque rafraîchissement) ne compte qu'une fois.
+ */
+const AUTH_MAX = 25, AUTH_WINDOW = 10 * 60000;
+const authFails = new Map();
+setInterval(() => { const now = Date.now(); for (const [k, b] of authFails) if (now - b.t > AUTH_WINDOW) authFails.delete(k); }, 60000).unref();
+function authBlocked(req) {
+  const ip = clientIp(req) || '?';
+  const b = authFails.get(ip);
+  return !!b && Date.now() - b.t <= AUTH_WINDOW && b.seen.size >= (isLoopback(ip) ? AUTH_MAX * 20 : AUTH_MAX);
+}
+function authFailed(req, ...values) {
+  const ip = clientIp(req) || '?';
+  const now = Date.now();
+  let b = authFails.get(ip);
+  if (!b || now - b.t > AUTH_WINDOW) { b = { seen: new Set(), t: now }; authFails.set(ip, b); }
+  for (const v of values) if (v) b.seen.add(String(v).slice(0, 64));
+}
+
 const isAdmin = (req, t) => {
-  const pin = req.headers['x-admin-pin'];
-  if (pin && pin.length <= 64 && safeEq(String(pin), String(t.adminPin))) return true;
-  return isMasterKey(req.headers['x-admin-key']) || isMasterKey(pin);
+  if (req._admin && req._admin.t === t) return req._admin.ok;
+  const pin = req.headers['x-admin-pin'], key = req.headers['x-admin-key'];
+  let ok = false;
+  if ((pin || key) && !authBlocked(req)) {
+    ok = pinIs(pin, t.adminPin) || isMasterKey(key) || isMasterKey(pin);
+    if (!ok) authFailed(req, pin && `p:${pin}`, key && `k:${key}`);
+  }
+  req._admin = { t, ok };
+  return ok;
 };
 function safeEq(a, b) {
   const x = Buffer.from(a), y = Buffer.from(b);
@@ -127,17 +184,44 @@ function safeEq(a, b) {
 
 // ------------------------------------------------------------------ temps réel (SSE)
 const clients = new Set();
+const MAX_SSE = +process.env.MAX_SSE || 3000;
 function broadcast(msg) {
   const data = `data: ${JSON.stringify(msg)}\n\n`;
-  for (const res of clients) res.write(data);
+  for (const res of clients) {
+    // Téléphone qui ne lit plus (4G figée) : on le déconnecte plutôt que d'accumuler en mémoire ; il se reconnectera
+    if (res.writableLength > 256 * 1024) { clients.delete(res); res.destroy(); continue; }
+    try { res.write(data); } catch { clients.delete(res); }
+  }
 }
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 25000).unref();
 
 // ------------------------------------------------------------------ utilitaires HTTP
+/**
+ * En-têtes de sécurité envoyés avec chaque réponse. La page n'exécute que ses propres fichiers JavaScript
+ * (aucun script en ligne ni venu d'ailleurs) : même un nom d'équipe piégé ne pourrait pas lancer de code.
+ */
+const CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+  "media-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'",
+  "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+].join('; ');
+const SECURITY = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'DENY',
+  'permissions-policy': 'camera=(self), microphone=(), geolocation=(), payment=()',
+  'cross-origin-opener-policy': 'same-origin',
+};
+function secure(res, extra = {}) {
+  const h = { ...SECURITY, ...extra };
+  if (res.https) h['strict-transport-security'] = 'max-age=15552000';
+  return h;
+}
+
 function send(res, code, body, headers = {}) {
   const json = typeof body !== 'string';
   let out = json ? JSON.stringify(body) : body;
-  const h = { 'content-type': json ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...headers };
+  const h = secure(res, { 'content-type': json ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...headers });
   // Compression : le tournoi (JSON) passe de ≈ 25 Ko à ≈ 4 Ko, sur la 4G des joueurs ça compte
   if (res.gzipOk && out.length > 1024) { out = zlib.gzipSync(out, { level: 5 }); h['content-encoding'] = 'gzip'; h.vary = 'accept-encoding'; }
   res.writeHead(code, h);
@@ -161,11 +245,19 @@ const lanIps = () => Object.values(os.networkInterfaces()).flat().filter((i) => 
 
 const isLoopback = (a) => /^(::1|127\.|::ffff:127\.)/.test(a || '');
 function clientIp(req) {
-  if (TRUST_PROXY || isLoopback(req.socket.remoteAddress)) {
-    const h = req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-    if (h) return h;
+  if (req._ip !== undefined) return req._ip;
+  const remote = req.socket?.remoteAddress;
+  let ip = remote;
+  if (TRUST_PROXY || isLoopback(remote)) {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+    // Vercel remplace lui-même ces en-têtes ; Cloudflare impose cf-connecting-ip. Ailleurs (Tailscale, autre relais),
+    // seule la dernière adresse a été ajoutée par le relais : les précédentes viennent du visiteur et peuvent être inventées.
+    if (IS_VERCEL) ip = String(req.headers['x-real-ip'] || '') || xff[0] || remote;
+    else if (TUNNEL && !TAILSCALE && req.headers['cf-connecting-ip']) ip = String(req.headers['cf-connecting-ip']);
+    else if (xff.length) ip = xff.at(-1);
   }
-  return req.socket.remoteAddress;
+  req._ip = ip;
+  return ip;
 }
 /** Requête faite depuis l'ordinateur qui fait tourner le serveur (et pas relayée par le tunnel). */
 const isLocalRequest = (req) => !IS_VERCEL && isLoopback(req.socket?.remoteAddress)
@@ -190,8 +282,9 @@ function rateLimited(req, key, max = 30, windowMs = 60000) {
 function checkKey(req) {
   if (!ADMIN_KEY || isLocalRequest(req)) return null;
   const given = String(req.headers['x-admin-key'] || '').trim().toUpperCase();
-  if (given && safeEq(given, ADMIN_KEY.toUpperCase())) return null;
-  if (rateLimited(req, 'key', 10)) return { status: 429, body: { error: 'Trop d’essais, patientez une minute' } };
+  if (authBlocked(req) || rateLimited(req, 'key', 10)) return { status: 429, body: { error: 'Trop d’essais, patientez quelques minutes' } };
+  if (given && isMasterKey(given)) return null;
+  if (given) authFailed(req, `k:${given}`);
   return given
     ? { status: 401, body: { error: 'Clé organisateur incorrecte', code: 'admin_key_wrong' } }
     : { status: 401, body: { error: 'Clé organisateur requise pour créer un tournoi', code: 'admin_key' } };
@@ -204,10 +297,18 @@ async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1); // sans "api"
   const method = req.method;
 
+  // Écritures : uniquement en JSON. Un autre site ne peut pas envoyer ce type de requête sans l'accord du serveur
+  // (contrôle CORS du navigateur), ce qui empêche de faire agir à son insu un navigateur déjà connecté.
+  if (method !== 'GET' && method !== 'HEAD' && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) {
+    return send(res, 415, { error: 'Requête refusée (format attendu : JSON)' });
+  }
+
   if (parts[0] === 'ping') return send(res, 200, { ok: true, server: true, lan: lanIps(), port: PORT, time: Date.now(), publicUrl, online: ONLINE(), realtime: !IS_VERCEL, hosted: IS_VERCEL, keyRequired: IS_VERCEL || (!!ADMIN_KEY && !isLocalRequest(req)) });
 
   if (parts[0] === 'events' && IS_VERCEL) return send(res, 204, '');
   if (parts[0] === 'events') {
+    // Plafond de connexions permanentes : au-delà, les pages se rafraîchissent toutes seules (toutes les 10 s)
+    if (clients.size >= MAX_SSE) return send(res, 503, { error: 'Trop de connexions en direct' });
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     res.write('retry: 3000\n\n');
     clients.add(res);
@@ -228,9 +329,10 @@ async function api(req, res, url) {
   if (parts[0] === 'media' && parts[1] && method === 'GET') {
     const d = await storage.getMedia(parts[1]);
     const m = d && DATA_URL.exec(d);
-    if (!m) return send(res, 404, { error: 'Média introuvable' });
+    if (!m || !MEDIA_TYPES.test(m[1])) return send(res, 404, { error: 'Média introuvable' });
     const buf = Buffer.from(m[2], 'base64');
-    res.writeHead(200, { 'content-type': m[1], 'content-length': buf.length, 'cache-control': 'public, max-age=31536000, immutable' });
+    // sandbox : une image SVG ouverte seule ne peut exécuter aucun script
+    res.writeHead(200, secure(res, { 'content-type': m[1].toLowerCase(), 'content-length': buf.length, 'cache-control': 'public, max-age=31536000, immutable', 'content-security-policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox", 'cross-origin-resource-policy': 'same-origin' }));
     return res.end(buf);
   }
 
@@ -239,7 +341,9 @@ async function api(req, res, url) {
     const keyErr = checkKey(req);
     if (keyErr) return send(res, keyErr.status, keyErr.body);
     const t = await readBody(req);
-    if (!t.id || !/^[a-z0-9_-]{3,40}$/i.test(t.id)) return send(res, 400, { error: 'Identifiant invalide' });
+    if (!t || typeof t !== 'object' || !t.id || !/^[a-z0-9_-]{3,40}$/i.test(t.id)) return send(res, 400, { error: 'Identifiant invalide' });
+    const bad = checkDoc(t);
+    if (bad) return send(res, 400, { error: bad });
     if (await load(t.id)) return send(res, 409, { error: 'Ce tournoi existe déjà' });
     await extractMedia(t);
     t.version = 0;
@@ -247,7 +351,7 @@ async function api(req, res, url) {
     return send(res, 201, t);
   }
 
-  if (parts[0] !== 't' || !parts[1]) return send(res, 404, { error: 'Introuvable' });
+  if (parts[0] !== 't' || !parts[1] || !/^[a-z0-9_-]{1,64}$/i.test(parts[1])) return send(res, 404, { error: 'Introuvable' });
   // Version seule : les pages hébergées sur Vercel la consultent toutes les quelques secondes
   // Sur Vercel, le CDN sert la même réponse à tous les téléphones pendant 2 s : une requête réelle au lieu d'une par téléphone
   if (parts[2] === 'v' && method === 'GET') return send(res, 200, { version: await storage.version(parts[1]) }, IS_VERCEL ? { 'vercel-cdn-cache-control': 'max-age=2' } : {});
@@ -274,8 +378,11 @@ async function api(req, res, url) {
     if (!isAdmin(req, t)) return send(res, 401, { error: 'Code organisateur incorrect' });
     const body = await readBody(req, 5_000_000);
     if (body.baseVersion !== t.version) return send(res, 409, { error: 'Version périmée', current: t });
+    if (!body.doc || typeof body.doc !== 'object' || Array.isArray(body.doc)) return send(res, 400, { error: 'Tournoi illisible' });
     const next = { ...body.doc, id: t.id, version: t.version };
     if (!next.adminPin) next.adminPin = t.adminPin;
+    const bad = checkDoc(next);
+    if (bad) return send(res, 400, { error: bad });
     await extractMedia(next);
     return send(res, 200, await save(next));
   }
@@ -288,18 +395,19 @@ async function api(req, res, url) {
   }
 
   if (action === 'auth' && method === 'POST') {
-    if (rateLimited(req, 'auth', 10)) return send(res, 429, { error: 'Trop d’essais, patientez une minute' });
+    if (authBlocked(req) || rateLimited(req, 'auth', 10)) return send(res, 429, { error: 'Trop d’essais, patientez quelques minutes' });
     return isAdmin(req, t) ? send(res, 200, t) : send(res, 401, { error: 'Code organisateur incorrect' });
   }
 
   // Portail : connexion d'une équipe ou d'un bénévole par code PIN
   if (action === 'pin' && method === 'POST') {
-    if (rateLimited(req, 'pin', 20)) return send(res, 429, { error: 'Trop d’essais, patientez une minute' });
+    if (authBlocked(req) || rateLimited(req, 'pin', 20)) return send(res, 429, { error: 'Trop d’essais, patientez quelques minutes' });
     const b = await readBody(req, 2000);
-    const pin = String(b.pin || '');
-    if (pin && t.volunteerPin && safeEq(pin, String(t.volunteerPin))) return send(res, 200, { role: 'volunteer' });
-    const team = pin && t.teams.find((x) => x.pin && safeEq(pin, String(x.pin)));
+    const pin = String(b.pin ?? '').trim();
+    if (pinIs(pin, t.volunteerPin)) return send(res, 200, { role: 'volunteer' });
+    const team = pin && t.teams.find((x) => pinIs(pin, x.pin));
     if (team) return send(res, 200, { role: 'team', teamId: team.id, name: team.name });
+    authFailed(req, `b:${pin}`);
     return send(res, 401, { error: 'Code inconnu' });
   }
 
@@ -312,6 +420,7 @@ async function api(req, res, url) {
     t.messages ??= [];
     t.messages.push({ id: crypto.randomBytes(4).toString('hex'), from: str(b.from, 60) || 'Anonyme', text, at: new Date().toISOString(), read: false });
     t.messages = t.messages.slice(-200);
+    if (!Array.isArray(t.messages)) t.messages = [];
     await save(t);
     return send(res, 201, { ok: true });
   }
@@ -324,6 +433,7 @@ async function api(req, res, url) {
     const amount = Math.round((+b.amount || 0) * 100) / 100;
     if (!(amount > 0 && amount <= 10000)) return send(res, 400, { error: 'Montant invalide' });
     t.charity.donations ??= [];
+    if (t.charity.donations.filter((d) => !d.validated).length >= 500) return send(res, 429, { error: 'Trop de dons en attente de validation : signalez-le à l’organisation' });
     t.charity.donations.push({ id: crypto.randomBytes(4).toString('hex'), name: str(b.name, 60) || 'Anonyme', anonymous: !!b.anonymous, amount, message: str(b.message, 140), method: ['online', 'cash', 'card', 'lydia'].includes(b.method) ? b.method : 'online', at: new Date().toISOString(), validated: false });
     await save(t);
     return send(res, 201, { ok: true });
@@ -333,13 +443,18 @@ async function api(req, res, url) {
   if (action === 'card' && method === 'GET' && parts[3]) {
     if (rateLimited(req, 'cardview', 120)) return send(res, 429, { error: 'Trop de requêtes' });
     const c = findCard(t, parts[3]);
-    if (!c || !safeEq(String(url.searchParams.get('k') || ''), String(c.key))) return send(res, 404, { error: 'Carte introuvable' });
+    if (authBlocked(req)) return send(res, 429, { error: 'Trop d’essais, patientez quelques minutes' });
+    if (!c || !pinIs(url.searchParams.get('k'), c.key)) { authFailed(req, `c:${parts[3]}:${url.searchParams.get('k')}`); return send(res, 404, { error: 'Carte introuvable' }); }
     return send(res, 200, { code: c.code, name: c.name, balance: c.balance, ops: (c.ops || []).slice(-15).reverse() });
   }
 
   const barOk = (req2, b) => {
-    const pin = String(b.pin || '');
-    return isAdmin(req2, t) || (pin && ((t.volunteerPin && safeEq(pin, String(t.volunteerPin))) || (t.buvettePin && safeEq(pin, String(t.buvettePin)))));
+    if (isAdmin(req2, t)) return true;
+    const pin = String(b.pin ?? '').trim();
+    if (!pin || authBlocked(req2)) return false;
+    if (pinIs(pin, t.volunteerPin) || pinIs(pin, t.buvettePin)) return true;
+    authFailed(req2, `b:${pin}`);
+    return false;
   };
 
   // Carte à points côté buvette : vendre / recharger, consulter, créer des cartes à imprimer
@@ -387,14 +502,22 @@ async function api(req, res, url) {
     const m = t.matches.find((x) => x.id === b.matchId);
     if (!m) return send(res, 404, { error: 'Match introuvable' });
     const court = t.courts.find((c) => c.id === m.courtId);
-    const pin = b.pin ? String(b.pin) : '';
-    const team = pin && t.teams.find((x) => x.pin && safeEq(pin, String(x.pin)));
-    const ok = isAdmin(req, t)
-      || (b.token && (safeEq(String(b.token), String(m.token)) || (court?.token && safeEq(String(b.token), String(court.token)))))
-      || (pin && t.volunteerPin && safeEq(pin, String(t.volunteerPin)))
-      || t.openScoring === true
-      || (team && [m.referee, b.teamA, b.teamB, m.teamA, m.teamB].includes(team.id));
-    if (!ok) return send(res, 403, { error: 'Lien de feuille de match invalide' });
+    const blocked = authBlocked(req);
+    const pin = b.pin != null && !blocked ? String(b.pin).trim() : '';
+    const token = b.token != null && !blocked ? String(b.token) : '';
+    const team = pin && t.teams.find((x) => pinIs(pin, x.pin));
+    // Équipes du match calculées ici (phase finale : vainqueurs des matchs précédents), jamais prises de la requête
+    const inMatch = (id) => {
+      if ([m.referee, m.teamA, m.teamB].includes(id)) return true;
+      if (m.phase === 'pool') return false;
+      try { const r = resolveMatches(t)[m.id] || {}; return [r.a, r.b, r.referee].includes(id); } catch { return false; }
+    };
+    const tokenOk = token && (pinIs(token, m.token) || pinIs(token, court?.token));
+    const volunteer = pinIs(pin, t.volunteerPin);
+    const ok = isAdmin(req, t) || tokenOk || volunteer || t.openScoring === true || (team && inMatch(team.id));
+    if (token && !tokenOk) authFailed(req, `k:${token}`);
+    if (pin && !team && !volunteer) authFailed(req, `b:${pin}`);
+    if (!ok) return send(res, blocked ? 429 : 403, { error: blocked ? 'Trop d’essais, patientez quelques minutes' : 'Lien de feuille de match invalide' });
     if (m.status === 'done' && m.validated && !isAdmin(req, t)) return send(res, 409, { error: 'Score déjà validé par l’organisation' });
     // Envoi rejoué (réseau coupé pendant la réponse) : déjà pris en compte, on ne compte pas deux fois
     const op = str(b.op, 40);
@@ -405,7 +528,7 @@ async function api(req, res, url) {
     if (b.status === 'live' && !m.startedAt) m.startedAt = new Date().toISOString();
     if (b.status === 'done') { m.finishedAt = new Date().toISOString(); m.validated = !t.scoreValidation || isAdmin(req, t); }
     if ('tieWinner' in b) m.tieWinner = ['A', 'B'].includes(b.tieWinner) ? b.tieWinner : null;
-    if ('timer' in b && (isAdmin(req, t) || t.timerControl === 'players')) m.timer = b.timer && typeof b.timer === 'object' ? { running: !!b.timer.running, elapsed: +b.timer.elapsed || 0, since: +b.timer.since || 0 } : null;
+    if ('timer' in b && (isAdmin(req, t) || t.timerControl === 'players')) m.timer = b.timer && typeof b.timer === 'object' ? { running: !!b.timer.running, elapsed: Math.max(0, Math.min(864e5, +b.timer.elapsed || 0)), since: Math.max(0, Math.min(Date.now() + 864e5, +b.timer.since || 0)) } : null;
     if (b.submittedBy) m.submittedBy = str(b.submittedBy, 80);
     if (b.signatures) m.signatures = { A: str(b.signatures.A, 60), B: str(b.signatures.B, 60) };
     if (b.comment != null) m.comment = str(b.comment, 300);
@@ -424,14 +547,16 @@ async function api(req, res, url) {
       const pname = str(b.name, 60);
       if (!pname) return send(res, 400, { error: 'Indiquez votre nom' });
       t.players ??= [];
-      if (t.players.some((p) => p.name.toLowerCase() === pname.toLowerCase())) return send(res, 409, { error: 'Vous êtes déjà inscrit(e)' });
+      if (t.players.length >= 1500) return send(res, 403, { error: 'Le nombre maximal d’inscrits est atteint' });
+      if (t.players.some((p) => String(p?.name || '').toLowerCase() === pname.toLowerCase())) return send(res, 409, { error: 'Vous êtes déjà inscrit(e)' });
       t.players.push({ id: crypto.randomBytes(4).toString('hex'), name: pname, level: Math.min(4, Math.max(1, +b.level || 2)), gender: ['F', 'H'].includes(b.gender) ? b.gender : '', contact: str(b.contact, 120), present: false, paid: false, source: 'online', createdAt: new Date().toISOString() });
       await save(t);
       return send(res, 201, { ok: true });
     }
     const name = str(b.name, 40);
     if (!name) return send(res, 400, { error: 'Indiquez un nom d’équipe' });
-    if (t.teams.some((x) => x.name.toLowerCase() === name.toLowerCase())) return send(res, 409, { error: 'Ce nom d’équipe est déjà pris' });
+    if (t.teams.some((x) => String(x.name || '').toLowerCase() === name.toLowerCase())) return send(res, 409, { error: 'Ce nom d’équipe est déjà pris' });
+    if (t.teams.length >= 1000) return send(res, 403, { error: 'Le nombre maximal d’équipes est atteint' });
     const confirmed = t.teams.filter((x) => x.status === 'confirmed').length;
     const full = r.maxTeams && confirmed >= r.maxTeams;
     const team = {
@@ -458,7 +583,9 @@ const origin = (req) => publicUrl || `${req.headers['x-forwarded-proto'] || 'htt
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 async function serveStatic(req, res, url) {
-  let p = decodeURIComponent(url.pathname);
+  let p;
+  try { p = decodeURIComponent(url.pathname); } catch { return send(res, 400, 'Adresse invalide'); }
+  if (p.includes('\0')) return send(res, 400, 'Adresse invalide');
   // Page promo partageable : /p/<id> → index.html avec balises Open Graph
   const promo = p.match(/^\/p\/([a-z0-9_-]+)\/?$/i);
   if (promo || p === '/' || !path.extname(p)) {
@@ -467,7 +594,11 @@ async function serveStatic(req, res, url) {
     catch (e) {
       // Sur Vercel, la page est servie par le CDN : la fonction la récupère à la même adresse
       if (!IS_VERCEL) throw e;
-      html = await (await fetch(`https://${req.headers['x-forwarded-host'] || req.headers.host}/index.html`)).text();
+      // l'adresse vient de Vercel lui-même (jamais d'un en-tête choisi par le visiteur)
+      const host = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || req.headers.host;
+      const r = await fetch(`https://${host}/index.html`, { signal: AbortSignal.timeout(5000) });
+      if (!r.ok) throw new Error(`Page introuvable (${r.status})`);
+      html = await r.text();
     }
     if (promo) {
       const t = await load(promo[1]);
@@ -479,19 +610,20 @@ async function serveStatic(req, res, url) {
 <meta property="og:type" content="website"><meta property="og:url" content="${esc(`${origin(req)}${p}`)}">
 <meta property="og:image" content="${esc(`${origin(req)}/icons/og.png`)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="description" content="${esc(desc)}">`;
-        html = html.replace(/<title>.*?<\/title>/, og);
+        html = html.replace(/<title>.*?<\/title>/, () => og); // fonction : un « $ » dans le nom ne doit rien remplacer
       }
       html = html.replace('<head>', '<head>\n<base href="/">');
     }
-    return send(res, 200, html, { 'content-type': MIME['.html'], 'cache-control': 'no-cache' });
+    return send(res, 200, html, { 'content-type': MIME['.html'], 'cache-control': 'no-cache', 'content-security-policy': CSP });
   }
   const full = path.normalize(path.join(PUBLIC, p));
-  if (!full.startsWith(PUBLIC)) return send(res, 403, 'Interdit');
+  if (!full.startsWith(PUBLIC + path.sep)) return send(res, 403, 'Interdit');
   let st;
   try { st = await fsp.stat(full); if (!st.isFile()) throw new Error(); } catch { return send(res, 404, 'Introuvable'); }
   const ext = path.extname(full);
   const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
-  const head = { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': ext === '.woff2' || ext === '.mp3' ? 'public, max-age=31536000, immutable' : 'no-cache', etag };
+  const head = secure(res, { 'content-type': MIME[ext] || 'application/octet-stream', 'cache-control': ext === '.woff2' || ext === '.mp3' ? 'public, max-age=31536000, immutable' : 'no-cache', etag });
+  if (ext === '.html') head['content-security-policy'] = CSP;
   if (req.headers['if-none-match'] === etag) { res.writeHead(304, head); return res.end(); }
   const text = /^(text|application\/(json|manifest)|image\/svg)/.test(head['content-type']);
   if (text && res.gzipOk && st.size > 1024) {
@@ -510,6 +642,7 @@ const gzCache = new Map();
 export async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   res.gzipOk = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  res.https = IS_VERCEL || (TRUST_PROXY && String(req.headers['x-forwarded-proto'] || '').startsWith('https')) || /^https:/.test(publicUrl) && !isLoopback(req.socket?.remoteAddress);
   // Vercel peut transmettre l'adresse réécrite (/api/index?path=… ou ?id=…) : on retrouve l'adresse d'origine
   if (url.pathname === '/api/index' || url.pathname === '/api/index.js') {
     const p = url.searchParams.get('path'), id = url.searchParams.get('id');
@@ -527,7 +660,11 @@ export async function handle(req, res) {
     return await serveStatic(req, res, url);
   } catch (e) {
     if (e instanceof Conflict) return send(res, 503, { error: 'Serveur très sollicité, réessayez' });
-    if (!res.headersSent) send(res, e.code && e.code >= 400 && e.code < 600 ? e.code : 500, { error: e.message || 'Erreur serveur' });
+    // Erreurs prévues (code HTTP) : message clair ; imprévues : détail dans le journal du serveur seulement
+    const known = Number.isInteger(e?.code) && e.code >= 400 && e.code < 600;
+    if (!known) console.error(`  ⚠️  ${req.method} ${url.pathname} : ${e?.stack || e}`);
+    if (!res.headersSent) send(res, known ? e.code : 500, { error: known ? e.message : 'Erreur du serveur, réessayez' });
+    else res.destroy();
   }
 }
 

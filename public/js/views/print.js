@@ -9,7 +9,7 @@ export async function view(ctx) {
   const kind = ctx.route.params[1] || 'qr';
   const base = store.baseUrl();
   const admin = store.isAdmin(t);
-  const bar = html`<div class="noprint row between" style="padding:16px;max-width:1000px;margin:0 auto"><a href="#/admin/${t.id}">← Retour</a><button class="btn" onclick="window.print()">Imprimer</button></div>`;
+  const bar = html`<div class="noprint row between" style="padding:16px;max-width:1000px;margin:0 auto"><a href="#/admin/${t.id}">← Retour</a><button type="button" class="btn" data-print>Imprimer</button></div>`;
   let body;
   if (!admin && !['classement', 'planning', 'regles'].includes(kind)) body = html`<p class="wrap">Réservé à l’organisation.</p>`;
   else if (kind === 'qr') {

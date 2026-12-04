@@ -17,6 +17,16 @@ function val(v) {
   if (typeof v === 'object' && RAW in v) return v[RAW];
   return esc(v);
 }
+/**
+ * Lien saisi par un organisateur (partenaire, paiement, réseaux sociaux) : seulement http(s), mailto ou tel.
+ * Un lien « javascript: » piégé exécuterait du code chez le joueur qui clique : il est remplacé par rien.
+ */
+export function safeUrl(u) {
+  const s = String(u ?? '').trim();
+  if (!s) return '';
+  try { const x = new URL(s, location.href); return ['http:', 'https:', 'mailto:', 'tel:'].includes(x.protocol) ? x.href : ''; } catch { return ''; }
+}
+
 export const toStr = (h) => (h && typeof h === 'object' && RAW in h ? h[RAW] : String(h ?? ''));
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -183,6 +193,7 @@ export function imageToDataUrl(file, maxW = 360, maxH = 180) {
 /** Partenaire : logo si disponible, sinon nom ; lien vers son site si renseigné. */
 export function sponsorBadge(s, { height = 48, link = true } = {}) {
   const inner = s.logo ? html`<img src="${s.logo}" alt="${s.name || 'Partenaire'}" style="height:${height}px;width:auto;max-width:${height * 3}px;object-fit:contain;background:#fff;border-radius:6px;padding:4px">` : html`<span class="pill" style="font-size:1rem">${s.name}</span>`;
-  return link && s.url ? html`<a href="${s.url}" target="_blank" rel="noopener" title="${s.name}">${inner}</a>` : inner;
+  const url = link && safeUrl(s.url);
+  return url ? html`<a href="${url}" target="_blank" rel="noopener noreferrer" title="${s.name}">${inner}</a>` : inner;
 }
 export const activeSponsors = (t) => (t.sponsors || []).filter((s) => s.name || s.logo);

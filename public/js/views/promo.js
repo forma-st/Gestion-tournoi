@@ -1,5 +1,5 @@
 import { store } from '../store.js';
-import { activeSponsors, sponsorBadge, html, raw, toStr, toast, fmtDate, euros, plural, download, logo, contrastInk, $ } from '../ui.js';
+import { activeSponsors, sponsorBadge, html, raw, toStr, toast, fmtDate, euros, plural, download, logo, contrastInk, safeUrl, $ } from '../ui.js';
 import { SPORTS } from '../engine.js';
 import { FORMATS, PROVIDERS } from './settings.js';
 import qrcode from '../../vendor/qrcode.mjs';
@@ -62,7 +62,7 @@ export async function view(ctx) {
           <button class="btn ghost sm" data-act="share">Partager…</button>
           <button class="btn ghost sm" data-act="poster">Télécharger l’affiche</button>
         </div>
-        ${[t.social?.facebook, t.social?.instagram, t.social?.website].some(Boolean) ? html`<p class="small" style="margin:0">Suivez-nous : ${t.social.facebook ? html`<a href="${t.social.facebook}" target="_blank" rel="noopener">Facebook</a> ` : ''}${t.social.instagram ? html`<a href="${t.social.instagram}" target="_blank" rel="noopener">Instagram</a> ` : ''}${t.social.website ? html`<a href="${t.social.website}" target="_blank" rel="noopener">Site web</a>` : ''}</p>` : ''}
+        ${[t.social?.facebook, t.social?.instagram, t.social?.website].some(Boolean) ? html`<p class="small" style="margin:0">Suivez-nous : ${t.social.facebook ? html`<a href="${safeUrl(t.social.facebook)}" target="_blank" rel="noopener noreferrer">Facebook</a> ` : ''}${t.social.instagram ? html`<a href="${safeUrl(t.social.instagram)}" target="_blank" rel="noopener noreferrer">Instagram</a> ` : ''}${t.social.website ? html`<a href="${safeUrl(t.social.website)}" target="_blank" rel="noopener noreferrer">Site web</a>` : ''}</p>` : ''}
       </div>
       ${activeSponsors(t).length ? html`<div class="card"><h2>Nos partenaires</h2><div class="row" style="gap:1rem">${activeSponsors(t).map((s) => sponsorBadge(s, { height: 70 }))}</div></div>` : ''}
       <p class="small muted">Le jour J, suivez les matchs en direct sur <a href="#/t/${t.id}">le portail du tournoi</a>. ${t.contact ? `Contact : ${t.contact}` : ''}</p>
@@ -148,7 +148,7 @@ export async function registerView(ctx) {
 function confirmation(t, team, email) {
   const r = t.registration;
   const status = { confirmed: ['Inscription confirmée 🎉', 'Votre équipe est inscrite.'], pending: ['Inscription reçue', 'L’organisation va valider votre inscription.'], waitlist: ['Liste d’attente', 'Le tournoi est complet. Vous serez prévenus si une place se libère.'] }[team.status];
-  let pay = r.paymentUrl;
+  let pay = safeUrl(r.paymentUrl);
   if (pay && r.paymentProvider === 'stripe') {
     try { const u = new URL(pay); u.searchParams.set('client_reference_id', team.ref || team.id); if (email) u.searchParams.set('prefilled_email', email); pay = u.href; } catch { /* lien invalide */ }
   }

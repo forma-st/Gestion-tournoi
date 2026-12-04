@@ -1,14 +1,28 @@
 import { clock } from './time.js';
 import { issueCard, cardSale, findCard, blankCards, cancelSale } from './money.js';
+import { pin4 } from './engine.js';
 // Couche de données : serveur (temps réel, multi-appareils) ou local (navigateur seul, hors-ligne).
 // La même interface dans les deux cas. En mode serveur, les saisies de score faites hors réseau
 // sont mises en file d'attente et renvoyées automatiquement au retour de la connexion.
 
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* quota ou mode privé */ } },
+  set(k, v) {
+    const s = JSON.stringify(v);
+    try { localStorage.setItem(k, s); } catch {
+      // Mémoire du navigateur pleine : on libère les copies de tournois consultés (elles se rechargent),
+      // pour ne jamais perdre la file des scores en attente ni les codes.
+      try {
+        for (const x of Object.keys(localStorage)) if (x.startsWith('rot:cache:') && x !== k) localStorage.removeItem(x);
+        localStorage.setItem(k, s);
+      } catch { /* mode privé : tant pis, tout reste en mémoire */ }
+    }
+  },
   del(k) { try { localStorage.removeItem(k); } catch { /* */ } },
 };
+
+/** Refus passager du serveur (trop de requêtes, serveur surchargé) : on garde l'envoi pour le renvoyer, sans rien perdre. */
+const retryable = (e) => !e.status || e.status === 429 || e.status >= 500;
 
 const listeners = new Set();
 const emit = (msg) => listeners.forEach((f) => f(msg));
@@ -247,7 +261,7 @@ export const store = {
     try {
       return await this.api(`t/${id}/score`, { method: 'POST', body: JSON.stringify({ ...payload, pin: payload.pin || this.role(id)?.pin }) }, id);
     } catch (e) {
-      if (e.status) throw e; // refus du serveur : on remonte l'erreur
+      if (!retryable(e)) throw e; // refus du serveur : on remonte l'erreur
       // réseau absent : file d'attente ; renvoyé tel quel (même identifiant) → jamais compté deux fois
       this.queue(id, 'score', payload);
       return { queued: true };
@@ -278,7 +292,7 @@ export const store = {
       });
     }
     try { return await this.api(`t/${id}/sale`, { method: 'POST', body: JSON.stringify(payload) }, id); }
-    catch (e) { if (e.status) throw e; this.queue(id, 'sale', payload); return { queued: true }; }
+    catch (e) { if (!retryable(e)) throw e; this.queue(id, 'sale', payload); return { queued: true }; }
   },
 
   /** Cartes à points : op = 'issue' | 'lookup' | 'blank'. */
@@ -328,7 +342,7 @@ export const store = {
         // un envoi a échoué pour ce match : les suivants attendent (l'ordre compte : « terminé » en dernier)
         if (blocked.has(key)) { left.push(p); continue; }
         try { await this.api(`t/${p.id}/${path}`, { method: 'POST', body: JSON.stringify({ ...p.payload, pin: p.payload.pin || this.role(p.id)?.pin }) }, p.id); }
-        catch (e) { if (!e.status) { left.push(p); blocked.add(key); } }
+        catch (e) { if (retryable(e)) { left.push(p); blocked.add(key); } else console.warn('Envoi refusé par le serveur, abandonné', e.message, p); }
       }
       // les envois ajoutés pendant la boucle restent en file, derrière
       this.pending = [...left, ...this.pending.slice(batch.length)];
@@ -375,7 +389,7 @@ export const store = {
       if (t.teams.some((x) => x.name.toLowerCase() === data.name.trim().toLowerCase())) throw new Error('Ce nom d’équipe est déjà pris');
       const full = r.maxTeams && t.teams.filter((x) => x.status === 'confirmed').length >= r.maxTeams;
       const team = {
-        id: Math.random().toString(36).slice(2, 8), pin: String(1000 + Math.floor(Math.random() * 9000)),
+        id: Math.random().toString(36).slice(2, 8), pin: pin4(),
         name: data.name.trim(), captain: data.captain, email: data.email, phone: data.phone, players: data.players || [], level: +data.level || 2, comment: data.comment,
         status: full ? 'waitlist' : r.requireValidation ? 'pending' : 'confirmed', payment: r.fee > 0 || (r.barCard?.enabled && data.barOption) ? 'unpaid' : 'free', barOption: !!(r.barCard?.enabled && data.barOption),
         checkedIn: false, source: 'online', createdAt: new Date().toISOString(), ref: `${t.id.slice(0, 3).toUpperCase()}-${Math.random().toString(16).slice(2, 6).toUpperCase()}`,
