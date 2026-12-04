@@ -1,11 +1,11 @@
 import { store } from '../store.js';
 import { netBadge } from './shell.js';
 import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, qrSvg, clubMark, $ } from '../ui.js';
-import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle } from '../engine.js';
+import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS } from '../engine.js';
 import { courtsInPlay, courtTile, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
 import { charityOf } from './bar.js';
-import { tournamentRules, appSteps, hasStarted } from '../rules.js';
+import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } from '../rules.js';
 
 let panelIdx = 0;
 let rotTimer = null;
@@ -21,6 +21,8 @@ export async function view(ctx) {
   const ann = (t.announcements || []).at(-1);
   const annFresh = ann && Date.now() - new Date(ann.at).getTime() < 15 * 60000;
   const portal = `${store.baseUrl()}#/t/${t.id}`;
+  // Règles du jeu de chaque sport, en grand (?regles=1)
+  if (ctx.route.query.regles === '1') return rulesScreen(ctx);
   // Avant le premier match (ou ?accueil=1) : écran d'accueil avec les règles et le mode d'emploi
   if ((ctx.route.query.accueil === '1' || !hasStarted(t)) && ctx.route.query.accueil !== '0' && !only) return welcome(ctx, portal);
   return {
@@ -68,6 +70,33 @@ export async function view(ctx) {
 
 // Quitter l'écran TV arrête la rotation des panneaux
 addEventListener('hashchange', () => { if (!location.hash.includes('/live/')) clearInterval(rotTimer); });
+
+/** Grand écran : les règles du jeu de chaque sport joué, côte à côte. */
+function rulesScreen(ctx) {
+  const { t } = ctx;
+  const sports = playedSports(t);
+  return {
+    title: `${t.name} · règles du jeu`,
+    bodyClass: 'tv',
+    html: html`<div class="tvwrap" style="grid-template-rows:auto 1fr">
+      <header class="tvhead"><span class="tvmark">${clubMark(t)}</span><h1>Les règles du jeu</h1><span class="clock" data-clock></span></header>
+      <div class="tvgamerules" style="--n:${Math.min(3, sports.length) || 1}">${sports.map((sp) => {
+        const r = gameRulesFor(t, sp);
+        const courts = t.courts.filter((c) => c.active !== false && c.sport === sp);
+        return html`<section class="tvside"><h2>${SPORTS[sp]?.icon || ''} ${SPORTS[sp]?.label || sp}</h2>
+          <p class="tvgr-courts">${courts.map((c) => html`<span class="tvgr-court" style="--c:${c.color}">${c.name}</span>`)} <span>${r.label}</span></p>
+          <ul class="tvgr-list">${r.lines.map((l) => html`<li>${l}</li>`)}</ul>
+          ${r.score ? html`<p class="tvgr-score"><b>Au score :</b> ${r.score}</p>` : ''}</section>`;
+      })}</div></div>`,
+    mount(root) {
+      const clock = () => { const el = $('[data-clock]', root); if (el) el.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
+      clock();
+      const h = setInterval(clock, 10000);
+      this.cleanup = () => clearInterval(h);
+      root.addEventListener('dblclick', () => document.documentElement.requestFullscreen?.().catch(() => {}));
+    },
+  };
+}
 
 /** Écran d'accueil (avant le début) : règles du tournoi, mode d'emploi en 4 étapes, très grand QR du portail. */
 function welcome(ctx, portal) {

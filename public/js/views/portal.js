@@ -1,7 +1,8 @@
 import { store } from '../store.js';
 import { activeSponsors, sponsorBadge, clubMark, html, raw, toast, modal, fmtDate, euros, plural, sides, matchTime, teamName, sportOf, icon } from '../ui.js';
 import { BYE, slotTime, slotTitle } from '../engine.js';
-import { matchRow, rankingsView, startTimers, standingsTable } from './components.js';
+import { matchRow, rankingsView, startTimers, standingsTable, gameRulesBox } from './components.js';
+import { playedSports } from '../rules.js';
 import { charityCard, declareDonation } from './bar.js';
 import { tournamentRules, appSteps } from '../rules.js';
 
@@ -150,6 +151,7 @@ function myPool(ctx, me) {
 function rulesCard(t) {
   return html`<div class="card stack"><h3 style="margin:0">Les règles du tournoi</h3>
     <div class="rules-list">${tournamentRules(t).filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${r.icon}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div></div>
+  <div class="card stack"><h3 style="margin:0">Les règles du jeu</h3><p class="hint" style="margin:0">Le rappel affiché sur chaque terrain.</p>${playedSports(t).map((sp) => gameRulesBox(t, sp))}</div>
   <div class="card stack"><h3 style="margin:0">Comment ça marche ?</h3><ol class="steps-list">${appSteps(t).slice(1).map((s) => html`<li><b>${s.title}</b>${s.text}</li>`)}</ol></div>`;
 }
 

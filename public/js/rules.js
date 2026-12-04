@@ -86,3 +86,146 @@ export function appSteps(t) {
 
 /** Le tournoi a-t-il commencé ? (au moins un match en cours ou terminé) */
 export const hasStarted = (t) => t.matches.some((m) => m.status === 'live' || m.status === 'done');
+
+// ------------------------------------------------------------------ règles du jeu par sport
+/**
+ * Rappels des règles les plus courantes, par sport. Le premier modèle de chaque sport est celui proposé par défaut.
+ * Une ligne = une règle, courte, lisible d'un coup d'œil au bord du terrain.
+ */
+export const GAME_RULES = {
+  volley: [
+    { id: 'normal', label: 'Règles normales', lines: [
+      'Chaque échange rapporte un point, quelle que soit l’équipe qui sert.',
+      '3 touches maximum par équipe avant de renvoyer le ballon (le contre ne compte pas).',
+      'Un joueur ne touche pas le ballon deux fois de suite (sauf après un contre).',
+      'Service derrière la ligne de fond, un seul essai. L’équipe qui gagne l’échange sert.',
+      'Quand on reprend le service, on tourne d’une place dans le sens des aiguilles d’une montre.',
+      'Faute : toucher le filet, passer dans le camp adverse, porter ou pousser le ballon.',
+      'Ballon sur la ligne = bon. Ballon qui touche le plafond ou un obstacle = faute.',
+      'Les joueurs arrière attaquent derrière la ligne des 3 mètres.',
+    ] },
+    { id: 'loisir', label: 'Loisir (plus souple)', lines: [
+      'Chaque échange rapporte un point.',
+      '3 touches maximum par équipe, pas deux touches de suite par le même joueur.',
+      'Service par en dessous accepté, de la ligne de fond (ou un pas devant pour les débutants).',
+      'On tourne d’une place à chaque reprise de service : tout le monde sert à son tour.',
+      'Faute : toucher le filet ou passer dans le camp adverse.',
+      'Ballon sur la ligne = bon. En cas de doute, on rejoue le point.',
+    ] },
+  ],
+  beach: [
+    { id: 'normal', label: 'Règles normales', lines: [
+      '2 joueurs par équipe, sans remplaçant.',
+      'Chaque échange rapporte un point. 3 touches maximum, le contre compte comme une touche.',
+      'Les deux joueurs servent à tour de rôle quand l’équipe reprend le service.',
+      'Feinte du bout des doigts interdite : on attaque en frappant ou avec les phalanges.',
+      'Changement de côté tous les 7 points (tous les 5 au set décisif).',
+      'Toucher le filet = faute. Passer sous le filet est permis si on ne gêne pas l’adversaire.',
+    ] },
+  ],
+  tennistable: [
+    { id: 'tournante', label: 'Tournante (finales à 1 point)', lines: [
+      'Tous les joueurs des deux équipes tournent autour de la table, en alternant les équipes dans la file.',
+      'Chacun frappe une seule fois la balle, puis court se placer dans la file de l’autre côté.',
+      'Le service est fait par le premier de la file : un rebond de chaque côté.',
+      'Ensuite, la balle doit rebondir une fois dans le camp d’en face. Pas de volée.',
+      'Balle ratée, dehors, dans le filet ou deux rebonds : le joueur est éliminé. Pas de vie.',
+      'Quand il ne reste que deux joueurs, ils jouent la finale en un point.',
+      'Chaque finale gagnée rapporte 1 point à l’équipe du gagnant. Tout le monde revient et on relance.',
+    ], score: '+1 pour l’équipe du gagnant de chaque finale.' },
+    { id: 'match', label: 'Match en 11 points', lines: [
+      'Matchs en 11 points, 2 points d’écart. Les joueurs de chaque équipe se relaient.',
+      'Chacun sert 2 fois de suite (1 fois chacun à partir de 10-10).',
+      'Au service : balle lancée à plat depuis la paume, un rebond de chaque côté.',
+      'Service qui touche le filet puis tombe bon : on le rejoue.',
+      'La balle doit rebondir une fois dans le camp adverse. Pas de volée.',
+    ] },
+  ],
+  dodgeball: [
+    { id: 'elimination', label: 'Élimination totale', lines: [
+      'Même nombre de joueurs dans chaque équipe au début de chaque manche.',
+      'Au signal, les ballons sont posés sur la ligne du milieu et les joueurs partent du fond.',
+      'Un joueur touché par un ballon lancé, avant que le ballon touche le sol ou un mur, est éliminé.',
+      'Ballon attrapé à la volée : c’est le lanceur qui est éliminé.',
+      'On peut parer avec un ballon tenu en main. Si on le lâche, on est éliminé.',
+      'Tirs à la tête interdits : le tir ne compte pas.',
+      'Franchir la ligne du milieu = éliminé. Les joueurs éliminés sortent sur le côté.',
+      'Une manche est gagnée quand tous les adversaires sont éliminés : 1 point. On enchaîne jusqu’à la fin du temps.',
+    ], score: '+1 pour l’équipe qui élimine tous ses adversaires.' },
+    { id: 'retour', label: 'Avec retour en jeu', lines: [
+      'Même nombre de joueurs dans chaque équipe au début de chaque manche.',
+      'Un joueur touché par un ballon lancé, avant qu’il touche le sol ou un mur, est éliminé.',
+      'Ballon attrapé à la volée : le lanceur est éliminé et un coéquipier éliminé revient en jeu.',
+      'Tirs à la tête interdits : le tir ne compte pas.',
+      'Franchir la ligne du milieu = éliminé.',
+      'Une manche est gagnée quand tous les adversaires sont éliminés : 1 point.',
+    ], score: '+1 pour l’équipe qui élimine tous ses adversaires.' },
+  ],
+  foot: [
+    { id: 'salle', label: 'Foot en salle', lines: [
+      'Pas de tacle glissé, pas de contact dangereux : coup franc direct.',
+      'Le gardien seul joue à la main, dans sa zone.',
+      'Ballon sorti en touche : remise au pied, au sol.',
+      'Ballon qui touche le plafond : remise en jeu pour l’autre équipe.',
+      'Remplacements libres, sans arrêter le jeu.',
+    ] },
+  ],
+  hand: [
+    { id: 'normal', label: 'Règles courantes', lines: [
+      '3 pas maximum avec le ballon en main, et 3 secondes pour le garder.',
+      'Pas de reprise de dribble après avoir tenu le ballon.',
+      'Seul le gardien entre dans la zone. Tir valable s’il part avant la ligne de zone.',
+      'On défend face à l’adversaire : ni ceinturer, ni pousser, ni arracher le ballon.',
+      'Faute grave dans une occasion de but : jet de 7 mètres.',
+    ] },
+  ],
+  basket: [
+    { id: 'normal', label: 'Règles courantes', lines: [
+      'On dribble pour avancer : pas de marcher, pas de reprise de dribble.',
+      'Panier = 2 points, 3 points derrière la ligne à 3 points, lancer franc = 1 point.',
+      'Pas de contact pour défendre : faute personnelle.',
+      'Faute sur un tireur : lancers francs.',
+      'Remise en jeu de la ligne de touche après un panier ou une sortie.',
+    ] },
+  ],
+  badminton: [
+    { id: 'normal', label: 'Règles courantes', lines: [
+      'Chaque échange rapporte un point. Set de 21 points, 2 points d’écart (plafond à 30).',
+      'Service en diagonale, sous la ceinture : à droite quand on a un score pair, à gauche s’il est impair.',
+      'Le volant sur la ligne est bon.',
+      'Faute : toucher le filet, frapper deux fois, volant qui touche le corps ou le plafond.',
+    ] },
+  ],
+  ultimate: [
+    { id: 'normal', label: 'Règles courantes', lines: [
+      'On marque en attrapant le disque dans la zone d’en-but adverse.',
+      'Avec le disque, on ne court pas : un pied pivot, 10 secondes pour passer.',
+      'Disque tombé, intercepté ou sorti : l’autre équipe attaque.',
+      'Aucun contact. Pas d’arbitre : les joueurs annoncent leurs fautes, dans l’esprit du jeu.',
+    ] },
+  ],
+  petanque: [
+    { id: 'normal', label: 'Règles courantes', lines: [
+      'On lance le cochonnet à 6-10 mètres, depuis un cercle tracé au sol.',
+      'Les pieds restent dans le cercle jusqu’à ce que la boule touche le sol.',
+      'L’équipe qui n’a pas le point joue jusqu’à reprendre le point ou finir ses boules.',
+      'À la fin de la mène, chaque boule plus proche que la meilleure adverse = 1 point.',
+      'Partie en 13 points (ou au temps).',
+    ] },
+  ],
+  autre: [
+    { id: 'libre', label: 'À rédiger', lines: ['Fair-play avant tout : en cas de doute, on rejoue le point.'] },
+  ],
+};
+
+/** Règles du jeu d'un sport pour ce tournoi : modèle choisi, ou texte réécrit par l'organisation. */
+export function gameRulesFor(t, sport) {
+  const presets = GAME_RULES[sport] || GAME_RULES.autre;
+  const cfg = t.gameRules?.[sport] || {};
+  const preset = presets.find((p) => p.id === cfg.preset) || presets[0];
+  const custom = String(cfg.text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  return { sport, label: custom.length ? 'Règles du club' : preset.label, preset: preset.id, custom: custom.length > 0, lines: custom.length ? custom : preset.lines, score: custom.length ? '' : preset.score || '' };
+}
+
+/** Sports joués (terrains utilisés), dans l'ordre des terrains. */
+export const playedSports = (t) => [...new Set((t.courts || []).filter((c) => c.active !== false).map((c) => c.sport))];

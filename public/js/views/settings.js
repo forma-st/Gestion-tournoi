@@ -50,6 +50,9 @@ export function applyField(t, el) {
     if (!v) delete c.scoring; else c.scoring = { ...SCORING_PRESETS[v], preset: v };
     return false;
   }
+  const gr = path.match(/^gameRules\.(\w+)\.preset$/);
+  if (gr) { t.gameRules ??= {}; t.gameRules[gr[1]] = { preset: v, text: '' }; return false; }
+  if (/^gameRules\.\w+\.text$/.test(path)) v = String(v).slice(0, 3000);
   if (path === 'scoring.preset') { t.scoring = { ...SCORING_PRESETS[v], preset: v }; return false; }
   if (path === 'scoring.ranking') { t.scoring.ranking = v; for (const c of t.courts) if (c.scoring) c.scoring.ranking = v; return false; }
   if (path === 'finalsScoring.preset') { t.finalsScoring = v ? { ...SCORING_PRESETS[v], preset: v } : null; return false; }

@@ -2,7 +2,8 @@ import { qrSvg } from '../ui.js';
 import { elapsedOf } from '../time.js';
 import { hornOnce, soundReady, unlock, horn, useSound } from '../sound.js';
 import { html, raw, sides, scoreText, matchTime, phaseLabel, teamName, sportOf, contrastInk, esc } from '../ui.js';
-import { scoringFor, matchResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot } from '../engine.js';
+import { scoringFor, matchResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS } from '../engine.js';
+import { gameRulesFor, playedSports } from '../rules.js';
 
 export const STATUS = { scheduled: 'À venir', live: 'En cours', done: 'Terminé', bye: 'Exempt' };
 
@@ -244,4 +245,12 @@ export async function onSoundClick(e, rerender) {
   if (!b) return false;
   if (await unlock()) { horn(); b.textContent = '🔊 Son activé'; } else b.textContent = 'Son indisponible';
   return true;
+}
+
+/** Rappel des règles du jeu d'un sport (feuille de match, portail). */
+export function gameRulesBox(t, sport, { open = false, title } = {}) {
+  const r = gameRulesFor(t, sport);
+  const sp = SPORTS[sport] || SPORTS.autre;
+  return html`<details class="gamerules" ${open ? raw('open') : ''}><summary><span>📖 ${title || `Règles du jeu · ${sp.icon} ${sp.label}`}</span><span class="muted small">${r.label}</span></summary>
+    <ul>${r.lines.map((l) => html`<li>${l}</li>`)}</ul>${r.score ? html`<p class="gr-score"><b>Au score :</b> ${r.score}</p>` : ''}</details>`;
 }

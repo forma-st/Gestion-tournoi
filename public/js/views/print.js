@@ -2,7 +2,7 @@ import { store } from '../store.js';
 import { html, raw, fmtDate, sides, matchTime, teamName, sportOf, qrSvg, phaseLabel } from '../ui.js';
 import { scoringFor, slotTime, slotTitle } from '../engine.js';
 import { rankingsView } from './components.js';
-import { tournamentRules, appSteps } from '../rules.js';
+import { tournamentRules, appSteps, gameRulesFor } from '../rules.js';
 
 export async function view(ctx) {
   const { t } = ctx;
@@ -11,7 +11,7 @@ export async function view(ctx) {
   const admin = store.isAdmin(t);
   const bar = html`<div class="noprint row between" style="padding:16px;max-width:1000px;margin:0 auto"><a href="#/admin/${t.id}">← Retour</a><button type="button" class="btn" data-print>Imprimer</button></div>`;
   let body;
-  if (!admin && !['classement', 'planning', 'regles'].includes(kind)) body = html`<p class="wrap">Réservé à l’organisation.</p>`;
+  if (!admin && !['classement', 'planning', 'regles', 'jeu'].includes(kind)) body = html`<p class="wrap">Réservé à l’organisation.</p>`;
   else if (kind === 'qr') {
     body = html`${t.courts.filter((c) => c.active !== false).map((c) => {
       const sp = sportOf(c);
@@ -51,6 +51,18 @@ export async function view(ctx) {
     body = html`<div style="max-width:1000px;margin:0 auto;padding:0 16px"><h2 class="noprint">${t.name} : ${blank ? 'feuilles de match vierges' : rot != null ? `feuilles : ${slotTitle(t, +rot)}` : 'toutes les feuilles de match'}</h2>
       <p class="noprint hint">${blank ? '3 feuilles vierges par page, pour un match imprévu ou un match de remplacement.' : 'Une feuille par match. Les scores notés sur papier se reportent ensuite dans l’onglet Matchs (bouton Score), ou en scannant le QR de la feuille.'}</p>
       ${ms.map(sheet)}</div>`;
+  } else if (kind === 'jeu') {
+    // Une affiche par terrain : les règles du jeu en grand, à coller au poteau
+    body = html`${t.courts.filter((c) => c.active !== false).map((c) => {
+      const sp = sportOf(c);
+      const r = gameRulesFor(t, c.sport);
+      return html`<section class="poster page gameposter" style="--c:${c.color}">
+        <h1>${c.name}</h1><div class="gp-sport">${sp.icon} ${sp.label} <span>· ${r.label}</span></div>
+        <ol class="gp-rules">${r.lines.map((l) => html`<li>${l}</li>`)}</ol>
+        ${r.score ? html`<div class="gp-score"><b>Au score :</b> ${r.score}</div>` : ''}
+        <div class="gp-foot">${t.name} · en cas de doute, on rejoue le point</div>
+      </section>`;
+    })}`;
   } else if (kind === 'regles') {
     body = html`<section class="poster page" style="--c:var(--court);align-content:start;text-align:left;justify-items:stretch;gap:1rem">
       <h1 style="text-align:center;font-size:3rem;margin:0">${t.name}</h1>

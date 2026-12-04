@@ -10,6 +10,7 @@ import { unlock, soundWanted, horn, useSound, checkSoundFile } from '../sound.js
 import { posterCanvas, drawPoster } from './promo.js';
 import { adminBuvette, adminCagnotte, barActions, showCard, accueilQrCard } from './bar.js';
 import { feesSummary, teamDue, barOption, issueTeamCard, findCard, charityTotals } from '../money.js';
+import { GAME_RULES, gameRulesFor, playedSports } from '../rules.js';
 import { LEVELS, teamOptions, balanceTeams, applyTeams, suggestFormats, newPlayer } from '../club.js';
 
 let drawSeed = 0;
@@ -188,7 +189,9 @@ const PANELS = {
         <a href="#/t/${t.id}" target="_blank"><span>Portail des joueurs</span><span aria-hidden="true">↗</span></a>
         <a href="#/live/${t.id}" target="_blank"><span>Grand écran</span><span aria-hidden="true">↗</span></a>
         <a href="#/live/${t.id}?accueil=1" target="_blank"><span>Écran d’accueil (règles)</span><span aria-hidden="true">↗</span></a>
-        <a href="#/print/${t.id}/regles" target="_blank"><span>Affiche des règles</span><span aria-hidden="true">↗</span></a>
+        <a href="#/print/${t.id}/regles" target="_blank"><span>Affiche des règles du tournoi</span><span aria-hidden="true">↗</span></a>
+        <a href="#/live/${t.id}?regles=1" target="_blank"><span>Grand écran : règles du jeu</span><span aria-hidden="true">↗</span></a>
+        <a href="#/print/${t.id}/jeu" target="_blank"><span>Affiches des règles du jeu (une par terrain)</span><span aria-hidden="true">↗</span></a>
         <a href="#/print/${t.id}/qr" target="_blank"><span>Affiches QR des terrains</span><span aria-hidden="true">↗</span></a>
         <a href="#/print/${t.id}/feuilles" target="_blank"><span>Feuilles de match papier</span><span aria-hidden="true">↗</span></a>
         <a href="#/print/${t.id}/jourj" target="_blank"><span>Fiche Jour J (que faire si…)</span><span aria-hidden="true">↗</span></a>
@@ -356,6 +359,7 @@ const PANELS = {
     const base = store.baseUrl();
     return html`<div class="stack">
       <form class="card stack" data-nosubmit><h2>Terrains</h2>${sectionCourts(t)}</form>
+      ${gameRulesCard(t)}
       <div class="card stack">
         <div class="row between"><h2 style="margin:0">QR codes des feuilles de match</h2><a class="btn" href="#/print/${t.id}/qr" target="_blank">Imprimer les affiches</a></div>
         <p class="hint">Collez une affiche au poteau de chaque terrain : en la scannant, les joueurs (ou l’arbitre) ouvrent directement la feuille du match en cours sur ce terrain et comptent les points.</p>
@@ -610,7 +614,7 @@ async function onChange(ctx, e) {
     let regen = false;
     await save(ctx, (d) => { regen = applyField(d, el); });
     if (regen && hasResults(t)) toast('Réglage enregistré. Le planning actuel est conservé : regénérez-le pour l’appliquer.');
-    if (store.mode === 'local') ctx.rerender();
+    if (store.mode === 'local' || /^gameRules\./.test(el.dataset.path)) ctx.rerender();
     return;
   }
   if (el.dataset.act === 'bar-opt') {
@@ -831,6 +835,7 @@ async function onClick(ctx, e) {
     case 'pick-formula': await save(ctx, (d) => { d.format = { type: 'roundrobin', legs: +b.dataset.legs, finalsTop: +b.dataset.top, thirdPlace: true }; }); rr(); break;
     case 'read-all': await save(ctx, (d) => { (d.messages || []).forEach((m) => { m.read = true; }); }); rr(); break;
     case 'new-vpin': await save(ctx, (d) => { d.volunteerPin = freshPin(d); }, 'Nouveau code bénévole'); rr(); break;
+    case 'rules-reset': await save(ctx, (d) => { if (d.gameRules?.[b.dataset.sport]) d.gameRules[b.dataset.sport].text = ''; }, 'Règles du modèle rétablies'); return ctx.rerender();
     case 'copy': try { await navigator.clipboard.writeText(b.dataset.text); toast('Lien copié', 'ok'); } catch { toast(b.dataset.text); } break;
 
     case 'generate': {
@@ -985,4 +990,23 @@ function excelExport(ctx) {
   return `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?>
 <Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="h"><Font ss:Bold="1"/></Style></Styles>
 ${sheet('Équipes', teams)}${sheet('Matchs', matches)}${sheet('Classements', rank)}</Workbook>`;
+}
+
+/** Règles du jeu affichées sur chaque terrain : un modèle par sport, réécrit si besoin. */
+function gameRulesCard(t) {
+  const sports = playedSports(t);
+  return html`<form class="card stack" data-nosubmit>
+    <div class="row between"><h2 style="margin:0">Règles du jeu sur les terrains</h2><div class="row"><a class="btn ghost sm" href="#/live/${t.id}?regles=1" target="_blank">Afficher sur le grand écran</a><a class="btn ghost sm" href="#/print/${t.id}/jeu" target="_blank">Imprimer une affiche par terrain</a></div></div>
+    <p class="hint" style="margin:0">Un rappel des règles s’affiche sur la feuille de match du terrain, dans le portail des joueurs et sur les affiches. Choisissez un modèle, ou réécrivez les règles à votre façon (une règle par ligne).</p>
+    ${sports.map((sp) => {
+      const r = gameRulesFor(t, sp);
+      const presets = GAME_RULES[sp] || GAME_RULES.autre;
+      return html`<div class="card flat stack" style="gap:.6rem">
+        <div class="row between"><b>${SPORTS[sp]?.icon || ''} ${SPORTS[sp]?.label || sp}</b>${r.custom ? html`<span class="pill">Texte du club</span>` : ''}</div>
+        ${presets.length > 1 ? html`<label class="f">Modèle<select data-path="gameRules.${sp}.preset">${presets.map((p) => html`<option value="${p.id}" ${r.preset === p.id ? raw('selected') : ''}>${p.label}</option>`)}</select></label>` : ''}
+        <label class="f">Règles <span class="hint">une par ligne</span><textarea data-path="gameRules.${sp}.text" rows="${Math.min(10, r.lines.length + 1)}" maxlength="3000">${r.lines.join('\n')}</textarea></label>
+        ${r.custom ? html`<div><button type="button" class="linkbtn small" data-act="rules-reset" data-sport="${sp}">Revenir au modèle « ${(presets.find((p) => p.id === r.preset) || presets[0]).label} »</button></div>` : ''}
+      </div>`;
+    })}
+  </form>`;
 }

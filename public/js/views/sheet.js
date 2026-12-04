@@ -2,7 +2,7 @@
 import { store } from '../store.js';
 import { html, raw, toast, modal, sides, matchTime, teamName, sportOf, phaseLabel, $, contrastInk } from '../ui.js';
 import { scoringFor, setFinished, setTarget, matchResult, BYE } from '../engine.js';
-import { fmtClock } from './components.js';
+import { fmtClock, gameRulesBox } from './components.js';
 import { netBadge } from './shell.js';
 import { clock, elapsedOf } from '../time.js';
 
@@ -19,7 +19,7 @@ export async function courtView(ctx) {
   const m = ms.find((x) => x.status === 'live') || ms.find((x) => x.status === 'scheduled' && ready(x));
   if (!m) {
     const waiting = ms.find((x) => x.status === 'scheduled');
-    return { title: court.name, html: html`<main class="sheet"><div class="court ${contrastInk(court.color)}" style="--c:${court.color}"><div class="ch"><span>${court.name}</span><span>${sportOf(court).icon} ${sportOf(court).label}</span></div><div class="idle">${waiting ? 'Le prochain match attend la fin des matchs précédents.' : 'Plus de match prévu sur ce terrain.'}</div></div>
+    return { title: court.name, html: html`<main class="sheet"><div class="court ${contrastInk(court.color)}" style="--c:${court.color}"><div class="ch"><span>${court.name}</span><span>${sportOf(court).icon} ${sportOf(court).label}</span></div><div class="idle">${waiting ? 'Le prochain match attend la fin des matchs précédents.' : 'Plus de match prévu sur ce terrain.'}</div></div>${gameRulesBox(t, court.sport, { open: true })}
       <p style="text-align:center;margin-top:1rem"><a href="#/t/${t.id}">Voir tous les matchs et classements</a></p></main>` };
   }
   return sheetFor(ctx, m, { token: sessionStorage.getItem(`rot:k:${court.id}`), court });
@@ -90,6 +90,7 @@ function sheetFor(ctx, m, { token, court }) {
       <div style="margin-top:12px">${banner}</div>
       ${allowed && m.status === 'scheduled' ? html`<p class="hint" style="text-align:center;margin:.6rem 0 0">Touchez le score d’une équipe à chaque point marqué : le match démarre au premier point.</p>` : ''}
       ${allowed ? '' : html`<div class="card" style="margin-top:1rem;text-align:center"><p><b>Lecture seule.</b> Scannez le QR code du terrain ou connectez-vous avec le code de votre équipe pour saisir le score.</p><a class="btn" href="#/t/${t.id}">Se connecter au portail</a></div>`}
+      ${court ? gameRulesBox(t, court.sport) : ''}
       <div class="row sheetlinks"><button class="linkbtn small" data-act="swap">Inverser les côtés</button><a class="small" href="#/t/${t.id}">Matchs et classements</a></div>
       ${allowed && m.status !== 'done' ? html`<div class="stickyact">
         <button class="btn ${matchOver ? 'ball' : ''}" data-act="finish" ${sc.mode === 'points' && !matchOver ? raw('data-early="1"') : ''} ${m.status === 'scheduled' && !(pa + pb) ? raw('disabled') : ''}>Terminer le match</button>

@@ -671,3 +671,27 @@ body:has(main.sheet) .toasts { bottom: auto; top: calc(env(safe-area-inset-top) 
   .arr-btn { flex: 1; min-width: 0; }
   .staffnav { margin-left: 0; }
 }
+
+/* ------------------------------------------------------------------ règles du jeu par terrain */
+.gamerules { background: #fff; border: 1.5px solid var(--line); border-radius: var(--r-sm); padding: .2rem .9rem; margin: .7rem 0; }
+.gamerules > summary { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; cursor: pointer; font-weight: 700; min-height: 44px; list-style: none; }
+.gamerules > summary::-webkit-details-marker { display: none; }
+.gamerules > summary::after { content: '▾'; color: var(--muted); }
+.gamerules[open] > summary::after { content: '▴'; }
+.gamerules > summary > :first-child { flex: 1; }
+.gamerules ul { margin: .2rem 0 .6rem; padding-left: 1.2rem; display: grid; gap: .35rem; }
+.gamerules li { line-height: 1.35; }
+.gr-score { margin: 0 0 .7rem; padding: .5rem .7rem; border-radius: var(--r-sm); background: var(--tint); }
+.gameposter { align-content: start; justify-items: stretch; text-align: left; gap: 1.4rem; }
+.gameposter h1 { text-align: center; margin: 0; }
+.gp-sport { text-align: center; font-size: 2.2rem; font-weight: 700; }
+.gp-sport span { color: var(--muted); font-weight: 600; font-size: 1.5rem; }
+.gp-rules { margin: 0; padding-left: 2.2rem; display: grid; gap: .9rem; font-size: 1.55rem; line-height: 1.3; }
+.gp-rules li::marker { color: var(--c); font-weight: 800; }
+.gp-score { font-size: 1.6rem; padding: 1rem 1.2rem; border-radius: 16px; background: var(--tint); border-left: 8px solid var(--c); }
+.gp-foot { text-align: center; color: var(--muted); font-size: 1.1rem; margin-top: auto; }
+.tvgamerules { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 1.4vw; min-height: 0; }
+.tvgr-courts { margin: 0 0 1.2vh; display: flex; flex-wrap: wrap; gap: .5vw; align-items: center; font-size: 1.9vh; color: rgba(255, 255, 255, .7); }
+.tvgr-court { background: var(--c); color: #fff; font-weight: 700; padding: .3vh .7vw; border-radius: 99px; }
+.tvgr-list { margin: 0; padding-left: 1.4vw; display: grid; gap: 1.1vh; font-size: 2.3vh; line-height: 1.3; }
+.tvgr-score { margin: auto 0 0; padding: 1.2vh 1vw; border-radius: 1vh; background: rgba(247, 175, 212, .16); font-size: 2.3vh; }
