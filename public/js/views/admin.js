@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, qrSvg, download, $, $$ } from '../ui.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -351,7 +351,7 @@ const PANELS = {
   },
 
   classement(ctx) {
-    return html`<div class="row between"><h2 style="margin:0">Classements</h2><a class="btn ghost sm" href="#/print/${ctx.t.id}/classement" target="_blank">Imprimer</a></div><div class="section" style="margin-top:1rem">${rankingsView(ctx)}</div>`;
+    return html`<div class="row between"><h2 style="margin:0">Classements</h2><a class="btn ghost sm" href="#/print/${ctx.t.id}/classement" target="_blank">Imprimer</a></div>${suspenseCard(ctx.t)}<div class="section" style="margin-top:1rem">${rankingsView(ctx)}</div>`;
   },
 
   terrains(ctx) {
@@ -617,7 +617,7 @@ async function onChange(ctx, e) {
     let regen = false;
     await save(ctx, (d) => { regen = applyField(d, el); });
     if (regen && hasResults(t)) toast('Réglage enregistré. Le planning actuel est conservé : regénérez-le pour l’appliquer.');
-    if (store.mode === 'local' || /^gameRules\./.test(el.dataset.path)) ctx.rerender();
+    if (store.mode === 'local' || /^(gameRules|suspense)\./.test(el.dataset.path)) ctx.rerender();
     return;
   }
   if (el.dataset.act === 'bar-opt') {
@@ -790,6 +790,9 @@ async function onClick(ctx, e) {
       }
       return rr();
     }
+    case 'suspense-reveal': case 'suspense-hide':
+      await save(ctx, (d) => { d.suspense = { ...(d.suspense || {}), revealed: act === 'suspense-reveal' }; }, act === 'suspense-reveal' ? 'Classement dévoilé sur le grand écran' : 'Classement de nouveau masqué');
+      rr(); break;
     case 'rot-start': case 'rot-pause': case 'rot-resume': {
       if (act === 'rot-start') unlock(); // le clic autorise le son : la trompe de départ retentit aussi sur cet appareil
       const slot = +b.dataset.slot, now = clock.now();
@@ -931,6 +934,24 @@ async function onClick(ctx, e) {
     }
     default: break;
   }
+}
+
+/** Réglage « suspense » : classement caché au public pendant les dernières rotations. */
+function suspenseCard(t) {
+  const s = t.suspense || {}, on = s.enabled !== false;
+  const st = rankingSuspense(t);
+  const status = !on ? 'Classement toujours visible.'
+    : s.revealed ? 'Classement dévoilé : il est de nouveau affiché.'
+    : st.hidden ? `Classement masqué depuis ${slotTitle(t, st.from)}.`
+    : st.from != null ? `Il se masquera au lancement de ${slotTitle(t, st.from)} (${slotTime(t, st.from)}).` : '';
+  return html`<div class="card stack suspense ${st.hidden ? 'is-on' : ''}" style="margin-top:1rem">
+    <label class="check"><input type="checkbox" data-path="suspense.enabled" ${on ? raw('checked') : ''}> <span><b>🤫 Suspense : masquer le classement sur le grand écran pendant les dernières rotations</b> <span class="hint">Le podium et les classements disparaissent de la télé jusqu’à l’annonce.</span></span></label>
+    ${on ? html`<div class="row" style="gap:1rem;align-items:flex-end">
+      <label class="f" style="max-width:220px">Dernières rotations masquées<input type="number" min="1" max="20" step="1" data-type="num" data-path="suspense.slots" value="${st.n}"></label>
+      <label class="check" style="margin-bottom:.6rem"><input type="checkbox" data-path="suspense.portal" ${s.portal ? raw('checked') : ''}> Aussi sur le portail des joueurs (téléphones)</label></div>
+      <div class="row between" style="gap:.75rem"><p class="hint" style="margin:0;flex:1"><b>${status}</b> Vous voyez toujours le classement ici.</p>
+      ${s.revealed ? html`<button class="btn ghost sm" data-act="suspense-hide">Re-masquer</button>` : html`<button class="btn ok" data-act="suspense-reveal">🎉 Dévoiler le classement</button>`}</div>` : ''}
+  </div>`;
 }
 
 async function editTeam(ctx, x) {

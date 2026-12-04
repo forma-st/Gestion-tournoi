@@ -1,7 +1,7 @@
 import { store } from '../store.js';
 import { html, raw, fmtDate, sides, matchTime, teamName, sportOf, qrSvg, phaseLabel } from '../ui.js';
 import { scoringFor, slotTime, slotTitle } from '../engine.js';
-import { rankingsView } from './components.js';
+import { rankingsView, portalSecret } from './components.js';
 import { tournamentRules, appSteps, gameRulesFor } from '../rules.js';
 
 export async function view(ctx) {
@@ -123,7 +123,7 @@ export async function view(ctx) {
       ${slots.map((s) => html`<tr><td class="num">${slotTime(t, s)}</td>${courts.map((c) => { const m = t.matches.find((x) => x.slot === s && x.courtId === c.id); if (!m) return html`<td></td>`; const sd = sides(t, m, ctx.resolved); return html`<td>${sd.nameA} – ${sd.nameB}${m.referee ? html`<br><small>Arb. ${teamName(t, m.referee)}</small>` : ''}</td>`; })}</tr>`)}
       </tbody></table></div>`;
   } else {
-    body = html`<div style="max-width:1000px;margin:0 auto;padding:0 16px"><h2>${t.name} · classements</h2>${rankingsView(ctx)}</div>`;
+    body = html`<div style="max-width:1000px;margin:0 auto;padding:0 16px"><h2>${t.name} · classements</h2>${rankingsView(ctx, { secret: !admin && portalSecret(t) })}</div>`;
   }
   return { title: `Impression · ${t.name}`, html: html`${bar}${body}` };
 }

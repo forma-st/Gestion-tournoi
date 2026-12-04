@@ -1,7 +1,7 @@
 import { store } from '../store.js';
 import { netBadge } from './shell.js';
 import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, qrSvg, clubMark, $ } from '../ui.js';
-import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS } from '../engine.js';
+import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS, rankingSuspense } from '../engine.js';
 import { courtsInPlay, courtTile, hcap, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
 import { charityOf, charityShown } from './bar.js';
@@ -167,13 +167,15 @@ function upcomingBody(ctx, nSlots = 2) {
 function buildPanels(ctx) {
   const { t, resolved, standings } = ctx;
   const out = [];
-  const podium = finalPodium(t, resolved);
+  const secret = rankingSuspense(t).hidden;
+  const podium = secret ? [] : finalPodium(t, resolved);
+  if (secret) out.push({ title: 'Classement', body: html`<div class="tvsecret"><div style="font-size:12vh;line-height:1">🤫</div><p style="font-size:3.4vh;margin:2vh 0 1vh"><b>Le classement est secret</b></p><p style="font-size:2.3vh;opacity:.8;margin:0">Suspense jusqu’à l’annonce des résultats. Tout se joue maintenant !</p></div>` });
   if (podium.length) out.push({ title: 'Podium', body: html`<div style="display:grid;gap:2vh;margin-top:2vh">${podium.map((id, i) => html`<div style="display:flex;gap:1.5vw;align-items:center"><span style="font-size:7vh">${['🥇', '🥈', '🥉'][i]}</span><span class="num" style="font-size:5vh">${teamName(t, id)}</span></div>`)}</div>` });
 
   const upBody = upcomingBody(ctx);
   const upPanel = upBody ? { title: 'Prochains matchs', body: upBody, up: true } : null;
 
-  for (const [L, rows] of Object.entries(standings)) {
+  for (const [L, rows] of Object.entries(secret ? {} : standings)) {
     if (!rows.some((r) => r.played)) continue;
     const top = rows.slice(0, 10);
     out.push({ title: t.format.type === 'roundrobin' ? 'Classement' : `Classement · poule ${L}`, body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">Diff</th></tr></thead><tbody>${top.map((r) => html`<tr><td class="num">${r.rank}</td><td>${teamName(t, r.team)}</td><td class="n num" style="color:var(--ball)">${r.rankPts}${hcap(t, r)}</td><td class="n">${r.played}</td><td class="n">${r.won}</td><td class="n">${r.ptsFor - r.ptsAgainst > 0 ? '+' : ''}${r.ptsFor - r.ptsAgainst}</td></tr>`)}</tbody></table>` });

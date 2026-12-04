@@ -995,6 +995,21 @@ export function postponeTeam(t, teamId, { minDelay = 1 } = {}) {
 
 // ---------------------------------------------------------------- Rotations chronométrées (gérées par l'organisation)
 
+/**
+ * Suspense : le classement se cache pendant les dernières rotations du championnat, jusqu'à l'annonce.
+ * Réglages t.suspense = { enabled (par défaut oui), slots (4), portal (aussi chez les joueurs), revealed }.
+ * Renvoie { hidden, from } : from = première rotation masquée (numéro interne de créneau).
+ */
+export function rankingSuspense(t) {
+  const s = t.suspense || {};
+  const n = Math.max(1, Math.min(20, Math.round(+s.slots || 4)));
+  const slots = [...new Set(t.matches.filter((m) => (m.phase === 'pool' || m.phase === 'pool2') && m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
+  if (s.enabled === false || !slots.length) return { hidden: false, from: null, n };
+  const from = slots[Math.max(0, slots.length - n)];
+  const reached = t.matches.some((m) => m.slot != null && m.slot >= from && (m.status === 'live' || m.status === 'done'));
+  return { hidden: reached && !s.revealed, from, n, reached };
+}
+
 /** Rotation en cours : la première qui a encore un match à jouer. */
 export function currentSlot(t) {
   const open = t.matches.filter((m) => m.slot != null && (m.status === 'scheduled' || m.status === 'live'));

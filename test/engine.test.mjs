@@ -107,6 +107,25 @@ test('handicap au classement : points retirés, total négatif possible, ordre r
   assert.equal(st2[0].handicap, undefined);
 });
 
+test('suspense : classement masqué pendant les 4 dernières rotations, jusqu’au dévoilement', () => {
+  const t = E.buildSchedule(E.newTournament({ teams: teams(8), format: { type: 'roundrobin' } }));
+  const slots = [...new Set(t.matches.map((m) => m.slot))].sort((a, b) => a - b);
+  let st = E.rankingSuspense(t);
+  assert.equal(st.from, slots.at(-4));
+  assert.equal(st.hidden, false);
+  for (const m of t.matches.filter((x) => x.slot < st.from)) m.status = 'done';
+  assert.equal(E.rankingSuspense(t).hidden, false, 'pas encore lancée');
+  t.matches.find((m) => m.slot === st.from).status = 'live';
+  assert.equal(E.rankingSuspense(t).hidden, true);
+  t.suspense = { revealed: true };
+  assert.equal(E.rankingSuspense(t).hidden, false);
+  t.suspense = { enabled: false };
+  assert.equal(E.rankingSuspense(t).hidden, false);
+  t.suspense = { slots: 2 };
+  assert.equal(E.rankingSuspense(t).from, slots.at(-2));
+  assert.equal(E.rankingSuspense(t).hidden, false);
+});
+
 test('double élimination 6 équipes : repêchage et grande finale', () => {
   let t = E.newTournament({ teams: teams(6), format: { type: 'double' } });
   t = E.buildSchedule(t);

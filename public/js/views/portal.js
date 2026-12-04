@@ -1,7 +1,7 @@
 import { store } from '../store.js';
 import { activeSponsors, sponsorBadge, clubMark, html, raw, toast, modal, fmtDate, euros, plural, sides, matchTime, teamName, sportOf, icon } from '../ui.js';
 import { BYE, slotTime, slotTitle } from '../engine.js';
-import { matchRow, rankingsView, startTimers, standingsTable, gameRulesBox } from './components.js';
+import { matchRow, rankingsView, startTimers, standingsTable, gameRulesBox, portalSecret, secretCard } from './components.js';
 import { playedSports } from '../rules.js';
 import { charityCard, charityShown, declareDonation } from './bar.js';
 import { tournamentRules, appSteps } from '../rules.js';
@@ -13,7 +13,7 @@ export async function view(ctx) {
   const tab = ctx.route.params[1] || 'matchs';
   const role = store.role(t.id); // {role:'team'|'volunteer'|'fan', teamId, pin}
   const me = role?.teamId || null;
-  const body = tab === 'classement' ? rankingsView(ctx, { me }) : tab === 'infos' ? infos(ctx, role) : tab === 'buvette' ? buvette(ctx) : matches(ctx, role);
+  const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t) }) : tab === 'infos' ? infos(ctx, role) : tab === 'buvette' ? buvette(ctx) : matches(ctx, role);
   return {
     title: t.name,
     html: html`<div class="portal">
@@ -144,6 +144,7 @@ function myPool(ctx, me) {
   if (!P || !rows) return '';
   const ms = t.matches.filter((m) => m.phase === phase && m.pool === P && m.status !== 'done').sort((a, b) => a.slot - b.slot);
   const title = t.format.type === 'roundrobin' ? 'Le classement' : phase === 'pool2' ? `Ma poule de niveau ${P.slice(1)}` : `Ma poule ${P}`;
+  if (portalSecret(t)) return secretCard();
   return html`<div class="card stack" style="gap:.6rem"><h3 style="margin:0">${title}</h3>${standingsTable(ctx, P, { me, compact: true, rows })}
     ${ms.length && t.format.type !== 'roundrobin' ? html`<b class="small">Matchs restants de la poule</b>${ms.map((m) => matchRow(ctx, m, { me, action: t.openScoring ? (mm, s) => (s.a && s.b && mm.status !== 'done' ? html`<button class="btn ${mm.status === 'live' ? 'ball' : ''} sm" data-act="score" aria-label="Score : ${s.nameA} contre ${s.nameB}">${mm.status === 'live' ? 'Score en direct' : 'Score'}</button>` : '') : null }))}` : ''}</div>`;
 }

@@ -2,7 +2,7 @@ import { qrSvg } from '../ui.js';
 import { elapsedOf } from '../time.js';
 import { hornOnce, soundReady, unlock, horn, useSound } from '../sound.js';
 import { html, raw, sides, scoreText, matchTime, phaseLabel, teamName, sportOf, contrastInk, esc } from '../ui.js';
-import { scoringFor, matchResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS } from '../engine.js';
+import { scoringFor, matchResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS, rankingSuspense } from '../engine.js';
 import { gameRulesFor, playedSports } from '../rules.js';
 
 export const STATUS = { scheduled: 'À venir', live: 'En cours', done: 'Terminé', bye: 'Exempt' };
@@ -166,15 +166,21 @@ export function podiumView(ctx) {
   </div>`;
 }
 
+/** Classement caché pendant les dernières rotations (suspense jusqu'à l'annonce). */
+export const secretCard = () => html`<div class="card secretcard"><div class="secret-ic" aria-hidden="true">🤫</div><div><h3 style="margin:0">Le classement est secret</h3><p class="muted" style="margin:.2rem 0 0">Il sera dévoilé à l’annonce des résultats. Tout se joue maintenant !</p></div></div>`;
+
+/** Le portail des joueurs cache-t-il le classement ? (option « aussi sur le portail ») */
+export const portalSecret = (t) => !!t.suspense?.portal && rankingSuspense(t).hidden;
+
 /** Toutes les vues de classement : poules + tableaux. */
-export function rankingsView(ctx, { me } = {}) {
+export function rankingsView(ctx, { me, secret = false } = {}) {
   const { t } = ctx;
   const pools = Object.keys(t.pools || {});
   const brackets = [...new Set(t.matches.filter((m) => m.phase === 'bracket').map((m) => m.bracketId))];
   return html`<div class="stack">
-    ${podiumView(ctx)}
-    ${t.format.type === 'levels' ? levelsView(ctx, me) : pools.map((L) => html`<div class="card"><h3>${t.format.type === 'roundrobin' ? 'Classement général' : `Poule ${L}`}</h3>${standingsTable(ctx, L, { me })}</div>`)}
-    ${t.format.type === 'roundrobin' && t.courts.length > 1 ? perSportView(ctx, me) : ''}
+    ${secret ? secretCard() : podiumView(ctx)}
+    ${secret ? '' : t.format.type === 'levels' ? levelsView(ctx, me) : pools.map((L) => html`<div class="card"><h3>${t.format.type === 'roundrobin' ? 'Classement général' : `Poule ${L}`}</h3>${standingsTable(ctx, L, { me })}</div>`)}
+    ${!secret && t.format.type === 'roundrobin' && t.courts.length > 1 ? perSportView(ctx, me) : ''}
     ${brackets.filter((b) => b !== 'place').map((b) => html`<div class="card"><h3>${t.matches.find((m) => m.bracketId === b)?.bracketName}</h3>${bracketView(ctx, b, { me })}</div>`)}
   </div>`;
 }
