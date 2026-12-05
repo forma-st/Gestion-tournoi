@@ -229,6 +229,25 @@ export function cardsSummary(t) {
   return { count: cards.filter((c) => c.ops?.length).length, blank: cards.filter((c) => !c.ops?.length).length, money: sold.reduce((a, s) => a + s.total, 0), issued, used, left: issued - used };
 }
 
+/** Moyens de paiement en argent (corrigeables entre eux après coup). */
+export const MONEY_METHODS = ['cash', 'card', 'lydia', 'check', 'free'];
+
+/**
+ * Corrige le moyen de paiement d'une vente déjà enregistrée (ex. espèces saisi au lieu de carte).
+ * Seulement entre moyens « argent » : la carte à points touche un solde, il faut annuler et refaire.
+ * La correction est tracée (qui, quand, avant, après). Renvoie la vente ou lève une erreur.
+ */
+export function changeSaleMethod(t, id, method, by = '') {
+  const x = (t.sales || []).find((y) => y.id === id);
+  if (!x) throw Object.assign(new Error('Opération introuvable'), { code: 404 });
+  if (x.cancelled) throw Object.assign(new Error('Opération annulée : rien à corriger'), { code: 409 });
+  if (!MONEY_METHODS.includes(x.method) || !MONEY_METHODS.includes(method)) throw Object.assign(new Error('Paiement par carte à points : annulez la vente puis refaites-la'), { code: 400 });
+  if (x.method === method) return x;
+  (x.fixes ??= []).push({ at: new Date().toISOString(), from: x.method, to: method, by: String(by || '').slice(0, 40) });
+  x.method = method;
+  return x;
+}
+
 /** Annule une vente : rend les points d'un paiement par carte, retire ceux d'une recharge. */
 export function cancelSale(t, id) {
   const x = (t.sales || []).find((y) => y.id === id);
@@ -251,7 +270,7 @@ export function barLog(t, limit = 400) {
   const pts = live.filter((s) => s.method === 'points').reduce((a, s) => a + (+s.pts || 0), 0);
   // la plus récente d'abord, à l'heure de l'opération (une vente faite hors réseau peut arriver plus tard)
   const ops = all.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limit).map((s) => ({
-    id: s.id, at: s.at, method: s.method, by: s.by || '', cancelled: !!s.cancelled,
+    id: s.id, at: s.at, method: s.method, by: s.by || '', cancelled: !!s.cancelled, fixed: s.fixes?.length ? s.fixes.at(-1).from : undefined,
     total: s.method === 'points' ? 0 : +s.total || 0, pts: s.method === 'points' ? +s.pts || 0 : 0,
     label: s.kind === 'topup' ? `Carte ${s.card} : +${s.points} pts${s.name ? ` (${s.name})` : ''}` : (s.items || []).map((i) => `${i.qty > 1 ? `${i.qty} × ` : ''}${i.name}`).join(', ') + (s.method === 'points' && s.card ? ` · carte ${s.card}` : ''),
   }));

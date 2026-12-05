@@ -767,3 +767,21 @@ body:has(main.sheet) .toasts { bottom: auto; top: calc(env(safe-area-inset-top) 
 .ro-teams { flex: 1; min-width: 0; }
 .ro-ref { flex: none; font-size: .85rem; color: var(--muted, #6B6E85); }
 @media (max-width: 560px) { .ro-row { flex-wrap: wrap; } .ro-ref { width: 100%; padding-left: 4.3rem; } }
+/* Caisse : moyens de paiement en couleurs franches, aucun choisi d'avance */
+.pm-cash { --pm: #1F9D55; } .pm-card { --pm: #2F5BEA; } .pm-points { --pm: #C2187A; } .pm-lydia { --pm: #6C3FD1; } .pm-check { --pm: #8A6D1F; } .pm-free { --pm: #6B6E85; }
+.paygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 8px; }
+.paygrid .pm { min-height: 56px; border: 2px solid var(--pm); background: #fff; color: var(--pm); border-radius: 12px; font-weight: 800; font-size: 1rem; cursor: pointer; }
+.paygrid .pm.on { background: var(--pm); color: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--pm) 30%, transparent); }
+.fixgrid { margin-top: .4rem; }
+.paybtn { min-height: 64px; font-size: 1.2rem; font-weight: 800; background: var(--pm, #CDD0DE); color: #fff; border: 0; }
+.paybtn[disabled] { background: #E4E6EF; color: var(--ink-2, #555); opacity: 1; }
+.givenbox { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.givenbox input { width: 6rem; min-height: 40px; }
+.givenbtns { display: flex; gap: .4rem; }
+.change { font-size: 1.6rem; margin: 0; color: #1F9D55; font-weight: 800; }
+.change.short { color: #E5484D; }
+.pmtag { display: inline-block; font-size: .72rem; font-weight: 700; color: var(--pm); border: 1.5px solid var(--pm); border-radius: 5px; padding: 0 .3rem; margin-left: .2rem; }
+.lastsale { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--pm); color: #fff; border-radius: 14px; padding: .7rem 1rem; font-size: 1.15rem; animation: slidein .25s ease-out; }
+.lastsale .btn { background: #fff; color: var(--pm); border: 0; font-weight: 800; }
+@keyframes slidein { from { transform: translateY(-8px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lastsale { animation: none; } }

@@ -4,7 +4,7 @@ import { html, raw, toStr, toast, modal, confirmBox, euros, plural, qrSvg, downl
 import { uid, slotTime, slotTitle } from '../engine.js';
 import { courtTile, focusSlot, startTimers } from './components.js';
 import { sides, teamName, sportOf } from '../ui.js';
-import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn } from '../money.js';
+import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, MONEY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn } from '../money.js';
 
 const CATS = ['Boissons', 'Snacks', 'Sucré', 'Salé', 'Autre'];
 const CAT_COLORS = { Boissons: '#00A6D6', Snacks: '#F2545B', Sucré: '#8E6CEF', Salé: '#FF8C42', Autre: '#3BB273' };
@@ -271,6 +271,28 @@ async function refreshLog(t, pin, force = false) {
 }
 
 /** Fenêtre « Caisse » : totaux par moyen de paiement, espèces attendues, historique complet avec annulation. */
+/** Corriger le moyen de paiement d'une vente (ex. « Espèces » touché au lieu de « Carte »). */
+async function fixPaymentFlow(ctx, pin, op) {
+  const { t } = ctx;
+  const choices = MONEY_METHODS.filter((k) => k !== op.method && PAY_METHODS[k]);
+  let to = null;
+  await modal({
+    title: 'Corriger le paiement', ok: '', cancel: 'Annuler',
+    body: html`<p style="margin:0">${op.label} · <b>${euros(op.total)}</b></p>
+      <p class="muted" style="margin:0">Enregistré en <b>${PAY_METHODS[op.method]}</b>. Touchez le bon moyen de paiement :</p>
+      <div class="paygrid fixgrid">${choices.map((k) => html`<button type="button" class="pm pm-${k}" data-to="${k}">${PAY_METHODS[k]}</button>`)}</div>`,
+    onOpen(d) { d.querySelectorAll('[data-to]').forEach((b) => b.addEventListener('click', () => { to = b.dataset.to; d.querySelector('[data-x]').click(); })); },
+  });
+  if (!to) return false;
+  try {
+    await store.sale(t.id, { fix: op.id, method: to, items: [], by: store.role(t.id)?.name || '' }, pin);
+    toast(`Corrigé : ${euros(op.total)} en ${PAY_METHODS[to]}`, 'ok');
+    if (lastSale?.id === op.id) lastSale.method = to;
+    barlog.at = 0;
+    return true;
+  } catch (err) { toast(err.message, 'err'); return false; }
+}
+
 async function showTill(ctx, pin) {
   const { t } = ctx;
   const d = await refreshLog(t, pin, true);
@@ -281,7 +303,7 @@ async function showTill(ctx, pin) {
   const opsHtml = () => html`${list().map((o) => html`<tr class="${o.cancelled ? 'op-cancelled' : ''}">
       <td class="num">${hhmm(o.at)}</td><td>${o.label}${o.by ? html`<br><span class="hint">par ${o.by}</span>` : ''}</td>
       <td class="small">${PAY_METHODS[o.method] || o.method}</td><td class="n num">${o.method === 'free' ? html`<s>${euros(o.total)}</s>` : opAmount(o)}</td>
-      <td>${o.cancelled ? html`<span class="pill">annulée</span>` : html`<button type="button" class="linkbtn small" data-till-cancel="${o.id}">Annuler</button>`}</td></tr>`)}
+      <td>${o.cancelled ? html`<span class="pill">annulée</span>` : html`${MONEY_METHODS.includes(o.method) ? html`<button type="button" class="linkbtn small" data-till-fix="${o.id}">Corriger</button> ` : ''}<button type="button" class="linkbtn small" data-till-cancel="${o.id}">Annuler</button>`}${o.fixed ? html`<br><span class="hint">corrigé (avant : ${PAY_METHODS[o.fixed] || o.fixed})</span>` : ''}</td></tr>`)}
     ${!list().length ? html`<tr><td colspan="5" class="muted">Aucune opération.</td></tr>` : ''}`;
   const methodsUsed = [...new Set(d.ops.map((o) => o.method))];
   modal({
@@ -309,6 +331,13 @@ async function showTill(ctx, pin) {
           dlg.querySelector('#tillops').innerHTML = toStr(opsHtml());
           return;
         }
+        const fx = e.target.closest('[data-till-fix]');
+        if (fx) {
+          const op = d.ops.find((o) => o.id === fx.dataset.tillFix);
+          dlg.querySelector('[data-x]')?.click();
+          if (op && (await fixPaymentFlow(ctx, pin, op))) { ctx.rerender(); showTill(ctx, pin); }
+          return;
+        }
         const c = e.target.closest('[data-till-cancel]');
         if (!c) return;
         const op = d.ops.find((o) => o.id === c.dataset.tillCancel);
@@ -327,7 +356,8 @@ async function showTill(ctx, pin) {
 
 // ------------------------------------------------------------------ caisse tactile
 let cart = {};
-let method = null;
+let method = null; // aucun moyen de paiement choisi d'avance : on le touche à chaque vente (moins d'erreurs)
+let lastSale = null; // { id, total, method, label, at } : bandeau « Corriger » pendant 20 s
 
 const recentKey = (tid) => `rot:recentcards:${tid}`;
 const recentCards = (tid) => { try { return JSON.parse(sessionStorage.getItem(recentKey(tid))) || []; } catch { return []; } };
@@ -432,7 +462,8 @@ export async function caisseView(ctx) {
   const lg = barlog.tid === t.id ? barlog.data : null;
   const cardsOn = t.pointsCards !== false;
   const methods = Object.fromEntries(Object.entries(PAY_METHODS).filter(([k]) => k !== 'points' || cardsOn));
-  if (!method || !methods[method]) method = cardsOn ? 'points' : 'cash';
+  if (method && !methods[method]) method = null;
+  const showLast = lastSale && lastSale.tid === t.id && Date.now() - lastSale.at < 20000;
   const prods = (t.buvette || []).filter((p) => p.id && p.name && p.active !== false);
   const st = t.sales ? buvetteStats(t) : null;
   const left = Object.fromEntries((st?.stock || []).map((p) => [p.id, p.left]));
@@ -441,13 +472,14 @@ export async function caisseView(ctx) {
   const any = Object.values(cart).some(Boolean);
   const cats = [...new Set(prods.map((p) => p.category || 'Autre'))];
   const recent = (lg?.ops || []).filter((s) => !s.cancelled).slice(0, 5);
-  const payLabel = method === 'points' ? `Débiter ${pts} pt${pts > 1 ? 's' : ''}` : `Encaisser ${euros(total)}`;
+  const payLabel = !method ? 'Choisissez le paiement' : method === 'points' ? `Débiter ${pts} pt${pts > 1 ? 's' : ''}` : `Encaisser ${euros(total)} · ${PAY_METHODS[method]}`;
   return {
     title: 'Caisse buvette',
     html: html`<header class="topbar"><div class="in"><a class="brand" href="#/admin/${t.id}/buvette">${logo}<span>Buvette</span></a><span class="tname">${t.name}</span><span class="spacer"></span>
       ${cardsOn ? html`<button class="btn ball sm" data-act="sell-card" aria-label="Vendre ou recharger une carte"><span>💳 <span class="lg">Vendre / recharger une </span>carte</span></button><button class="btn ghost sm" data-act="check-card" aria-label="Solde d’une carte"><span>Solde<span class="lg"> d’une carte</span></span></button>` : ''}
       ${store.pending.filter((p) => p.kind === 'sale').length ? html`<span class="net off"><i></i>${store.pending.filter((p) => p.kind === 'sale').length} en attente de réseau</span>` : ''}${staffNav(t, 'caisse')}</div></header>
     <main class="pos"><h1 class="sr">Caisse buvette · ${t.name}</h1>
+      ${showLast ? html`<div class="lastsale pm-${lastSale.method}" role="status"><span>✓ <b class="num">${euros(lastSale.total)}</b> encaissés en <b>${PAY_METHODS[lastSale.method]}</b></span><button class="btn sm" data-fix="${lastSale.id}">Erreur ? Corriger</button></div>` : ''}
       <section class="pos-grid">${cats.map((c) => html`<h3 class="pos-cat">${c}</h3>${prods.filter((p) => (p.category || 'Autre') === c).map((p) => {
         const l = left[p.id];
         const out = l != null && l <= (cart[p.id] || 0);
@@ -464,16 +496,23 @@ export async function caisseView(ctx) {
           ${!any ? html`<p class="muted">Touchez un produit pour l’ajouter.</p>` : ''}</div>
         <div class="row between" style="border-top:1.5px solid var(--line);padding-top:.6rem"><span>Total</span><span class="num" style="font-size:2.4rem">${method === 'points' ? `${pts} pt${pts > 1 ? 's' : ''}` : euros(total)}</span></div>
         ${cardsOn && any ? html`<p class="small muted" style="margin:-.6rem 0 0;text-align:right">soit ${method === 'points' ? euros(total) : `${pts} pts`}</p>` : ''}
-        <div class="seg paygrid" role="radiogroup" aria-label="Paiement">${Object.entries(methods).map(([k, l]) => html`<button class="${method === k ? 'on' : ''}" data-method="${k}" role="radio" aria-checked="${method === k}">${l}</button>`)}</div>
-        ${method === 'cash' && total ? html`<label class="f">Montant donné (pour calculer le rendu)<input type="number" step="0.5" min="0" id="given" inputmode="decimal"></label><p id="change" class="num" style="font-size:1.4rem;margin:0"></p>` : ''}
-        <button class="btn ball block" style="min-height:60px;font-size:1.2rem" data-act="pay" ${any ? '' : raw('disabled')}>${payLabel}</button>
+        <div class="paygrid" role="radiogroup" aria-label="Paiement">${Object.entries(methods).map(([k, l]) => html`<button class="pm pm-${k} ${method === k ? 'on' : ''}" data-method="${k}" role="radio" aria-checked="${method === k}">${l}</button>`)}</div>
+        ${method === 'cash' && total ? html`<div class="givenbox"><span class="small">Donné</span><div class="givenbtns">${[...new Set([5, 10, 20, 50].filter((v) => v >= total).slice(0, 3))].map((v) => html`<button type="button" class="btn ghost sm" data-given="${v}">${v} €</button>`)}</div><input type="number" step="0.5" min="0" id="given" inputmode="decimal" aria-label="Montant donné" placeholder="autre"></div><p id="change" class="num change" aria-live="polite"></p>` : ''}
+        <button class="btn block paybtn ${method ? `pm-${method}` : ''}" data-act="pay" ${any && method ? '' : raw('disabled')}>${payLabel}</button>
         <button class="linkbtn small" data-act="clear">Vider le panier</button>
-        ${recent.length ? html`<div class="stack" style="gap:.3rem;margin-top:.5rem"><b class="small">Dernières opérations</b>${recent.map((s) => html`<div class="oprow small"><span>${hhmm(s.at)} · ${s.label}</span><span class="opamt">${opAmount(s)} <button class="linkbtn small" data-cancel="${s.id}">Annuler</button></span></div>`)}</div>` : ''}
+        ${recent.length ? html`<div class="stack" style="gap:.3rem;margin-top:.5rem"><b class="small">Dernières opérations</b>${recent.map((s) => html`<div class="oprow small"><span>${hhmm(s.at)} · ${s.label} <span class="pmtag pm-${s.method}">${PAY_METHODS[s.method] || s.method}</span></span><span class="opamt">${opAmount(s)} ${MONEY_METHODS.includes(s.method) ? html`<button class="linkbtn small" data-fix="${s.id}">Corriger</button>` : ''}<button class="linkbtn small" data-cancel="${s.id}">Annuler</button></span></div>`)}</div>` : ''}
       </aside>
     </main>`,
     mount(root) {
       root.addEventListener('click', async (e) => {
         const add = e.target.closest('[data-add]'), rm = e.target.closest('[data-rm]'), m = e.target.closest('[data-method]'), act = e.target.closest('[data-act]'), cancel = e.target.closest('[data-cancel]');
+        const fix = e.target.closest('[data-fix]'), given = e.target.closest('[data-given]');
+        if (given) { const inp = $('#given', root); inp.value = given.dataset.given; inp.dispatchEvent(new Event('input', { bubbles: true })); return; }
+        if (fix) {
+          const op = (lg?.ops || []).find((o) => o.id === fix.dataset.fix) || (lastSale?.id === fix.dataset.fix ? { id: lastSale.id, total: lastSale.total, method: lastSale.method, label: lastSale.label } : null);
+          if (op && (await fixPaymentFlow(ctx, pin, op))) ctx.rerender();
+          return;
+        }
         if (add) { cart[add.dataset.add] = (cart[add.dataset.add] || 0) + 1; navigator.vibrate?.(10); ctx.repaint(); }
         if (rm) { cart[rm.dataset.rm] = Math.max(0, (cart[rm.dataset.rm] || 0) - 1); ctx.repaint(); }
         if (m) { method = m.dataset.method; ctx.repaint(); }
@@ -501,7 +540,7 @@ export async function caisseView(ctx) {
               rememberCard(t.id, { code: r.code, name: r.name, balance: r.balance });
               toast(`✓ ${r.name ? `${r.name} : ` : `Carte ${r.code} : `}−${r.pts} pts · reste ${r.balance} pts`, 'ok');
               navigator.vibrate?.([30, 40, 30]);
-              cart = {}; barlog.at = 0; ctx.rerender();
+              cart = {}; method = null; barlog.at = 0; ctx.rerender();
             } catch (err) {
               if (err.status === 409) { const top = await modal({ title: 'Solde insuffisant', body: html`<p style="margin:0">${err.message}.</p>`, ok: 'Recharger la carte', cancel: 'Fermer' }); if (top) sellCard(ctx, pin, code); }
               else toast(err.message, 'err');
@@ -515,17 +554,24 @@ export async function caisseView(ctx) {
           }
           act.disabled = true;
           try {
-            const r = await store.sale(t.id, { items, method, by: store.role(t.id)?.name || '' }, pin);
-            toast(r?.queued ? `Vente enregistrée hors ligne (${euros(total)})` : `Encaissé : ${euros(total)} ✓`, r?.queued ? '' : 'ok');
-            cart = {}; barlog.at = 0;
+            const sid = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+            const label = items.map((i) => { const p = prods.find((x) => x.id === i.pid); return `${i.qty > 1 ? `${i.qty} × ` : ''}${p?.name || ''}`; }).join(', ');
+            const r = await store.sale(t.id, { items, method, sid, by: store.role(t.id)?.name || '' }, pin);
+            if (r?.queued) toast(`Vente enregistrée hors ligne (${euros(total)})`);
+            lastSale = { tid: t.id, id: sid, total, method, label, at: Date.now() };
+            navigator.vibrate?.(30);
+            cart = {}; method = null; barlog.at = 0;
             ctx.rerender();
           } catch (err) { toast(err.message, 'err'); act.disabled = false; if (err.status === 403) { sessionStorage.removeItem(pinKey); ctx.rerender(); } }
         }
       });
+      if (showLast) { const h = setTimeout(() => ctx.repaint(), Math.max(0, 20000 - (Date.now() - lastSale.at)) + 50); this.cleanup = () => clearTimeout(h); }
       root.addEventListener('input', (e) => {
         if (e.target.id !== 'given') return;
         const g = +e.target.value || 0;
-        $('#change', root).textContent = g ? (g >= total ? `À rendre : ${euros(g - total)}` : `Manque ${euros(total - g)}`) : '';
+        const ch = $('#change', root);
+        ch.textContent = g ? (g >= total ? `À rendre : ${euros(g - total)}` : `Manque ${euros(total - g)}`) : '';
+        ch.classList.toggle('short', g > 0 && g < total);
       });
     },
   };

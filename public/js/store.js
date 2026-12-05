@@ -1,5 +1,5 @@
 import { clock } from './time.js';
-import { issueCard, cardSale, findCard, blankCards, cancelSale, barLog } from './money.js';
+import { issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog } from './money.js';
 import { freshPin, dedupePins } from './engine.js';
 // Couche de données : serveur (temps réel, multi-appareils) ou local (navigateur seul, hors-ligne).
 // La même interface dans les deux cas. En mode serveur, les saisies de score faites hors réseau
@@ -279,6 +279,8 @@ export const store = {
   /** sale : {items:[{pid, qty}], method, by} ; pin : code buvette/bénévole (ou admin). */
   async sale(id, sale, pin) {
     const payload = { ...sale, sid: sale.sid || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: sale.at || new Date().toISOString(), pin };
+    if (payload.fix && this.mode === 'local') return this.mutate(id, (t) => { changeSaleMethod(t, payload.fix, payload.method, payload.by); });
+    if (payload.fix) return this.api(`t/${id}/sale`, { method: 'POST', body: JSON.stringify(payload) }, id);
     if (sale.method === 'points') {
       if (this.mode === 'local') { let r; await this.mutate(id, (t) => { r = cardSale(t, { code: payload.card, items: payload.items, sid: payload.sid, at: payload.at }); }); return { ok: true, pts: r.pts, balance: r.card.balance, name: r.card.name, code: r.card.code }; }
       try { return await this.api(`t/${id}/sale`, { method: 'POST', body: JSON.stringify(payload) }, id); }

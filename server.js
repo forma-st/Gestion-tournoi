@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { pickStorage } from './storage.js';
-import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, barLog } from './public/js/money.js';
+import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog } from './public/js/money.js';
 import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -564,6 +564,10 @@ async function api(req, res, url) {
   if (action === 'sale' && method === 'POST') {
     const b = await readBody(req, 20000);
     if (!barOk(req, b)) return send(res, 403, { error: 'Code buvette incorrect' });
+    if (b.fix) {
+      try { changeSaleMethod(t, str(b.fix, 40), str(b.method, 12), str(b.by, 40)); } catch (e) { return send(res, e.code || 400, { error: e.message }); }
+      await save(t); return send(res, 200, { ok: true });
+    }
     if (b.method === 'points') {
       try {
         const r = cardSale(t, { code: b.card, items: b.items, sid: str(b.sid, 40), at: b.at, by: str(b.by, 40) });

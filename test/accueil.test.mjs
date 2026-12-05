@@ -90,3 +90,23 @@ test('caisse : total encaissé et historique avec le code buvette, sans prix d�
   assert.equal(JSON.stringify(d).includes('margin'), false);
   assert.equal(JSON.stringify(d).includes('cost'), false);
 });
+
+test('caisse : corriger le moyen de paiement après encaissement (tracé, sans toucher aux cartes à points)', async () => {
+  const t = await create('acc-fix');
+  const pid = t.buvette[0].id;
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', sid: 'f1', method: 'cash', items: [{ pid, qty: 1 }] })).status, 201);
+  const cash0 = (await (await post(`t/${t.id}/barlog`, { pin: '7319' })).json()).byMethod.cash || 0;
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '0000', fix: 'f1', method: 'card', items: [] })).status, 403);
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', fix: 'f1', method: 'card', by: 'Léa', items: [] })).status, 200);
+  const d = await (await post(`t/${t.id}/barlog`, { pin: '7319' })).json();
+  const op = d.ops.find((o) => o.id === 'f1');
+  assert.equal(op.method, 'card');
+  assert.equal(op.fixed, 'cash');
+  assert.ok(Math.abs((d.byMethod.cash || 0) - (cash0 - +t.buvette[0].price)) < 0.01, 'les espèces attendues baissent');
+  const s = (await read(t.id, t.adminPin)).sales.find((x) => x.id === 'f1');
+  assert.equal(s.fixes[0].by, 'Léa');
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', fix: 'f1', method: 'points', items: [] })).status, 400, 'pas vers la carte à points');
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', fix: 'inconnu', method: 'cash', items: [] })).status, 404);
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', cancel: 'f1', items: [] })).status, 200);
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', fix: 'f1', method: 'cash', items: [] })).status, 409, 'vente annulée');
+});
