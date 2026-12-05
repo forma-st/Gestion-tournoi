@@ -121,12 +121,12 @@ export function standingsTable(ctx, L, { me, compact = false, rows: given } = {}
   const q = given || t.format.type === 'levels' ? 0 : t.format.type === 'pools' ? t.format.qualifiers : t.format.finalsTop || 0;
   const time = t.courts.every((c) => (c.scoring || t.scoring).mode === 'time');
   return html`<div class="tscroll"><table class="t">
-    <thead><tr><th>#</th><th>Équipe</th><th class="n" title="Points au classement">Pts</th><th class="n" title="Joués">J</th><th class="n" title="Victoires">V</th>${time ? html`<th class="n" title="Nuls">N</th>` : ''}<th class="n" title="Défaites">D</th>
-      ${compact ? '' : html`${time ? '' : html`<th class="n" title="Sets gagnés/perdus">Sets</th>`}<th class="n" title="${time ? 'Buts / points marqués et encaissés' : 'Points marqués et encaissés'}">${time ? 'Marqués' : 'Points'}</th><th class="n">Diff</th><th>Forme</th>`}</tr></thead>
+    <thead><tr><th>#</th><th>Équipe</th><th class="n" title="Points au classement">Pts</th><th class="n opt" title="Joués">J</th><th class="n" title="Victoires">V</th>${time ? html`<th class="n opt" title="Nuls">N</th>` : ''}<th class="n opt" title="Défaites">D</th>
+      ${compact ? '' : html`${time ? '' : html`<th class="n opt" title="Sets gagnés/perdus">Sets</th>`}<th class="n opt" title="${time ? 'Buts / points marqués et encaissés' : 'Points marqués et encaissés'}">${time ? 'Marqués' : 'Points'}</th><th class="n">Diff</th><th class="opt">Forme</th>`}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class="${r.team === me ? 'me' : ''} ${r.rank <= q ? 'q' : ''}">
-      <td class="num">${r.rank}</td><td class="teamname">${teamName(t, r.team)}</td><td class="n num" style="font-size:1.15rem">${r.rankPts}${hcap(t, r)}</td><td class="n">${r.played}</td><td class="n">${r.won}</td>${time ? html`<td class="n">${r.drawn}</td>` : ''}<td class="n">${r.lost}</td>
-      ${compact ? '' : html`${time ? '' : html`<td class="n">${r.setsFor}/${r.setsAgainst}</td>`}<td class="n">${r.ptsFor}/${r.ptsAgainst}</td><td class="n">${r.ptsFor - r.ptsAgainst > 0 ? '+' : ''}${r.ptsFor - r.ptsAgainst}</td>
-      <td>${r.form.map((f) => html`<span class="pill ${f === 'V' ? 'win' : f === 'D' ? 'loss' : ''}" style="padding:0 .35rem;margin-right:2px">${f}</span>`)}</td>`}</tr>`)}</tbody>
+      <td class="num">${r.rank}</td><td class="teamname">${teamName(t, r.team)}</td><td class="n num" style="font-size:1.15rem">${r.rankPts}${hcap(t, r)}</td><td class="n opt">${r.played}</td><td class="n">${r.won}</td>${time ? html`<td class="n opt">${r.drawn}</td>` : ''}<td class="n opt">${r.lost}</td>
+      ${compact ? '' : html`${time ? '' : html`<td class="n opt">${r.setsFor}/${r.setsAgainst}</td>`}<td class="n opt">${r.ptsFor}/${r.ptsAgainst}</td><td class="n num">${r.ptsFor > r.ptsAgainst ? '+' : r.ptsFor < r.ptsAgainst ? '−' : ''}${Math.abs(r.ptsFor - r.ptsAgainst)}</td>
+      <td class="opt">${r.form.map((f) => html`<span class="pill ${f === 'V' ? 'win' : f === 'D' ? 'loss' : ''}" style="padding:0 .35rem;margin-right:2px">${f}</span>`)}</td>`}</tr>`)}</tbody>
   </table></div>
   ${rows.some((r) => r.handicap) ? html`<p class="hint" style="margin:.4rem 0 0">${rows.filter((r) => r.handicap).map((r) => `${teamName(t, r.team)} : ${r.handicap > 0 ? '+' : '−'}${Math.abs(r.handicap)} pt${Math.abs(r.handicap) > 1 ? 's' : ''} de ${r.handicap < 0 ? 'handicap' : 'bonus'}${hcapWhy(t, r.team)}`).join(' · ')}. Déjà compté dans Pts.</p>` : ''}
   ${q ? html`<p class="hint" style="margin:.4rem 0 0">Le liseré vert marque les qualifiés pour la phase finale.</p>` : ''}`;

@@ -856,3 +856,5 @@ details.pastgroup[open] > summary .chev { transform: rotate(90deg); }
 details.pastgroup[open] > summary { margin-bottom: .4rem; }
 details.slotbox.done > summary.slot-h h3 { font-size: 1.15rem; color: var(--ink-2); }
 details.slotbox.done > summary.slot-h .slot-time { font-size: 1.15rem; }
+/* Classement sur téléphone : rang, équipe, points, victoires, différence ; le détail reste sur grand écran */
+@media (max-width: 520px) { .t th.opt, .t td.opt { display: none; } .t td.teamname { overflow-wrap: anywhere; } }
