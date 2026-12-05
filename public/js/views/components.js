@@ -1,6 +1,6 @@
 import { qrSvg } from '../ui.js';
 import { elapsedOf } from '../time.js';
-import { hornOnce, soundReady, unlock, horn, useSound } from '../sound.js';
+import { hornOnce, soundReady, soundBlocked, unlock, horn, useSound } from '../sound.js';
 import { html, raw, sides, scoreText, matchTime, phaseLabel, teamName, sportOf, contrastInk, esc } from '../ui.js';
 import { scoringFor, matchResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS, rankingSuspense } from '../engine.js';
 import { gameRulesFor, playedSports } from '../rules.js';
@@ -56,16 +56,32 @@ export function courtsInPlay(ctx) {
   return k.length ? k : courts;
 }
 
-export function courtTile(ctx, court, { big = false, link = '', qr = '' } = {}) {
+/**
+ * Rotation affichée « en cours » : la plus ancienne qui a un match en direct ; sinon la prochaine à jouer.
+ * Un match terminé reste affiché (score final) tant que sa rotation n'est pas finie : plus de mélange
+ * entre le match qui se termine sur un terrain et le match suivant.
+ */
+export function focusSlot(t) {
+  const live = t.matches.filter((m) => m.status === 'live' && m.slot != null).map((m) => m.slot);
+  return live.length ? Math.min(...live) : currentSlot(t);
+}
+
+export function courtTile(ctx, court, { big = false, link = '', qr = '', slot = null } = {}) {
   const { t, resolved } = ctx;
-  const ms = t.matches.filter((m) => m.courtId === court.id && m.status !== 'bye').sort((a, b) => a.slot - b.slot);
-  const live = ms.find((m) => m.status === 'live');
-  const next = ms.find((m) => m.status === 'scheduled' && m !== live);
-  const m = live || next;
+  const ms = t.matches.filter((m) => m.courtId === court.id && m.status !== 'bye' && !resolved?.[m.id]?.skip).sort((a, b) => a.slot - b.slot);
+  let live, next, done = null;
+  if (slot != null) {
+    const at = ms.find((m) => m.slot === slot);
+    if (at?.status === 'live') live = at; else if (at?.status === 'done') done = at; else next = at;
+  } else {
+    live = ms.find((m) => m.status === 'live');
+    next = ms.find((m) => m.status === 'scheduled' && m !== live);
+  }
+  const m = live || done || next;
   const sp = sportOf(court);
   const light = contrastInk(court.color);
   let inner, meta = '';
-  if (!m) inner = html`<div class="idle">Terrain libre</div>`;
+  if (!m) inner = html`<div class="idle">${slot != null ? 'Pas de match sur ce terrain pour cette rotation' : 'Terrain libre'}</div>`;
   else {
     const s = sides(t, m, resolved);
     const sc = scoringFor(t, m);
@@ -73,14 +89,14 @@ export function courtTile(ctx, court, { big = false, link = '', qr = '' } = {}) 
     const cur = sets.at(-1) || [0, 0];
     const r = matchResult(m, sc);
     inner = html`<div class="halves">
-      <div class="half"><div class="tn">${s.nameA}</div><div class="pts">${live ? cur[0] : '–'}</div>${live && sc.mode === 'points' && sc.setsToWin > 1 ? html`<div class="sets">Sets ${r.setsA}</div>` : ''}</div>
-      <div class="half"><div class="tn">${s.nameB}</div><div class="pts">${live ? cur[1] : '–'}</div>${live && sc.mode === 'points' && sc.setsToWin > 1 ? html`<div class="sets">Sets ${r.setsB}</div>` : ''}</div>
+      <div class="half ${done && r.winner === 'A' ? 'won' : ''}"><div class="tn">${s.nameA}</div><div class="pts">${live ? cur[0] : done ? (sc.mode === 'points' && sc.setsToWin > 1 ? r.setsA : cur[0]) : '–'}</div>${(live || done) && sc.mode === 'points' && sc.setsToWin > 1 ? html`<div class="sets">${done ? 'sets' : `Sets ${r.setsA}`}</div>` : ''}</div>
+      <div class="half ${done && r.winner === 'B' ? 'won' : ''}"><div class="tn">${s.nameB}</div><div class="pts">${live ? cur[1] : done ? (sc.mode === 'points' && sc.setsToWin > 1 ? r.setsB : cur[1]) : '–'}</div>${(live || done) && sc.mode === 'points' && sc.setsToWin > 1 ? html`<div class="sets">${done ? 'sets' : `Sets ${r.setsB}`}</div>` : ''}</div>
     </div>
 `;
-    meta = html`${live ? (sc.mode === 'time' ? html`<span data-timer="${JSON.stringify(m.timer || null)}" data-dur="${sc.durationMin}">⏱</span>` : html`<span>Set ${sets.length || 1}</span>`) : html`<span>À suivre · ${matchTime(t, m)}</span>`}${s.referee ? html`<span>Arb. ${teamName(t, s.referee)}</span>` : ''}`;
+    meta = done ? html`<span class="donebadge">✓ Terminé</span>` : html`${live ? (sc.mode === 'time' ? html`<span data-timer="${JSON.stringify(m.timer || null)}" data-dur="${sc.durationMin}">⏱</span>` : html`<span>Set ${sets.length || 1}</span>`) : html`<span>À suivre · ${matchTime(t, m)}</span>`}${s.referee ? html`<span>Arb. ${teamName(t, s.referee)}</span>` : ''}`;
   }
   const tag = link ? 'a' : 'div';
-  return html`${raw(`<${tag} ${link ? `href="${esc(link)}" style="text-decoration:none;--c:${esc(court.color)}"` : `style="--c:${esc(court.color)}"`} class="court ${light}">`)}
+  return html`${raw(`<${tag} ${link ? `href="${esc(link)}" style="text-decoration:none;--c:${esc(court.color)}"` : `style="--c:${esc(court.color)}"`} class="court ${light}${done ? ' is-done' : ''}">`)}
     ${qr ? html`<div class="cqr">${qrSvg(qr)}<small>Score en direct</small></div>` : ''}
     <div class="ch"><span>${court.name} · ${sp.icon} ${sp.label}</span><span class="spacer"></span><span class="cmeta">${meta}</span>${live ? html`<span class="pill live" style="background:rgba(0,0,0,.25)">Direct</span>` : ''}</div>
     ${inner}
@@ -248,7 +264,9 @@ export function watchHorn(t) {
     if (fresh) hornOnce(`${t.id}:start:${fresh.slot}:${fresh.timer.since}`);
     for (const m of live) {
       const dur = (scoringFor(t, m).durationMin || 0) * 60000;
-      if (dur && elapsedOf(m.timer) >= dur) { hornOnce(`${t.id}:${m.slot}:${m.timer.since}`); break; }
+      // fin du temps : dans les 30 s qui suivent (pas de trompe en retard si le son revient bien plus tard)
+      const over = elapsedOf(m.timer) - dur;
+      if (dur && over >= 0 && over < 30000) { hornOnce(`${t.id}:${m.slot}:${m.timer.since}`); break; }
     }
   };
   check();
@@ -257,13 +275,22 @@ export function watchHorn(t) {
 }
 
 /** Bouton d'activation du son (obligatoire avant toute lecture dans les navigateurs). */
-export const soundButton = (cls = '') => html`<button class="btn ghost sm ${cls}" data-act="sound" title="La trompe de stade retentit au lancement et à la fin du temps de chaque rotation">${soundReady() ? '🔊 Son activé' : '🔇 Activer le son'}</button>`;
+export const soundButton = (cls = '') => html`<button class="btn ghost sm ${cls} ${soundBlocked() ? 'sound-blocked' : ''}" data-act="sound" title="La trompe de stade retentit au lancement et à la fin du temps de chaque rotation">${soundLabel()}</button>`;
+const soundLabel = () => (soundReady() ? '🔊 Son activé' : soundBlocked() ? '🔇 Touchez pour remettre le son' : '🔇 Activer le son');
+/** Après un rechargement, le navigateur coupe le son : le premier geste n'importe où sur la page le réactive. */
+export function rearmSoundOnGesture() {
+  const go = async () => {
+    if (!soundBlocked()) return;
+    if (await unlock()) for (const b of document.querySelectorAll('[data-act=sound]')) { b.textContent = soundLabel(); b.classList.remove('sound-blocked'); }
+  };
+  for (const ev of ['pointerdown', 'keydown', 'touchstart']) document.addEventListener(ev, go, { capture: true, passive: true });
+}
 
 /** Gestion des clics sur le bouton son : active, puis fait entendre la corne pour vérifier le volume. */
 export async function onSoundClick(e, rerender) {
   const b = e.target.closest('[data-act=sound]');
   if (!b) return false;
-  if (await unlock()) { horn(); b.textContent = '🔊 Son activé'; } else b.textContent = 'Son indisponible';
+  if (await unlock()) { horn(); b.textContent = '🔊 Son activé'; b.classList.remove('sound-blocked'); } else b.textContent = 'Son indisponible';
   return true;
 }
 

@@ -40,6 +40,9 @@ export async function unlock() {
   } catch { return false; }
 }
 
+/** Son voulu sur cet appareil mais bloqué par le navigateur (après un rechargement) : il faut un geste. */
+export const soundBlocked = () => soundWanted() && !soundReady();
+
 export const soundWanted = () => { try { return localStorage.getItem('rot:sound') === '1'; } catch { return false; } };
 
 /** Vérifie un fichier choisi par l'organisation : lisible, 8 s maximum. Renvoie sa durée en secondes. */
@@ -123,6 +126,9 @@ export function horn() {
  * key : identifiant unique de la rotation (tournoi + créneau + départ du chrono).
  */
 export function hornOnce(key) {
+  // Son bloqué (page rechargée, pas encore touchée) : on ne « consomme » pas la trompe,
+  // elle retentira dès que le son sera réactivé (si on est encore dans la fenêtre de l'événement).
+  if (!soundReady()) return false;
   try {
     // localStorage : partagé entre les onglets (admin + grand écran sur le même ordinateur → une seule trompe)
     if (localStorage.getItem(`rot:horn:${key}`)) return false;

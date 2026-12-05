@@ -12,6 +12,7 @@ import * as promo from './views/promo.js';
 import * as print from './views/print.js';
 import * as bar from './views/bar.js';
 import * as wizard from './views/wizard.js';
+import { rearmSoundOnGesture } from './views/components.js';
 
 const root = document.getElementById('app');
 let current = null; // { view, params, query, t, cleanup }
@@ -150,6 +151,7 @@ store.subscribe((msg) => {
   if (!msg.id || r.params[0] === msg.id || r.name === 'home') scheduleSoft();
 });
 addEventListener('hashchange', () => render());
+rearmSoundOnGesture();
 // Pas de code JavaScript dans les attributs HTML (interdit par la politique de sécurité de la page) :
 // formulaires de réglages qui s'enregistrent champ par champ, et bouton « Imprimer ».
 document.addEventListener('submit', (e) => { if (e.target.matches?.('form[data-nosubmit]')) e.preventDefault(); });

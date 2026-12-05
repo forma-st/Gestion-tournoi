@@ -720,3 +720,35 @@ body:has(main.sheet) .toasts { bottom: auto; top: calc(env(safe-area-inset-top) 
 .secretcard .secret-ic { font-size: 2.4rem; line-height: 1; }
 .suspense.is-on { border: 2px solid var(--ball, #F7AFD4); }
 .tvsecret { text-align: center; margin-top: 6vh; }
+/* Son coupé par le navigateur après un rechargement : bien visible */
+.sound-blocked { background: #E5484D !important; color: #fff !important; border-color: #E5484D !important; animation: soundpulse 1.4s ease-in-out infinite; }
+@keyframes soundpulse { 50% { box-shadow: 0 0 0 6px rgba(229, 72, 77, .35); } }
+@media (prefers-reduced-motion: reduce) { .sound-blocked { animation: none; } }
+/* Grand écran : « En cours » et « À suivre » bien séparés */
+.tvplay { display: flex; flex-direction: column; gap: 1.2vh; min-height: 0; }
+.tvplay > .tvcourts { flex: 1; }
+.tvsect { display: flex; align-items: baseline; gap: 1vw; font-size: 2.3vh; font-weight: 600; color: rgba(255, 255, 255, .8); }
+.tvsect b { font-family: var(--display); text-transform: uppercase; letter-spacing: .06em; font-size: 2.6vh; color: #fff; }
+.tvsect .num { font-weight: 700; color: var(--ball); }
+.tvsect.now b::before { content: ''; display: inline-block; width: 1.3vh; height: 1.3vh; border-radius: 50%; background: #3DD68C; margin-right: .7vw; vertical-align: .15vh; animation: livedot 1.6s ease-in-out infinite; }
+@keyframes livedot { 50% { opacity: .35; } }
+.tvsect-n { margin-left: auto; font-size: 2vh; opacity: .75; }
+.court.is-done { filter: saturate(.35) brightness(.78); }
+.court.is-done .half:not(.won) { opacity: .6; }
+.court .half.won .tn::after { content: ' ✓'; }
+.donebadge { background: rgba(255, 255, 255, .22); color: inherit; padding: 0 .6em; border-radius: 999px; font-weight: 700; }
+.tvnext { border-top: 2px dashed rgba(255, 255, 255, .25); padding-top: 1.2vh; }
+.tvnext .tvsect { margin-bottom: .8vh; }
+.tvnext-list { display: grid; gap: .7vh; }
+.tvnext-row { display: flex; align-items: center; gap: 1vw; font-size: 2.3vh; }
+.tvnext-court { flex: none; min-width: 7vw; background: var(--c); color: #fff; font-weight: 700; border-radius: .8vh; padding: .3vh .8vw; text-align: center; }
+.tvnext-teams { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvnext-ref { flex: none; opacity: .6; font-size: 1.9vh; }
+@media (prefers-reduced-motion: reduce) { .tvsect.now b::before { animation: none; } }
+/* Tuiles plus compactes quand le bandeau « À suivre » est affiché */
+.tvplay .tvcourts .court { padding: 1.2vh 1.2vw 1.6vh; display: flex; flex-direction: column; }
+.tvplay .tvcourts .court .halves { flex: 1; align-items: center; margin-top: .2vh; }
+.tvplay .tvcourts .court .half .tn { font-size: 2.9vh; min-height: 0; }
+.tvplay .tvcourts .court .half .pts { font-size: 6.8vh; line-height: .95; }
+.tvplay .tvcourts .court .cqr { width: 7.5vh; min-width: 0; bottom: 1vh; right: 1vw; }
+.tvplay .tvcourts .court .halves::after { display: none; }

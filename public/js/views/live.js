@@ -2,7 +2,7 @@ import { store } from '../store.js';
 import { netBadge } from './shell.js';
 import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, qrSvg, clubMark, $ } from '../ui.js';
 import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS, rankingSuspense } from '../engine.js';
-import { courtsInPlay, courtTile, hcap, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
+import { courtsInPlay, courtTile, focusSlot, hcap, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
 import { charityOf, charityShown } from './bar.js';
 import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } from '../rules.js';
@@ -14,7 +14,11 @@ let rotTimer = null;
 export async function view(ctx) {
   const { t } = ctx;
   const only = ctx.route.query.terrain;
-  const courts = only ? t.courts.filter((c) => c.id === only) : courtsInPlay(ctx);
+  const fs = focusSlot(t);
+  const fsMatches = fs == null ? [] : t.matches.filter((m) => m.slot === fs && m.status !== 'bye' && !ctx.resolved?.[m.id]?.skip);
+  const fsLive = fsMatches.some((m) => m.status === 'live' || m.status === 'done');
+  const used = new Set(fsMatches.map((m) => m.courtId));
+  const courts = only ? t.courts.filter((c) => c.id === only) : fs != null && used.size ? t.courts.filter((c) => c.active !== false && used.has(c.id)) : courtsInPlay(ctx);
   const panels = buildPanels(ctx);
   const p = panels[panelIdx % panels.length];
   const ch = charityShown(t) ? charityOf(t) : null;
@@ -35,7 +39,11 @@ export async function view(ctx) {
         ${ch ? html`<div style="min-width:26vw"><div style="font-size:1.8vh;opacity:.75">${t.charity.label}${ch.goal ? ` · objectif ${euros(ch.goal)}` : ''}${ch.pledgeOn ? ` · ${ch.points} points = ${euros(ch.pledge)}` : ''}</div><div class="num" style="font-size:4.4vh;color:var(--ball)">${euros(ch.total)}</div>${ch.goal ? html`<div class="places"><i style="width:${ch.pct}%"></i></div>` : ''}</div>` : ''}
         ${rotClock(t)}<span class="clock" data-clock></span><span class="tvstatus">${netBadge()}${soundButton('tvsound')}</span></header>
       <div class="tvmain" style="${only ? 'grid-template-columns:1fr' : ''}">
-        <section class="tvcourts" aria-label="Terrains">${courts.map((c) => courtTile(ctx, c, { big: true, qr: c.token || t.openScoring ? `${store.baseUrl()}#/court/${t.id}/${c.id}${c.token ? `?k=${c.token}` : ''}` : '' }))}</section>
+        <section class="tvplay" aria-label="Terrains">
+          ${fs != null && !only ? html`<div class="tvsect ${fsLive ? 'now' : 'soon'}"><b>${fsLive ? 'En cours' : 'Prochaine rotation'}</b><span>${slotTitle(t, fs)}</span><span class="num">${slotTime(t, fs)}</span>${fsLive ? html`<span class="tvsect-n">${fsMatches.filter((m) => m.status === 'done').length}/${fsMatches.length} terminés</span>` : ''}</div>` : ''}
+          <div class="tvcourts">${courts.map((c) => courtTile(ctx, c, { big: true, slot: only ? null : fs, qr: c.token || t.openScoring ? `${store.baseUrl()}#/court/${t.id}/${c.id}${c.token ? `?k=${c.token}` : ''}` : '' }))}</div>
+          ${only ? '' : nextBand(ctx, fs, fsLive)}
+        </section>
         ${only ? '' : html`<section class="tvside fade-in" aria-live="polite"><h2>${p.title}</h2><div style="flex:1;min-height:0;overflow:hidden">${p.body}</div>
           <div class="row" style="gap:1.6vw;margin-top:1.2vh;align-items:center;flex-wrap:nowrap;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1.2vh 1.2vw"><div style="width:19vh;flex:none">${qrSvg(portal)}</div><div style="font-size:2.3vh;line-height:1.3;flex:1;min-width:0"><b style="font-size:2.8vh;font-family:var(--display)">Vos matchs sur votre téléphone</b><br>Scannez, puis « Je suis une équipe »</div></div></section>`}
       </div>
@@ -152,9 +160,9 @@ function rotClock(t) {
 }
 
 /** Les prochaines rotations (2 au plus) : terrain, équipes, arbitre. Vide s'il n'y a plus de match à venir. */
-function upcomingBody(ctx, nSlots = 2) {
+function upcomingBody(ctx, nSlots = 2, after = -1) {
   const { t, resolved } = ctx;
-  const up = t.matches.filter((m) => m.status === 'scheduled').sort((a, b) => a.slot - b.slot);
+  const up = t.matches.filter((m) => m.status === 'scheduled' && m.slot > after).sort((a, b) => a.slot - b.slot);
   if (!up.length) return '';
   const slots = [...new Set(up.map((m) => m.slot))].slice(0, nSlots);
   return html`${slots.map((sl) => html`<div class="upblock"><div class="uprot"><b>${slotTitle(t, sl)}</b><span class="num">${slotTime(t, sl)}</span></div>
@@ -162,6 +170,19 @@ function upcomingBody(ctx, nSlots = 2) {
         const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId);
         return html`<div class="up2"><span class="ccourt" style="--c:${c?.color}">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span><span><b>${s.nameA}</b> – <b>${s.nameB}</b>${s.referee ? html`<br><small style="opacity:.65">Arbitre : ${teamName(t, s.referee)}</small>` : ''}</span></div>`;
       })}</div>`)}`;
+}
+
+/** Bandeau « À suivre » : la rotation d'après, bien séparée des matchs en cours. */
+function nextBand(ctx, fs, fsLive) {
+  const { t, resolved } = ctx;
+  if (fs == null) return '';
+  const slots = [...new Set(t.matches.filter((m) => m.slot != null && m.status === 'scheduled').map((m) => m.slot))].sort((a, b) => a - b);
+  const nx = slots.find((s) => (fsLive ? s > fs : s > fs));
+  if (nx == null) return '';
+  const ms = t.matches.filter((m) => m.slot === nx && m.status === 'scheduled' && !resolved?.[m.id]?.skip)
+    .sort((a, b) => t.courts.findIndex((c) => c.id === a.courtId) - t.courts.findIndex((c) => c.id === b.courtId));
+  return html`<div class="tvnext"><div class="tvsect soon"><b>À suivre</b><span>${slotTitle(t, nx)}</span><span class="num">${slotTime(t, nx)}</span></div>
+    <div class="tvnext-list">${ms.map((m) => { const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId); return html`<div class="tvnext-row" style="--c:${c?.color}"><span class="tvnext-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span><span class="tvnext-teams"><b>${s.nameA}</b> – <b>${s.nameB}</b></span>${s.referee ? html`<span class="tvnext-ref">Arb. ${teamName(t, s.referee)}</span>` : ''}</div>`; })}</div></div>`;
 }
 
 function buildPanels(ctx) {
@@ -172,8 +193,11 @@ function buildPanels(ctx) {
   if (secret) out.push({ title: 'Classement', body: html`<div class="tvsecret"><div style="font-size:12vh;line-height:1">🤫</div><p style="font-size:3.4vh;margin:2vh 0 1vh"><b>Le classement est secret</b></p><p style="font-size:2.3vh;opacity:.8;margin:0">Suspense jusqu’à l’annonce des résultats. Tout se joue maintenant !</p></div>` });
   if (podium.length) out.push({ title: 'Podium', body: html`<div style="display:grid;gap:2vh;margin-top:2vh">${podium.map((id, i) => html`<div style="display:flex;gap:1.5vw;align-items:center"><span style="font-size:7vh">${['🥇', '🥈', '🥉'][i]}</span><span class="num" style="font-size:5vh">${teamName(t, id)}</span></div>`)}</div>` });
 
-  const upBody = upcomingBody(ctx);
-  const upPanel = upBody ? { title: 'Prochains matchs', body: upBody, up: true } : null;
+  // le bandeau sous les terrains montre déjà la rotation suivante : ce panneau montre celles d'après
+  const fs = focusSlot(t);
+  const shown = fs == null ? -1 : Math.max(fs, ...t.matches.filter((m) => m.status === 'scheduled' && m.slot > fs).map((m) => m.slot).sort((a, b) => a - b).slice(0, 1));
+  const upBody = upcomingBody(ctx, 2, shown);
+  const upPanel = upBody ? { title: 'Ensuite', body: upBody, up: true } : null;
 
   for (const [L, rows] of Object.entries(secret ? {} : standings)) {
     if (!rows.some((r) => r.played)) continue;
@@ -197,6 +221,6 @@ function buildPanels(ctx) {
   out.push({ title: 'Comment ça marche ?', body: html`<ol class="wsteps" style="font-size:2.1vh">${steps.map((s) => html`<li><b>${s.title}</b><span>${s.text}</span></li>`)}</ol>` });
   if (!upPanel && !out.length) out.push({ title: 'Bienvenue', body: html`<p style="font-size:2.4vh">Le tournoi commence à ${t.startTime}.</p>` });
   if (!upPanel) return out;
-  // les prochains matchs reviennent un panneau sur deux : c'est ce que les joueurs cherchent
-  return out.length ? out.flatMap((x) => [upPanel, x]) : [upPanel];
+  // la rotation suivante est toujours visible sous les terrains : le panneau « prochains matchs » revient moins souvent
+  return out.length ? [upPanel, ...out] : [upPanel];
 }

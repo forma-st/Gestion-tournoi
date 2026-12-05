@@ -2,10 +2,10 @@
 // Chaque fichier a son empreinte (FILES) : à la publication d'une nouvelle version, seuls les fichiers
 // modifiés sont retéléchargés ; les autres sont repris de la version précédente gardée sur l'appareil.
 // FILES et VERSION sont recalculés par « npm run version » (et vérifiés par « npm test »).
-const VERSION = '3d88b5965237';
+const VERSION = '1a06f984ed54';
 const FILES = {
   'index.html': 'd5e92ce1f64d',
-  'css/app.css': 'afd720653fae',
+  'css/app.css': 'd45bbbca318a',
   'fonts/barlow-condensed-latin-600-normal.woff2': '215a93c696f4',
   'fonts/barlow-condensed-latin-700-normal.woff2': '3787a5a41917',
   'fonts/barlow-condensed-latin-800-normal.woff2': '2515494e8cc2',
@@ -14,21 +14,21 @@ const FILES = {
   'fonts/barlow-latin-600-normal.woff2': '4b52ddd4836b',
   'icons/icon-192.png': '754c32c719a8',
   'icons/icon.svg': '6c1046e37ff0',
-  'js/app.js': '2902b18775ce',
+  'js/app.js': 'c154dab670b1',
   'js/club.js': '6600b2907b35',
   'js/demo.js': '82ff1e68b7cf',
   'js/engine.js': '42440ff20693',
   'js/money.js': '2bfaad7cf0be',
   'js/rules.js': '009476ccb298',
-  'js/sound.js': '5e099fd9b3ae',
+  'js/sound.js': '22d383b418b8',
   'js/store.js': '4442924dc9a8',
   'js/time.js': '429429d4c429',
   'js/ui.js': '5d276ec77091',
   'js/views/admin.js': '456eabcbf4b1',
   'js/views/bar.js': 'fc800e7a6597',
-  'js/views/components.js': '5b6cba2133b7',
+  'js/views/components.js': 'a82adb09ecd7',
   'js/views/home.js': '95e80a58e79c',
-  'js/views/live.js': '8e444ec6d24b',
+  'js/views/live.js': '7611e8249f16',
   'js/views/portal.js': 'a7e4b7a99eff',
   'js/views/print.js': 'f6849883b64c',
   'js/views/promo.js': '896a28ca27cd',
