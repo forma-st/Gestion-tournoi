@@ -110,3 +110,27 @@ test('caisse : corriger le moyen de paiement après encaissement (tracé, sans t
   assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', cancel: 'f1', items: [] })).status, 200);
   assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', fix: 'f1', method: 'cash', items: [] })).status, 409, 'vente annulée');
 });
+
+test('formule : prix de la formule, choix contrôlés, stock et coût de chaque produit choisi', async () => {
+  const t0 = buildSchedule(buildDemo('multisport'));
+  const [p1, p2, p3] = t0.buvette;
+  t0.id = 'acc-form'; t0.buvettePin = '7319';
+  p1.stock = 10; p2.stock = 10; t0.sales = [];
+  t0.formulas = [{ id: 'menu', name: 'Menu', price: 5, active: true, steps: [{ label: 'Plat', pids: [p1.id] }, { label: 'Boisson', pids: [p2.id, p3.id] }] }];
+  assert.equal((await post('tournaments', t0)).status, 201);
+  const ok = { pin: '7319', method: 'cash', items: [{ formula: 'menu', parts: [p1.id, p2.id], qty: 2, price: 0.01 }] };
+  assert.equal((await post(`t/${t0.id}/sale`, { ...ok, sid: 'f1' })).status, 201);
+  assert.equal((await post(`t/${t0.id}/sale`, { ...ok, sid: 'f2', items: [{ formula: 'menu', parts: [p2.id, p2.id], qty: 1 }] })).status, 400, 'choix hors de l’étape');
+  assert.equal((await post(`t/${t0.id}/sale`, { ...ok, sid: 'f3', items: [{ formula: 'menu', parts: [p1.id], qty: 1 }] })).status, 400, 'étape manquante');
+  const doc = await read(t0.id, t0.adminPin);
+  const s = doc.sales.find((x) => x.id === 'f1');
+  assert.equal(s.total, 10, 'prix de la formule, pas celui envoyé');
+  assert.deepEqual(s.items[0].parts.map((x) => x.pid), [p1.id, p2.id]);
+  const { buvetteStats } = await import('../public/js/money.js');
+  const st = buvetteStats(doc);
+  assert.equal(st.stock.find((x) => x.id === p1.id).left, 8);
+  assert.equal(st.stock.find((x) => x.id === p2.id).left, 8);
+  assert.equal(st.revenue, 10);
+  const pub = await (await fetch(`${B}/api/t/${t0.id}`)).json();
+  assert.equal(pub.buvette.find((x) => x.id === p1.id).soldOut, false);
+});

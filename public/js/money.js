@@ -54,6 +54,48 @@ export function feesSummary(t) {
 // ------------------------------------------------------------------ buvette
 export function productById(t, id) { return (t.buvette || []).find((p) => p.id === id); }
 
+/* ---------- Formules : un prix fixe pour un choix par étape (ex. sandwich + boisson + dessert) ---------- */
+export const formulaById = (t, id) => (t.formulas || []).find((f) => f.id === id);
+export const formulaPoints = (f) => (f?.points != null && f.points !== '' ? +f.points : Math.ceil(+f?.price || 0));
+/** Formules vendables : nom, prix, et au moins une étape avec un produit en vente. */
+export const activeFormulas = (t) => (t.formulas || []).filter((f) => f.id && f.name && f.active !== false && (f.steps || []).length && f.steps.every((st) => (st.pids || []).some((id) => productById(t, id)?.active !== false && productById(t, id))));
+
+/**
+ * Ligne de vente validée côté serveur comme côté appareil : produit de la carte, ou formule avec un
+ * choix autorisé par étape. Le prix vient toujours de la carte, jamais du client.
+ */
+export function saleLine(t, it) {
+  if (!it || typeof it !== 'object') return null;
+  const qty = Math.min(99, Math.max(0, Math.floor(+it.qty || 0)));
+  if (!qty) return null;
+  if (it.formula) {
+    const f = formulaById(t, it.formula);
+    const steps = f?.steps || [];
+    const parts = Array.isArray(it.parts) ? it.parts : [];
+    if (!f || f.active === false || !steps.length || parts.length !== steps.length) return null;
+    const ps = [];
+    for (let i = 0; i < steps.length; i++) {
+      const p = productById(t, parts[i]);
+      if (!p || !(steps[i].pids || []).includes(p.id)) return null;
+      ps.push({ pid: p.id, name: p.name });
+    }
+    return { pid: `F:${f.id}`, formula: f.id, name: f.name, qty, price: +f.price || 0, parts: ps, pts: formulaPoints(f) };
+  }
+  const p = productById(t, it.pid);
+  return p ? { pid: p.id, name: p.name, qty, price: +p.price || 0, pts: productPoints(p) } : null;
+}
+
+/** Produits réellement sortis du stock : une formule consomme chacun de ses choix. */
+export function consumed(items) {
+  const out = [];
+  for (const it of items || []) {
+    if (it.parts) for (const p of it.parts) out.push({ pid: p.pid, qty: it.qty });
+    else out.push({ pid: it.pid, qty: it.qty });
+  }
+  return out;
+}
+export const lineLabel = (i) => `${i.qty > 1 ? `${i.qty} × ` : ''}${i.name}${i.parts ? ` (${i.parts.map((p) => p.name).join(', ')})` : ''}`;
+
 /** Coût de revient d'un produit : prix d'achat saisi, sinon somme de sa recette. */
 export function productCost(t, p) {
   if (p?.cost !== '' && p?.cost != null && +p.cost > 0) return +p.cost;
@@ -63,7 +105,7 @@ export function productCost(t, p) {
 /** Matières premières : consommé (ventes × recettes), reste, suggestion d'achat pour la prochaine fois. */
 export function ingredientStats(t) {
   const sold = {};
-  for (const s of (t.sales || []).filter((x) => !x.cancelled)) for (const it of s.items) sold[it.pid] = (sold[it.pid] || 0) + it.qty;
+  for (const s of (t.sales || []).filter((x) => !x.cancelled)) for (const it of consumed(s.items)) sold[it.pid] = (sold[it.pid] || 0) + it.qty;
   return (t.ingredients || []).map((ing) => {
     let used = 0;
     for (const p of t.buvette || []) for (const r of p.recipe || []) if (r.iid === ing.id) used += (sold[p.id] || 0) * (+r.qty || 0);
@@ -77,7 +119,7 @@ export function ingredientStats(t) {
 /** Bilan de la buvette : chiffre d'affaires, coût, marge, par moyen de paiement, par produit, stock. */
 export function buvetteStats(t) {
   const sales = (t.sales || []).filter((s) => !s.cancelled);
-  const byMethod = {}, byProduct = {};
+  const byMethod = {}, byProduct = {}, out = {};
   let revenue = 0, cost = 0, count = 0, offered = 0;
   for (const s of sales) {
     if (s.kind === 'topup') { // vente de carte à points : recette en euros, pas d'article
@@ -88,9 +130,9 @@ export function buvetteStats(t) {
     for (const it of s.items) {
       const p = productById(t, it.pid);
       const line = it.qty * it.price;
-      byProduct[it.pid] ??= { qty: 0, revenue: 0, name: p?.name || it.name || '?' };
+      byProduct[it.pid] ??= { qty: 0, revenue: 0, name: it.parts ? formulaById(t, it.formula)?.name || it.name : p?.name || it.name || '?', formula: !!it.parts };
       byProduct[it.pid].qty += it.qty;
-      cost += it.qty * productCost(t, p);
+      for (const c of consumed([it])) { out[c.pid] = (out[c.pid] || 0) + c.qty; cost += c.qty * productCost(t, productById(t, c.pid)); }
       count += it.qty;
       if (s.method === 'free') { offered += line; continue; }
       if (s.method === 'points') continue; // payé en points : la recette a été comptée à la vente de la carte
@@ -100,7 +142,7 @@ export function buvetteStats(t) {
     if (s.method !== 'points') byMethod[s.method] = (byMethod[s.method] || 0) + (s.method === 'free' ? 0 : s.total);
   }
   const stock = (t.buvette || []).map((p) => {
-    const sold = byProduct[p.id]?.qty || 0;
+    const sold = out[p.id] || 0; // vendus seuls ou dans une formule
     const left = p.stock == null || p.stock === '' ? null : +p.stock - sold;
     return { ...p, sold, left, low: left != null && left <= Math.max(2, Math.round((+p.stock || 0) * 0.15)) };
   });
@@ -205,10 +247,7 @@ export function cardSale(t, { code, items, sid, at, by = '' }) {
   if (sid && t.sales.some((s) => s.id === sid)) { const s = t.sales.find((x) => x.id === sid); return { card: findCard(t, s.card), pts: s.pts, duplicate: true }; }
   const card = findCard(t, code);
   if (!card) throw Object.assign(new Error('Carte inconnue : vérifiez le code'), { code: 404 });
-  const lines = (items || []).map((it) => {
-    const p = productById(t, it.pid);
-    return p && +it.qty > 0 ? { pid: p.id, name: p.name, qty: Math.min(99, Math.floor(+it.qty)), price: +p.price || 0, pts: productPoints(p) } : null;
-  }).filter(Boolean);
+  const lines = (Array.isArray(items) ? items : []).slice(0, 50).map((it) => saleLine(t, it)).filter(Boolean);
   if (!lines.length) throw Object.assign(new Error('Panier vide'), { code: 400 });
   const pts = lines.reduce((a, l) => a + l.qty * l.pts, 0);
   if (card.balance < pts) throw Object.assign(new Error(`Solde insuffisant : ${card.balance} pt${card.balance > 1 ? 's' : ''} sur la carte, il en faut ${pts}`), { code: 409, balance: card.balance });
@@ -272,7 +311,7 @@ export function barLog(t, limit = 400) {
   const ops = all.slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limit).map((s) => ({
     id: s.id, at: s.at, method: s.method, by: s.by || '', cancelled: !!s.cancelled, fixed: s.fixes?.length ? s.fixes.at(-1).from : undefined,
     total: s.method === 'points' ? 0 : +s.total || 0, pts: s.method === 'points' ? +s.pts || 0 : 0,
-    label: s.kind === 'topup' ? `Carte ${s.card} : +${s.points} pts${s.name ? ` (${s.name})` : ''}` : (s.items || []).map((i) => `${i.qty > 1 ? `${i.qty} × ` : ''}${i.name}`).join(', ') + (s.method === 'points' && s.card ? ` · carte ${s.card}` : ''),
+    label: s.kind === 'topup' ? `Carte ${s.card} : +${s.points} pts${s.name ? ` (${s.name})` : ''}` : (s.items || []).map(lineLabel).join(', ') + (s.method === 'points' && s.card ? ` · carte ${s.card}` : ''),
   }));
   return {
     total: st.revenue,

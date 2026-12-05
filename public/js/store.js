@@ -1,5 +1,5 @@
 import { clock } from './time.js';
-import { issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog } from './money.js';
+import { issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog, saleLine } from './money.js';
 import { freshPin, dedupePins } from './engine.js';
 // Couche de données : serveur (temps réel, multi-appareils) ou local (navigateur seul, hors-ligne).
 // La même interface dans les deux cas. En mode serveur, les saisies de score faites hors réseau
@@ -290,7 +290,7 @@ export const store = {
       if (payload.cancel) return this.mutate(id, (t) => { cancelSale(t, payload.cancel); });
       return this.mutate(id, (t) => {
         t.sales ??= [];
-        const items = payload.items.map((it) => { if (it.pid === 'libre') return +it.price > 0 && { pid: 'libre', name: it.name || 'Montant libre', qty: 1, price: Math.round(+it.price * 100) / 100 }; const p = t.buvette.find((x) => x.id === it.pid); return p && { pid: p.id, name: p.name, qty: it.qty, price: +p.price || 0 }; }).filter(Boolean);
+        const items = payload.items.map((it) => { if (it.pid === 'libre') return +it.price > 0 && { pid: 'libre', name: it.name || 'Montant libre', qty: 1, price: Math.round(+it.price * 100) / 100 }; const l = saleLine(t, it); if (l) delete l.pts; return l; }).filter(Boolean);
         t.sales.push({ id: payload.sid, at: payload.at, items, total: Math.round(items.reduce((a, i) => a + i.qty * i.price, 0) * 100) / 100, method: payload.method, by: payload.by || '' });
       });
     }

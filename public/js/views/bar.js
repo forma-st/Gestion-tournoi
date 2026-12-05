@@ -4,7 +4,7 @@ import { html, raw, toStr, toast, modal, confirmBox, euros, plural, qrSvg, downl
 import { uid, slotTime, slotTitle } from '../engine.js';
 import { courtTile, focusSlot, startTimers } from './components.js';
 import { sides, teamName, sportOf } from '../ui.js';
-import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, MONEY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn } from '../money.js';
+import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, MONEY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn, formulaById, formulaPoints, activeFormulas, productById, consumed } from '../money.js';
 
 const CATS = ['Boissons', 'Snacks', 'Sucré', 'Salé', 'Autre'];
 const CAT_COLORS = { Boissons: '#00A6D6', Snacks: '#F2545B', Sucré: '#8E6CEF', Salé: '#FF8C42', Autre: '#3BB273' };
@@ -452,6 +452,19 @@ export function showCard(t, c, title) {
       <p class="small muted" style="margin:0">Sans téléphone : notez le code <b class="num" style="font-size:1.3rem;color:var(--ink)">${c.code}</b> sur une carte papier.</p></div>` });
 }
 
+/** Choix des produits d'une formule : un par étape (déjà coché quand il n'y a qu'une possibilité). */
+async function pickFormula(t, fid, left, inCart) {
+  const f = formulaById(t, fid);
+  if (!f) return null;
+  const avail = (id) => { const p = productById(t, id); return p && p.active !== false && (left[id] == null || left[id] > (inCart[id] || 0)); };
+  const r = await modal({
+    title: `${f.name} · ${euros(f.price)}`, ok: 'Ajouter au panier',
+    body: html`${f.steps.map((st, i) => { const opts = (st.pids || []).filter((id) => productById(t, id)); const ok = opts.filter(avail); return html`<fieldset class="fpick"><legend>${st.label || `Choix ${i + 1}`}</legend><div class="fpick-opts">${opts.map((id) => html`<label class="fopt ${avail(id) ? '' : 'off'}"><input type="radio" name="s${i}" value="${id}" required ${avail(id) ? '' : raw('disabled')} ${ok.length === 1 && ok[0] === id ? raw('checked') : ''}><span>${productById(t, id).name}${avail(id) ? '' : ' · épuisé'}</span></label>`)}</div></fieldset>`; })}`,
+  });
+  if (!r) return null;
+  return `F:${f.id}|${f.steps.map((_, i) => r[`s${i}`]).join('|')}`;
+}
+
 export async function caisseView(ctx) {
   const { t } = ctx;
   const pinKey = barPinKey(t);
@@ -467,8 +480,22 @@ export async function caisseView(ctx) {
   const prods = (t.buvette || []).filter((p) => p.id && p.name && p.active !== false);
   const st = t.sales ? buvetteStats(t) : null;
   const left = Object.fromEntries((st?.stock || []).map((p) => [p.id, p.left]));
-  const total = Object.entries(cart).reduce((a, [pid, q]) => a + q * (+prods.find((p) => p.id === pid)?.price || 0), 0);
-  const pts = Object.entries(cart).reduce((a, [pid, q]) => a + q * productPoints(prods.find((p) => p.id === pid)), 0);
+  const forms = activeFormulas(t);
+  // une ligne de panier : un produit (clé = son id) ou une formule avec ses choix (clé F:formule|choix1|choix2…)
+  const lineOf = (key) => {
+    if (key.startsWith('F:')) {
+      const [fid, ...parts] = key.slice(2).split('|');
+      const f = formulaById(t, fid);
+      return f && { name: f.name, sub: parts.map((id) => productById(t, id)?.name || '?').join(' · '), price: +f.price || 0, pts: formulaPoints(f), item: { formula: fid, parts }, parts };
+    }
+    const p = prods.find((x) => x.id === key);
+    return p && { name: p.name, price: +p.price || 0, pts: productPoints(p), item: { pid: p.id }, parts: [p.id] };
+  };
+  for (const k of Object.keys(cart)) if (!cart[k] || !lineOf(k)) delete cart[k];
+  const total = Object.entries(cart).reduce((a, [k, q]) => a + q * lineOf(k).price, 0);
+  const pts = Object.entries(cart).reduce((a, [k, q]) => a + q * lineOf(k).pts, 0);
+  const inCart = {};
+  for (const [k, q] of Object.entries(cart)) for (const pid of lineOf(k).parts) inCart[pid] = (inCart[pid] || 0) + q;
   const any = Object.values(cart).some(Boolean);
   const cats = [...new Set(prods.map((p) => p.category || 'Autre'))];
   const recent = (lg?.ops || []).filter((s) => !s.cancelled).slice(0, 5);
@@ -480,11 +507,14 @@ export async function caisseView(ctx) {
       ${store.pending.filter((p) => p.kind === 'sale').length ? html`<span class="net off"><i></i>${store.pending.filter((p) => p.kind === 'sale').length} en attente de réseau</span>` : ''}${staffNav(t, 'caisse')}</div></header>
     <main class="pos"><h1 class="sr">Caisse buvette · ${t.name}</h1>
       ${showLast ? html`<div class="lastsale pm-${lastSale.method}" role="status"><span>✓ <b class="num">${euros(lastSale.total)}</b> encaissés en <b>${PAY_METHODS[lastSale.method]}</b></span><button class="btn sm" data-fix="${lastSale.id}">Erreur ? Corriger</button></div>` : ''}
-      <section class="pos-grid">${cats.map((c) => html`<h3 class="pos-cat">${c}</h3>${prods.filter((p) => (p.category || 'Autre') === c).map((p) => {
+      <section class="pos-grid">${forms.length ? html`<h3 class="pos-cat">Formules</h3>${forms.map((f) => {
+        const n = Object.entries(cart).filter(([k]) => k.startsWith(`F:${f.id}|`)).reduce((a, [, q]) => a + q, 0);
+        return html`<button class="pos-item pos-formula" data-formula="${f.id}">${n ? html`<span class="pos-q">${n}</span>` : ''}<b>${f.name}</b><span>${cardsOn ? html`<span class="pos-pts">${formulaPoints(f)} pts</span> · ` : ''}${euros(f.price)}</span><small>${f.steps.map((st) => st.label).filter(Boolean).join(' + ')}</small></button>`;
+      })}` : ''}${cats.map((c) => html`<h3 class="pos-cat">${c}</h3>${prods.filter((p) => (p.category || 'Autre') === c).map((p) => {
         const l = left[p.id];
-        const out = l != null && l <= (cart[p.id] || 0);
+        const out = l != null && l <= (inCart[p.id] || 0);
         return html`<button class="pos-item" style="--c:${CAT_COLORS[p.category] || CAT_COLORS.Autre}" data-add="${p.id}" ${out ? raw('disabled') : ''}>
-          ${cart[p.id] ? html`<span class="pos-q">${cart[p.id]}</span>` : ''}<b>${p.name}</b><span>${cardsOn ? html`<span class="pos-pts">${productPoints(p)} pt${productPoints(p) > 1 ? 's' : ''}</span> · ` : ''}${euros(p.price)}</span>${l != null ? html`<small>${out ? 'Épuisé' : `Reste ${l - (cart[p.id] || 0)}`}</small>` : ''}</button>`;
+          ${cart[p.id] ? html`<span class="pos-q">${cart[p.id]}</span>` : ''}<b>${p.name}</b><span>${cardsOn ? html`<span class="pos-pts">${productPoints(p)} pt${productPoints(p) > 1 ? 's' : ''}</span> · ` : ''}${euros(p.price)}</span>${l != null ? html`<small>${out ? 'Épuisé' : `Reste ${l - (inCart[p.id] || 0)}`}</small>` : ''}</button>`;
       })}`)}<h3 class="pos-cat">Autre montant</h3><button class="pos-item pos-free" data-act="free-amount"><b>Montant libre</b><span>prix saisi à la main</span></button>${!prods.length ? html`<div class="empty">Aucun produit. Ajoutez la carte dans l’administration (onglet Buvette).</div>` : ''}</section>
       <aside class="pos-cart card">
         <button type="button" class="till" data-act="till" aria-label="Voir les totaux et l’historique de la caisse">
@@ -492,7 +522,7 @@ export async function caisseView(ctx) {
           <span><small>Espèces en caisse</small><b class="num">${lg ? euros(lg.cashExpected) : '—'}</b></span>
           <span class="till-go">Historique ›</span></button>
         <h3>Panier</h3>
-        <div class="stack" style="gap:.4rem">${Object.entries(cart).filter(([, q]) => q).map(([pid, q]) => { const p = prods.find((x) => x.id === pid); return p ? html`<div class="row between"><span>${q} × ${p.name}</span><span class="row"><b>${method === 'points' ? `${q * productPoints(p)} pt${q * productPoints(p) > 1 ? 's' : ''}` : euros(q * p.price)}</b><button class="btn danger sm icon" data-rm="${pid}" aria-label="Retirer un ${p.name}">−</button></span></div>` : ''; })}
+        <div class="stack" style="gap:.4rem">${Object.entries(cart).filter(([, q]) => q).map(([k, q]) => { const l = lineOf(k); return html`<div class="row between cartline"><span>${q} × ${l.name}${l.sub ? html`<small class="muted">${l.sub}</small>` : ''}</span><span class="row"><b>${method === 'points' ? `${q * l.pts} pt${q * l.pts > 1 ? 's' : ''}` : euros(q * l.price)}</b><button class="btn danger sm icon" data-rm="${k}" aria-label="Retirer un ${l.name}">−</button></span></div>`; })}
           ${!any ? html`<p class="muted">Touchez un produit pour l’ajouter.</p>` : ''}</div>
         <div class="row between" style="border-top:1.5px solid var(--line);padding-top:.6rem"><span>Total</span><span class="num" style="font-size:2.4rem">${method === 'points' ? `${pts} pt${pts > 1 ? 's' : ''}` : euros(total)}</span></div>
         ${cardsOn && any ? html`<p class="small muted" style="margin:-.6rem 0 0;text-align:right">soit ${method === 'points' ? euros(total) : `${pts} pts`}</p>` : ''}
@@ -513,6 +543,8 @@ export async function caisseView(ctx) {
           if (op && (await fixPaymentFlow(ctx, pin, op))) ctx.rerender();
           return;
         }
+        const fo = e.target.closest('[data-formula]');
+        if (fo) { const key = await pickFormula(t, fo.dataset.formula, left, inCart); if (key) { cart[key] = (cart[key] || 0) + 1; navigator.vibrate?.(10); ctx.repaint(); } return; }
         if (add) { cart[add.dataset.add] = (cart[add.dataset.add] || 0) + 1; navigator.vibrate?.(10); ctx.repaint(); }
         if (rm) { cart[rm.dataset.rm] = Math.max(0, (cart[rm.dataset.rm] || 0) - 1); ctx.repaint(); }
         if (m) { method = m.dataset.method; ctx.repaint(); }
@@ -530,7 +562,7 @@ export async function caisseView(ctx) {
           try { await store.sale(t.id, { cancel: cancel.dataset.cancel, items: [] }, pin); toast('Opération annulée'); barlog.at = 0; ctx.rerender(); } catch (err) { toast(err.message, 'err'); }
         }
         if (act?.dataset.act === 'pay') {
-          const items = Object.entries(cart).filter(([, q]) => q).map(([pid, qty]) => ({ pid, qty }));
+          const items = Object.entries(cart).filter(([, q]) => q).map(([k, qty]) => ({ ...lineOf(k).item, qty }));
           if (!items.length) return;
           if (method === 'points') {
             const code = await askCard(t, { title: 'Paiement par carte à points', total: `${pts} pts` });
@@ -625,6 +657,7 @@ export function adminBuvette(ctx) {
         <td class="n">${s.sold || 0}</td><td class="n" style="${s.low ? 'color:var(--loss);font-weight:700' : ''}">${s.left ?? '∞'}</td><td class="n">${euros(st.top.find((x) => x.pid === p.id)?.revenue || 0)}</td>${t.lastYear ? html`<td class="n muted">${t.lastYear.sold?.[p.id] ?? '—'}</td>` : ''}
         <td><input type="checkbox" data-path="buvette.${i}.active" ${p.active !== false ? raw('checked') : ''} aria-label="${p.name} en vente"></td>
         <td><div class="row" style="flex-wrap:nowrap"><button class="btn ghost sm" data-act="recipe" data-i="${i}">Recette${p.recipe?.length ? ` (${p.recipe.length})` : ''}</button><button class="btn danger sm" data-act="rm-buvette" data-i="${i}" aria-label="Supprimer">✕</button></div></td></tr>`; })}</tbody></table></div>
+    ${formulasCard(t, st)}
     ${cardsCard(t)}
     ${ingredientsCard(t)}
     <div class="grid2">
@@ -643,6 +676,19 @@ export function adminBuvette(ctx) {
   </div>`;
 }
 
+function formulasCard(t, st) {
+  const fs = t.formulas || [];
+  return html`<div class="card stack"><div class="row between"><div><h3 style="margin:0">Formules</h3><p class="hint" style="margin:0">Un prix unique pour plusieurs produits au choix, ex. sandwich + boisson + dessert. Le stock et la marge de chaque produit choisi sont décomptés.</p></div><button class="btn ghost sm" data-act="add-formula">Ajouter une formule</button></div>
+    ${fs.length ? html`<div class="tscroll"><table class="t"><thead><tr><th>Formule</th><th class="n">Prix</th>${t.pointsCards !== false ? html`<th class="n">Points</th>` : ''}<th>Composition</th><th class="n">Vendues</th><th>En vente</th><th></th></tr></thead><tbody>${fs.map((f, i) => html`<tr>
+      <td><input type="text" data-path="formulas.${i}.name" value="${f.name}" aria-label="Nom de la formule" style="min-width:130px"></td>
+      <td><input type="number" step="0.5" min="0" data-type="num" data-path="formulas.${i}.price" value="${f.price}" aria-label="Prix de ${f.name}" style="width:80px"></td>
+      ${t.pointsCards !== false ? html`<td><input type="number" step="1" min="0" data-type="nullnum" data-path="formulas.${i}.points" value="${f.points ?? ''}" placeholder="${formulaPoints({ price: f.price })}" aria-label="Points de ${f.name}" style="width:64px"></td>` : ''}
+      <td class="small">${(f.steps || []).length ? f.steps.map((s2) => html`<div><b>${s2.label || 'Choix'}</b> : ${(s2.pids || []).map((id) => productById(t, id)?.name).filter(Boolean).join(', ') || html`<span class="muted">aucun produit</span>`}</div>`) : html`<span class="muted">À composer</span>`}</td>
+      <td class="n">${st.top.find((x) => x.pid === `F:${f.id}`)?.qty || 0}</td>
+      <td><input type="checkbox" data-path="formulas.${i}.active" ${f.active !== false ? raw('checked') : ''} aria-label="${f.name} en vente"></td>
+      <td><div class="row" style="flex-wrap:nowrap"><button class="btn ghost sm" data-act="compose-formula" data-i="${i}">Composer</button><button class="btn danger sm" data-act="rm-formula" data-i="${i}" aria-label="Supprimer la formule">✕</button></div></td></tr>`)}</tbody></table></div>` : ''}</div>`;
+}
+
 function cardsCard(t) {
   const on = t.pointsCards !== false;
   const packs = t.cardPacks?.length ? t.cardPacks : DEFAULT_PACKS;
@@ -653,7 +699,7 @@ function cardsCard(t) {
     ${on ? html`
       <div class="kpis"><div class="kpi"><div class="v">${cs.count}</div><div class="l">cartes vendues${cs.blank ? ` · ${cs.blank} vierges` : ''}</div></div><div class="kpi"><div class="v">${euros(cs.money)}</div><div class="l">encaissés en cartes</div></div>
         <div class="kpi"><div class="v">${cs.used}</div><div class="l">points dépensés sur ${cs.issued}</div></div><div class="kpi"><div class="v">${cs.left}</div><div class="l">points restants sur les cartes</div></div></div>
-      <div class="stack" style="gap:.5rem"><b class="small">Formules proposées</b>
+      <div class="stack" style="gap:.5rem"><b class="small">Recharges proposées</b>
         ${packs.map((p, i) => html`<div class="row"><input type="number" min="1" step="1" data-type="num" data-path="cardPacks.${i}.price" value="${p.price}" style="width:90px" aria-label="Prix"> € =<input type="number" min="1" step="1" data-type="num" data-path="cardPacks.${i}.points" value="${p.points}" style="width:90px" aria-label="Points"> points<button class="btn danger sm" data-act="rm-pack" data-i="${i}" aria-label="Supprimer">✕</button></div>`)}
         <div><button class="btn ghost sm" data-act="add-pack">Ajouter une formule</button></div></div>
       <div class="row"><button class="btn ghost" data-act="blank-cards">Préparer 30 cartes papier à imprimer</button>${(t.cards || []).some((c) => !c.ops?.length) ? html`<a class="btn ghost" href="#/print/${t.id}/cartes" target="_blank">Imprimer les cartes vierges</a>` : ''}</div>
@@ -681,7 +727,7 @@ function ingredientsCard(t) {
 export function salesCsv(t) {
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = [['Heure', 'Produits', 'Total', 'Paiement', 'Annulée']];
-  for (const s of t.sales || []) rows.push([new Date(s.at).toLocaleString('fr-FR'), s.items.map((i) => `${i.qty} × ${i.name} (${i.price} €)`).join(' + '), String(s.total).replace('.', ','), PAY_METHODS[s.method] || s.method, s.cancelled ? 'oui' : '']);
+  for (const s of t.sales || []) rows.push([new Date(s.at).toLocaleString('fr-FR'), s.items.map((i) => `${i.qty} × ${i.name}${i.parts ? ` [${i.parts.map((p) => p.name).join(', ')}]` : ''} (${i.price} €)`).join(' + '), String(s.total).replace('.', ','), PAY_METHODS[s.method] || s.method, s.cancelled ? 'oui' : '']);
   return '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
 }
 
@@ -733,6 +779,21 @@ export function adminCagnotte(ctx) {
 }
 
 /** Actions admin buvette/cagnotte ; renvoie true si gérée. */
+/** Composition d'une formule : pour chaque étape, les produits au choix. Renvoie les étapes, ou null si annulé. */
+async function composeFormula(t, f) {
+  const prods = (t.buvette || []).filter((p) => p.id && p.name);
+  if (!prods.length) { toast('Ajoutez d’abord des produits à la carte', 'err'); return null; }
+  const steps = [...(f.steps || []), { label: '', pids: [] }].slice(0, 5);
+  const r = await modal({ title: `Composer : ${f.name || 'formule'}`, wide: true, ok: 'Enregistrer',
+    body: html`<p class="hint" style="margin:0">Pour chaque étape, cochez les produits au choix. Une étape sans produit coché est ignorée.</p>
+      ${steps.map((s2, k) => html`<fieldset class="fpick"><legend><input type="text" name="l${k}" value="${s2.label}" placeholder="${k === steps.length - 1 ? 'Autre étape (facultatif)' : 'Nom de l’étape'}" maxlength="30" aria-label="Nom de l’étape ${k + 1}"></legend>
+        <div class="fpick-opts">${prods.map((p) => html`<label class="fopt"><input type="checkbox" name="p${k}_${p.id}" ${(s2.pids || []).includes(p.id) ? raw('checked') : ''}><span>${p.name}</span></label>`)}</div></fieldset>`)}` });
+  if (!r) return null;
+  const out = steps.map((_, k) => ({ label: String(r[`l${k}`] || '').trim(), pids: prods.filter((p) => r[`p${k}_${p.id}`]).map((p) => p.id) })).filter((s2) => s2.pids.length);
+  if (!out.length) { toast('Cochez au moins un produit', 'err'); return null; }
+  return out;
+}
+
 export async function barActions(ctx, act, b, save) {
   const { t } = ctx;
   const did = b.closest('[data-don]')?.dataset.don;
@@ -745,6 +806,24 @@ export async function barActions(ctx, act, b, save) {
     case 'blank-cards':
       try { await store.card(t.id, 'blank', { n: 30 }); toast('30 cartes prêtes : imprimez-les', 'ok'); location.hash = `#/print/${t.id}/cartes`; } catch (e) { toast(e.message, 'err'); }
       return true;
+    case 'add-formula': {
+      const nf = { id: uid(5), name: 'Menu', price: 6, points: null, active: true, steps: [{ label: 'Plat', pids: [] }, { label: 'Boisson', pids: [] }, { label: 'Dessert', pids: [] }] };
+      const steps = await composeFormula(t, nf);
+      if (!steps) return true;
+      await save((d) => { (d.formulas ??= []).push({ ...nf, steps }); }, 'Formule ajoutée : donnez-lui un nom et un prix');
+      return true;
+    }
+    case 'rm-formula':
+      if (!(await confirmBox('Supprimer cette formule ?', 'Les ventes déjà faites restent dans le bilan.', 'Supprimer'))) return true;
+      await save((d) => { d.formulas.splice(+b.dataset.i, 1); }); return true;
+    case 'compose-formula': {
+      const i = +b.dataset.i;
+      const f = t.formulas?.[i];
+      const steps = f && (await composeFormula(t, f));
+      if (!steps) return true;
+      await save((d) => { if (d.formulas?.[i]) d.formulas[i].steps = steps; }, 'Formule enregistrée');
+      return true;
+    }
     case 'add-ing': await save((d) => { (d.ingredients ??= []).push({ id: uid(5), name: '', unit: 'pièce', bought: null, price: 0 }); }); return true;
     case 'rm-ing': await save((d) => { d.ingredients.splice(+b.dataset.i, 1); }); return true;
     case 'export-ing': {
@@ -775,9 +854,10 @@ export async function barActions(ctx, act, b, save) {
       if (!src) return true;
       const ist = ingredientStats(src);
       const sold = {};
-      for (const sx of (src.sales || []).filter((x) => !x.cancelled)) for (const it of sx.items) sold[it.pid] = (sold[it.pid] || 0) + it.qty;
+      for (const sx of (src.sales || []).filter((x) => !x.cancelled)) for (const it of consumed(sx.items)) sold[it.pid] = (sold[it.pid] || 0) + it.qty;
       await save((d) => {
         d.buvette = structuredClone(src.buvette || []).map((p) => ({ ...p, stock: null }));
+        d.formulas = structuredClone(src.formulas || []);
         d.ingredients = structuredClone(src.ingredients || []).map((x) => ({ ...x, bought: ist.find((y) => y.id === x.id)?.suggest ?? null }));
         d.lastYear = { label: (src.date || '').slice(0, 4) || 'Avant', name: src.name, sold, consumed: Object.fromEntries(ist.map((x) => [x.id, x.used])) };
       }, 'Buvette reprise : quantités d’achat pré-remplies');

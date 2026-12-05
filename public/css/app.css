@@ -810,3 +810,20 @@ body.kiosk .stickyact .btn { max-width: 420px; min-height: 64px; font-size: 1.25
 .btn.pulse { animation: finishPulse 1.2s ease-in-out infinite; }
 @keyframes finishPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(229, 72, 77, .55); } 50% { box-shadow: 0 0 0 10px rgba(229, 72, 77, 0); } }
 @media (prefers-reduced-motion: reduce) { .btn.pulse { animation: none; outline: 3px solid #E5484D; } }
+
+/* ---------- Formules ---------- */
+.pos-formula { --c: #1B1D3A; background: linear-gradient(160deg, #1B1D3A, #2C3270); color: #fff; }
+.pos-formula span, .pos-formula small { color: rgba(255, 255, 255, .82); }
+.pos-formula .pos-pts { color: var(--ball); }
+.cartline > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.cartline small { font-size: .78rem; line-height: 1.2; }
+.fpick { border: 1.5px solid var(--line); border-radius: var(--r-sm); padding: .5rem .7rem .7rem; margin: .7rem 0 0; }
+.fpick legend { font-family: var(--display); font-weight: 700; font-size: 1.05rem; padding: 0 .3rem; }
+.fpick legend input { font: inherit; border: 0; border-bottom: 1.5px dashed var(--line); background: transparent; padding: .1rem .2rem; }
+.fpick-opts { display: flex; flex-wrap: wrap; gap: .4rem; }
+.fopt { position: relative; }
+.fopt input { position: absolute; opacity: 0; inset: 0; }
+.fopt span { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .9rem; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; cursor: pointer; font-weight: 600; }
+.fopt input:checked + span { background: var(--court); border-color: var(--court); color: #fff; }
+.fopt input:focus-visible + span { outline: 3px solid var(--court); outline-offset: 2px; }
+.fopt.off span { opacity: .45; text-decoration: line-through; cursor: not-allowed; }

@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { pickStorage } from './storage.js';
-import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog } from './public/js/money.js';
+import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog, saleLine, consumed } from './public/js/money.js';
 import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -134,7 +134,7 @@ function publicView(t) {
     sales: undefined,
     cards: undefined,
     cashFund: undefined,
-    buvette: (t.buvette || []).map((p) => ({ id: p.id, name: p.name, price: p.price, points: p.points, category: p.category, active: p.active, soldOut: p.stock != null && p.stock !== '' && (+p.stock - (t.sales || []).filter((x) => !x.cancelled).reduce((a, x) => a + x.items.filter((i) => i.pid === p.id).reduce((b, i) => b + i.qty, 0), 0)) <= 0 })),
+    buvette: (t.buvette || []).map((p) => ({ id: p.id, name: p.name, price: p.price, points: p.points, category: p.category, active: p.active, soldOut: p.stock != null && p.stock !== '' && (+p.stock - (t.sales || []).filter((x) => !x.cancelled).reduce((a, x) => a + consumed(x.items).filter((i) => i.pid === p.id).reduce((b, i) => b + i.qty, 0), 0)) <= 0 })),
     charity: t.charity ? { ...t.charity, donations: (t.charity.donations || []).filter((d) => d.validated).map((d) => ({ id: d.id, name: d.anonymous ? 'Anonyme' : d.name, amount: d.amount, message: d.message, at: d.at, validated: true })) } : t.charity,
     _charity: t.charity?.enabled ? charityTotals(t) : null,
     teams: t.teams.map((x) => ({ id: x.id, name: x.name, status: x.status, color: x.color, players: x.players, captain: x.captain ? x.captain.split(' ')[0] : '', checkedIn: x.checkedIn, seed: x.seed, ...(x.handicap ? { handicap: x.handicap, handicapReason: x.handicapReason || '' } : {}) })),
@@ -582,8 +582,9 @@ async function api(req, res, url) {
     const items = (Array.isArray(b.items) ? b.items : []).slice(0, 50).map((it) => {
       // montant libre (article hors carte, encaissement à l'accueil) : prix saisi à la main
       if (it?.pid === 'libre') { const price = Math.round((+it.price || 0) * 100) / 100; return price > 0 && price <= 2000 ? { pid: 'libre', name: str(it.name, 60) || 'Montant libre', qty: 1, price } : null; }
-      const p = (t.buvette || []).find((x) => x.id === it.pid);
-      return p && +it.qty > 0 ? { pid: p.id, name: p.name, qty: Math.min(99, Math.floor(+it.qty)), price: +p.price || 0 } : null;
+      const l = saleLine(t, it);
+      if (l) delete l.pts;
+      return l;
     }).filter(Boolean);
     if (!items.length) return send(res, 400, { error: 'Panier vide' });
     const total = Math.round(items.reduce((a, i) => a + i.qty * i.price, 0) * 100) / 100;
