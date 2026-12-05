@@ -1,7 +1,9 @@
 // Buvette (caisse tactile + gestion) et cagnotte solidaire.
 import { store } from '../store.js';
 import { html, raw, toStr, toast, modal, confirmBox, euros, plural, qrSvg, download, logo, clubMark, safeUrl, $ } from '../ui.js';
-import { uid, slotTime } from '../engine.js';
+import { uid, slotTime, slotTitle } from '../engine.js';
+import { courtTile, focusSlot, startTimers } from './components.js';
+import { sides, teamName, sportOf } from '../ui.js';
 import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn } from '../money.js';
 
 const CATS = ['Boissons', 'Snacks', 'Sucré', 'Salé', 'Autre'];
@@ -85,16 +87,16 @@ export async function declareDonation(t) {
 
 // ------------------------------------------------------------------ connexion buvette / accueil
 const barPinKey = (t) => `rot:barpin:${t.id}`;
-const staffNav = (t, on) => html`<nav class="seg staffnav" aria-label="Écrans bénévoles"><a href="#/accueil/${t.id}" class="${on === 'accueil' ? 'on' : ''}" ${on === 'accueil' ? raw('aria-current="page"') : ''}>Accueil</a><a href="#/caisse/${t.id}" class="${on === 'caisse' ? 'on' : ''}" ${on === 'caisse' ? raw('aria-current="page"') : ''}>Caisse</a></nav>`;
+const staffNav = (t, on) => html`<nav class="seg staffnav" aria-label="Écrans bénévoles"><a href="#/accueil/${t.id}" class="${on === 'accueil' ? 'on' : ''}" ${on === 'accueil' ? raw('aria-current="page"') : ''}>Accueil</a><a href="#/caisse/${t.id}" class="${on === 'caisse' ? 'on' : ''}" ${on === 'caisse' ? raw('aria-current="page"') : ''}>Caisse</a><a href="#/rotations/${t.id}" class="${on === 'matchs' ? 'on' : ''}" ${on === 'matchs' ? raw('aria-current="page"') : ''}>Matchs</a></nav>`;
 
 /** Écran de connexion commun : le même code (buvette ou bénévole) ouvre la caisse et l'accueil des équipes. */
 function barLogin(ctx, kind) {
   const { t } = ctx;
-  const what = kind === 'accueil' ? 'l’accueil des équipes' : 'la caisse';
+  const what = kind === 'accueil' ? 'l’accueil des équipes' : kind === 'matchs' ? 'le suivi des matchs' : 'la caisse';
   return {
-    title: kind === 'accueil' ? 'Accueil des équipes' : 'Caisse buvette',
-    html: html`<header class="topbar"><div class="in"><a class="brand" href="#/t/${t.id}">${logo}<span>${kind === 'accueil' ? 'Accueil' : 'Buvette'}</span></a><span class="tname">${t.name}</span></div></header>
-      <main class="wrap narrow"><form class="card stack" id="barlogin" style="max-width:420px;margin:2rem auto"><h1 style="margin:0;font-size:1.6rem">Ouvrir ${what}</h1><p style="margin:0;font-weight:600">${t.name}</p><p class="muted" style="margin:0">Saisissez le code buvette ou bénévole donné par l’organisation. Il ouvre aussi ${kind === 'accueil' ? 'la caisse' : 'l’accueil des équipes'} sur cet appareil.</p>
+    title: kind === 'accueil' ? 'Accueil des équipes' : kind === 'matchs' ? 'Matchs · bénévoles' : 'Caisse buvette',
+    html: html`<header class="topbar"><div class="in"><a class="brand" href="#/t/${t.id}">${logo}<span>${kind === 'accueil' ? 'Accueil' : kind === 'matchs' ? 'Matchs' : 'Buvette'}</span></a><span class="tname">${t.name}</span></div></header>
+      <main class="wrap narrow"><form class="card stack" id="barlogin" style="max-width:420px;margin:2rem auto"><h1 style="margin:0;font-size:1.6rem">Ouvrir ${what}</h1><p style="margin:0;font-weight:600">${t.name}</p><p class="muted" style="margin:0">Saisissez le code buvette ou bénévole donné par l’organisation. Il ouvre aussi la caisse, l’accueil des équipes et le suivi des matchs sur cet appareil.</p>
         <label class="f">Code<input type="text" name="pin" inputmode="numeric" autocomplete="off" required autofocus></label><p class="small" id="loginerr" role="alert" style="margin:0;color:var(--loss)"></p><button class="btn block">Ouvrir ${what}</button>
         <a class="small" href="#/t/${t.id}">Retour au tournoi</a></form></main>`,
     mount(root) {
@@ -137,6 +139,35 @@ export async function freeAmount(t, pin, { title = 'Montant libre', label = '', 
     if (e.status === 403) sessionStorage.removeItem(barPinKey(t));
     return null;
   }
+}
+
+// ------------------------------------------------------------------ matchs en lecture seule (bénévoles)
+/** Rotation en cours, temps restant et prochains matchs, sans rien pouvoir modifier. */
+export async function rotationsView(ctx) {
+  const { t, resolved } = ctx;
+  const pin = sessionStorage.getItem(barPinKey(t)) || '';
+  const isAdmin = store.mode === 'local' || store.isAdmin(t);
+  if (!isAdmin && !pin) return barLogin(ctx, 'matchs');
+  const fs = focusSlot(t);
+  const at = (s) => t.matches.filter((m) => m.slot === s && m.status !== 'bye' && !resolved?.[m.id]?.skip);
+  const fsMs = fs == null ? [] : at(fs);
+  const started = fsMs.some((m) => m.status === 'live' || m.status === 'done');
+  const courts = t.courts.filter((c) => c.active !== false && fsMs.some((m) => m.courtId === c.id));
+  const later = [...new Set(t.matches.filter((m) => m.status === 'scheduled' && m.slot > (fs ?? -1)).map((m) => m.slot))].sort((a, b) => a - b).slice(0, 3);
+  const lastSlot = Math.max(-1, ...t.matches.filter((m) => m.slot != null && m.status !== 'bye').map((m) => m.slot));
+  const row = (m) => { const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId); return html`<li class="ro-row" style="--c:${c?.color}"><span class="ro-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span><span class="ro-teams"><b>${s.nameA}</b> – <b>${s.nameB}</b></span>${s.referee ? html`<span class="ro-ref">Arb. ${teamName(t, s.referee)}</span>` : ''}</li>`; };
+  return {
+    title: 'Matchs · bénévoles',
+    html: html`<header class="topbar"><div class="in"><a class="brand" href="#/t/${t.id}">${clubMark(t)}<span>Matchs</span></a><span class="tname">${t.name}</span><span class="spacer"></span>${staffNav(t, 'matchs')}</div></header>
+    <main class="wrap rotations"><h1 class="sr">Matchs en cours · ${t.name}</h1>
+      ${fs == null ? html`<div class="empty"><b>Plus de match prévu.</b><p class="muted">${t.matches.length ? 'Le tournoi est terminé.' : 'Le planning n’est pas encore prêt.'}</p></div>` : html`
+      <div class="ro-head"><span class="ro-tag ${started ? 'now' : ''}">${started ? 'En cours' : 'Prochaine rotation'}</span><b>${slotTitle(t, fs)}</b><span class="num">${slotTime(t, fs)}</span><span class="spacer"></span><span class="muted small">Fin prévue ${slotTime(t, lastSlot + 1)}</span></div>
+      <div class="courts-grid">${courts.map((c) => courtTile(ctx, c, { slot: fs }))}</div>
+      ${later.map((s) => html`<section class="ro-next"><div class="ro-head sm"><span class="ro-tag">À suivre</span><b>${slotTitle(t, s)}</b><span class="num">${slotTime(t, s)}</span></div><ul class="ro-list">${at(s).sort((a, b) => t.courts.findIndex((c) => c.id === a.courtId) - t.courts.findIndex((c) => c.id === b.courtId)).map(row)}</ul></section>`)}`}
+      <p class="hint" style="text-align:center;margin-top:1.5rem">Affichage seul, mis à jour en direct. Les scores se saisissent sur les terrains.</p>
+    </main>`,
+    mount(root) { this.cleanup = startTimers(root); },
+  };
 }
 
 // ------------------------------------------------------------------ accueil des équipes sur tablette

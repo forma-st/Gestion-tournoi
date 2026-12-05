@@ -752,3 +752,18 @@ body:has(main.sheet) .toasts { bottom: auto; top: calc(env(safe-area-inset-top) 
 .tvplay .tvcourts .court .half .pts { font-size: 6.8vh; line-height: .95; }
 .tvplay .tvcourts .court .cqr { width: 7.5vh; min-width: 0; bottom: 1vh; right: 1vw; }
 .tvplay .tvcourts .court .halves::after { display: none; }
+/* Matchs en lecture seule (bénévoles) */
+.rotations { padding-top: 1rem; }
+.ro-head { display: flex; align-items: baseline; gap: .7rem; flex-wrap: wrap; margin: .5rem 0 .8rem; font-size: 1.15rem; }
+.ro-head b { font-family: var(--display); font-size: 1.5rem; }
+.ro-head.sm b { font-size: 1.2rem; }
+.ro-head .num { font-weight: 700; color: var(--court); }
+.ro-tag { font-family: var(--display); text-transform: uppercase; letter-spacing: .06em; font-size: .85rem; font-weight: 700; background: var(--line); color: var(--ink); padding: .15rem .55rem; border-radius: 6px; }
+.ro-tag.now { background: #1F9D55; color: #fff; }
+.ro-next { margin-top: 1.4rem; border-top: 2px dashed var(--line); padding-top: .4rem; }
+.ro-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.ro-row { display: flex; align-items: center; gap: .7rem; background: #fff; border-radius: 10px; padding: .55rem .7rem; }
+.ro-court { flex: none; min-width: 3.6rem; background: var(--c); color: #fff; font-weight: 700; border-radius: 7px; padding: .15rem .5rem; text-align: center; }
+.ro-teams { flex: 1; min-width: 0; }
+.ro-ref { flex: none; font-size: .85rem; color: var(--muted, #6B6E85); }
+@media (max-width: 560px) { .ro-row { flex-wrap: wrap; } .ro-ref { width: 100%; padding-left: 4.3rem; } }

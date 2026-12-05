@@ -42,6 +42,7 @@ const VIEWS = {
   print: print.view,
   caisse: bar.caisseView,
   accueil: bar.accueilView,
+  rotations: bar.rotationsView,
   carte: bar.carteView,
   don: bar.donView,
 };
