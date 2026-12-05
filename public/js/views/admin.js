@@ -362,10 +362,10 @@ const PANELS = {
       ${gameRulesCard(t)}
       <div class="card stack">
         <div class="row between"><h2 style="margin:0">QR codes des feuilles de match</h2><a class="btn" href="#/print/${t.id}/qr" target="_blank">Imprimer les affiches</a></div>
-        <p class="hint">Collez une affiche au poteau de chaque terrain : en la scannant, les joueurs (ou l’arbitre) ouvrent directement la feuille du match en cours sur ce terrain et comptent les points.</p>
+        <p class="hint">Collez une affiche au poteau de chaque terrain : en la scannant, les joueurs (ou l’arbitre) ouvrent directement la feuille du match en cours sur ce terrain et comptent les points. <b>Tablette fixe :</b> ouvrez « Mode tablette » sur l’appareil posé au bord du terrain ; l’écran reste allumé, l’arbitre du match est appelé à saisir, et le match suivant s’affiche tout seul.</p>
         <div class="grid3">${t.courts.filter((c) => c.active !== false).map((c) => {
           const url = `${base}#/court/${t.id}/${c.id}?k=${c.token}`;
-          return html`<div class="qrbox card flat"><span class="pill cc" style="--c:${c.color}">${sportOf(c).icon} ${c.name}</span><div class="qr">${qrSvg(url)}</div><a class="small" href="${url}" target="_blank">Ouvrir la feuille</a></div>`;
+          return html`<div class="qrbox card flat"><span class="pill cc" style="--c:${c.color}">${sportOf(c).icon} ${c.name}</span><div class="qr">${qrSvg(url)}</div><div class="row" style="justify-content:center;gap:.3rem"><a class="small" href="${url}" target="_blank">Ouvrir la feuille</a><a class="btn ghost sm" href="${url}&kiosque=1" target="_blank" title="À ouvrir sur la tablette posée au bord du terrain : écran toujours allumé, match suivant enchaîné automatiquement">Mode tablette</a></div></div>`;
         })}</div>
       </div>
       <div class="grid2">

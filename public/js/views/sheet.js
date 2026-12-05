@@ -13,16 +13,19 @@ export async function courtView(ctx) {
   const { t, resolved } = ctx;
   const court = t.courts.find((c) => c.id === ctx.route.params[1]);
   if (ctx.route.query.k) sessionStorage.setItem(`rot:k:${court?.id}`, ctx.route.query.k);
+  if (court && ctx.route.query.kiosque) localStorage.setItem(`rot:kiosk:${t.id}:${court.id}`, ctx.route.query.kiosque === '1' ? '1' : '');
+  const kiosk = !!court && localStorage.getItem(`rot:kiosk:${t.id}:${court.id}`) === '1';
   if (!court) return { html: html`<main class="sheet"><div class="empty">Terrain introuvable.</div></main>` };
   const ms = t.matches.filter((m) => m.courtId === court.id && m.status !== 'bye').sort((a, b) => a.slot - b.slot);
   const ready = (m) => { const s = sides(t, m, resolved); return s.a && s.b && s.a !== BYE && s.b !== BYE; };
   const m = ms.find((x) => x.status === 'live') || ms.find((x) => x.status === 'scheduled' && ready(x));
   if (!m) {
     const waiting = ms.find((x) => x.status === 'scheduled');
-    return { title: court.name, html: html`<main class="sheet"><div class="court ${contrastInk(court.color)}" style="--c:${court.color}"><div class="ch"><span>${court.name}</span><span>${sportOf(court).icon} ${sportOf(court).label}</span></div><div class="idle">${waiting ? 'Le prochain match attend la fin des matchs précédents.' : 'Plus de match prévu sur ce terrain.'}</div></div>${gameRulesBox(t, court.sport, { open: true })}
-      <p style="text-align:center;margin-top:1rem"><a href="#/t/${t.id}">Voir tous les matchs et classements</a></p></main>` };
+    const ws = waiting && sides(t, waiting, resolved);
+    return { title: court.name, bodyClass: kiosk ? 'kiosk' : '', mount: kiosk ? kioskMount : undefined, html: html`<main class="sheet"><div class="court ${contrastInk(court.color)}" style="--c:${court.color}"><div class="ch"><span>${court.name}</span><span>${sportOf(court).icon} ${sportOf(court).label}</span></div><div class="idle">${waiting ? html`Le prochain match attend la fin des matchs précédents.${ws ? html`<br><b>${ws.nameA || '?'} – ${ws.nameB || '?'}</b> · ${matchTime(t, waiting)}` : ''}` : 'Plus de match prévu sur ce terrain.'}</div></div>${gameRulesBox(t, court.sport, { open: !kiosk })}
+      ${kiosk ? kioskFoot(t, court) : html`<p style="text-align:center;margin-top:1rem"><a href="#/t/${t.id}">Voir tous les matchs et classements</a></p>`}</main>` };
   }
-  return sheetFor(ctx, m, { token: sessionStorage.getItem(`rot:k:${court.id}`), court });
+  return sheetFor(ctx, m, { token: sessionStorage.getItem(`rot:k:${court.id}`), court, kiosk });
 }
 
 /** #/match/:id/:matchId?k=jeton */
@@ -34,11 +37,23 @@ export async function matchView(ctx) {
   return sheetFor(ctx, m, { token: sessionStorage.getItem(`rot:mk:${m.id}`) });
 }
 
+/* ---------- Mode tablette (kiosque) : un appareil posé au bord du terrain ---------- */
+let wakeLock = null;
+async function keepAwake() {
+  if (wakeLock && !wakeLock.released) return;
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch { wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('kiosk')) keepAwake(); });
+/** Garde l'écran allumé tant que la tablette reste sur une vue terrain en mode kiosque. */
+const releaseLater = () => setTimeout(() => { if (!document.body.classList.contains('kiosk')) { wakeLock?.release?.(); wakeLock = null; } }, 800);
+function kioskMount() { keepAwake(); this.cleanup = releaseLater; }
+const kioskFoot = (t, court) => html`<p class="kioskfoot small">Tablette du terrain ${court.name} · l’écran reste allumé · <a href="#/court/${t.id}/${court.id}?kiosque=0">Quitter le mode tablette</a></p>`;
+
 // État local de la feuille (survit aux mises à jour en direct)
 let local = null;
 let sendChain = Promise.resolve(); // envois de score faits l’un après l’autre
 
-function sheetFor(ctx, m, { token, court }) {
+function sheetFor(ctx, m, { token, court, kiosk = false }) {
   const { t, resolved } = ctx;
   court ??= t.courts.find((c) => c.id === m.courtId);
   const s = sides(t, m, resolved);
@@ -84,20 +99,25 @@ function sheetFor(ctx, m, { token, court }) {
     html: html`<main class="sheet"><h1 class="sr">Feuille de match : ${s.nameA} contre ${s.nameB}</h1>
       <div class="sheethead"><span class="pill cc" style="--c:${court?.color}">${sportOf(court).icon} ${court?.name}</span><span class="muted small">${phaseLabel(t, m)} · ${matchTime(t, m)}</span><span class="spacer"></span><span class="sheetnet">${netBadge()}</span></div>
       <div class="rules"><span>📋 ${rules}${s.referee ? html`<br><span class="muted">Arbitre : <b>${teamName(t, s.referee)}</b></span>` : ''}</span></div>
+      ${kiosk && s.referee && m.status !== 'done' ? html`<div class="kioskref"><span class="kr-tag">Arbitre</span><span><b>${teamName(t, s.referee)}</b>, à vous de tenir la tablette : touchez le score de l’équipe qui marque.</span></div>` : ''}
       ${timerBlock}
+      ${sc.mode === 'time' && allowed && m.status !== 'done' ? html`<div class="timeup-msg" hidden>Temps écoulé : vérifiez le score puis touchez « Terminer le match ».</div>` : ''}
       ${sc.mode === 'points' && sets.length > 1 ? html`<div class="setstrip">${sets.map((x, i) => html`<span class="${i === cur ? 'cur' : ''}">${x[0]}-${x[1]}</span>`)}</div>` : ''}
       <div class="scorepad">${side(L, L === 'A' ? 'a' : 'b')}${side(R, R === 'A' ? 'a' : 'b')}</div>
       <div style="margin-top:12px">${banner}</div>
       ${allowed && m.status === 'scheduled' ? html`<p class="hint" style="text-align:center;margin:.6rem 0 0">Touchez le score d’une équipe à chaque point marqué : le match démarre au premier point.</p>` : ''}
       ${allowed ? '' : html`<div class="card" style="margin-top:1rem;text-align:center"><p><b>Lecture seule.</b> Scannez le QR code du terrain ou connectez-vous avec le code de votre équipe pour saisir le score.</p><a class="btn" href="#/t/${t.id}">Se connecter au portail</a></div>`}
       ${court ? gameRulesBox(t, court.sport) : ''}
-      <div class="row sheetlinks"><button class="linkbtn small" data-act="swap">Inverser les côtés</button><a class="small" href="#/t/${t.id}">Matchs et classements</a></div>
+      <div class="row sheetlinks"><button class="linkbtn small" data-act="swap">Inverser les côtés</button>${kiosk ? '' : html`<a class="small" href="#/t/${t.id}">Matchs et classements</a>`}</div>
+      ${kiosk ? kioskFoot(t, court) : ''}
       ${allowed && m.status !== 'done' ? html`<div class="stickyact">
         <button class="btn ${matchOver ? 'ball' : ''}" data-act="finish" ${sc.mode === 'points' && !matchOver ? raw('data-early="1"') : ''} ${m.status === 'scheduled' && !(pa + pb) ? raw('disabled') : ''}>Terminer le match</button>
       </div>` : ''}
     </main>`,
     keep: () => local?.busy,
+    bodyClass: kiosk ? 'kiosk' : '',
     mount(root) {
+      if (kiosk) keepAwake();
       // Chrono (matchs au temps)
       const tick = () => {
         const el = $('[data-clock]', root);
@@ -108,13 +128,16 @@ function sheetFor(ctx, m, { token, court }) {
         const left = dur - elapsed;
         el.textContent = fmtClock(Math.max(0, left));
         el.parentElement.classList.toggle('over', left <= 0);
+        const up = left <= 0 && !!tm && m.status !== 'done';
+        const msg = $('.timeup-msg', root); if (msg) msg.hidden = !up;
+        $('[data-act="finish"]', root)?.classList.toggle('pulse', up);
         // une seule alerte par chrono, même si la page est redessinée entre-temps (à chaque point marqué)
         const key = `${m.id}:${tm?.since}`;
         if (left <= 0 && tm?.running && !alarmed.has(key)) { alarmed.add(key); navigator.vibrate?.([400, 150, 400, 150, 400]); toast('⏱ Temps écoulé !', 'ann'); }
       };
       tick();
       const h = setInterval(tick, 500);
-      this.cleanup = () => clearInterval(h);
+      this.cleanup = () => { clearInterval(h); if (kiosk) releaseLater(); };
 
       /**
        * Envoi d'un score : chaque envoi part de ce que ce téléphone a envoyé juste avant (base → sets).
@@ -176,7 +199,7 @@ function sheetFor(ctx, m, { token, court }) {
             if (m.status === 'scheduled') m.status = 'live';
             ctx.rerender(); push({}, true); break;
           }
-          case 'timer-reset': local.timer = null; alarm = false; ctx.rerender(); push({}, true); break;
+          case 'timer-reset': local.timer = null; ctx.rerender(); push({}, true); break;
           case 'finish': {
             const r = matchResult({ sets: local.sets }, sc);
             const needTie = r.winner === 'D' && m.phase === 'bracket';
