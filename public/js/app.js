@@ -200,7 +200,7 @@ let lastAnn = null;
 function announce(route, t) {
   if (!['t', 'live', 'court', 'match'].includes(route.name)) return;
   const a = t?.announcements?.at(-1);
-  if (a && a.id !== lastAnn && Date.now() - new Date(a.at).getTime() < 120000) { lastAnn = a.id; toast(`📣 ${a.text}`, 'ann'); }
+  if (a && a.id !== lastAnn && Date.now() - new Date(a.at).getTime() < 120000) { lastAnn = a.id; toast(a.text, 'ann'); }
 }
 
 export { raw };

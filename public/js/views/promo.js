@@ -6,6 +6,7 @@ import qrcode from '../../vendor/qrcode.mjs';
 import { charityCard, declareDonation } from './bar.js';
 import { LEVELS } from '../club.js';
 import { teamDue, barOption } from '../money.js';
+import { sportIcon } from '../icons.js';
 
 const placesLeft = (t) => Math.max(0, (t.registration.maxTeams || 0) - t.teams.filter((x) => x.status === 'confirmed').length);
 
@@ -38,7 +39,7 @@ export async function view(ctx) {
         <h1>${t.name}</h1>
         ${t.tagline ? html`<p style="font-size:1.25rem;max-width:32em">${t.tagline}</p>` : ''}
         <div class="promo-facts">
-          <div><b>${sports.map((s) => s.icon).join(' ')}</b><small>${sports.map((s) => s.label).join(', ')}</small></div>
+          <div><b class="sportrow">${[...new Set(t.courts.map((c) => c.sport))].map((k) => sportIcon(k))}</b><small>${sports.map((s) => s.label).join(', ')}</small></div>
           <div><b>${r.maxTeams}</b><small>équipes de ${r.minPlayers} à ${r.maxPlayers}</small></div>
           <div><b>${r.fee ? euros(r.fee) : 'Gratuit'}</b><small>${r.fee ? (r.feeMode === 'player' ? 'par joueur (minimum)' : 'par équipe') : 'participation libre'}</small></div>
           <div><b>${t.venue || '—'}</b><small>${t.address || ''}</small></div>

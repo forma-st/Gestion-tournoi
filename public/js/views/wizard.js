@@ -7,6 +7,7 @@ import { tournamentRules } from '../rules.js';
 import { shell } from './shell.js';
 import { sectionFormat, sectionRegistration, applyField, previewDay, previewCard, courtStepper, FORMATS, sportRulesBlock, applySportRule } from './settings.js';
 import { createTournament } from './home.js';
+import { sportIcon, ruleIcon } from '../icons.js';
 
 // ------------------------------------------------------------------ modèles
 export const TEMPLATES = {
@@ -69,8 +70,8 @@ const STEPS = [
     body: (t) => html`<div class="stack">
       ${courtStepper(t)}
       ${t.courts.map((c, i) => html`<div class="card flat stack" style="border-left:6px solid ${c.color};gap:.6rem">
-        <div class="row between"><input type="text" data-path="courts.${i}.name" value="${c.name}" style="max-width:220px" aria-label="Nom du terrain"><span class="hint">${SPORTS[c.sport]?.icon} ${SPORTS[c.sport]?.label}</span></div>
-        <div class="row" role="radiogroup" aria-label="Sport du ${c.name}">${Object.entries(SPORTS).map(([k, s]) => html`<label class="chip ${c.sport === k ? 'on' : ''}"><input type="radio" name="sport${i}" data-path="courts.${i}.sport" value="${k}" ${c.sport === k ? raw('checked') : ''}>${s.icon} ${s.label}</label>`)}</div>
+        <div class="row between"><input type="text" data-path="courts.${i}.name" value="${c.name}" style="max-width:220px" aria-label="Nom du terrain"><span class="hint">${sportIcon(c)} ${SPORTS[c.sport]?.label}</span></div>
+        <div class="row" role="radiogroup" aria-label="Sport du ${c.name}">${Object.entries(SPORTS).map(([k, s]) => html`<label class="chip ${c.sport === k ? 'on' : ''}"><input type="radio" name="sport${i}" data-path="courts.${i}.sport" value="${k}" ${c.sport === k ? raw('checked') : ''}>${sportIcon(k)} ${s.label}</label>`)}</div>
       </div>`)}
     </div>`,
   },
@@ -138,7 +139,7 @@ const STEPS = [
     help: html`<p>Relisez : ce sont les <b>règles qui seront affichées</b> aux joueurs sur le grand écran et dans le portail.</p><p>Après la création, ajoutez vos équipes (ou vos joueurs), puis générez le planning dans <i>Format & planning</i>.</p>`,
     body: (t) => html`<div class="stack">
       <p style="margin:0"><b>${t.name}</b> · ${fmtDate(t.date)} · ${t.startTime}${t.endTime ? `–${t.endTime}` : ''}${t.venue ? ` · ${t.venue}` : ''}</p>
-      <div class="rules-list">${tournamentRules({ ...t, matches: [] }).filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${r.icon}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div>
+      <div class="rules-list">${tournamentRules({ ...t, matches: [] }).filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${ruleIcon(r)}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div>
       <p class="hint" style="margin:0">Code organisateur de ce tournoi : <b class="num" style="font-size:1.2rem;color:var(--ink)">${t.adminPin}</b>.</p>
     </div>`,
   },

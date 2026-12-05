@@ -197,8 +197,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--court); outline:
 .tabs a:hover { background: var(--paper); }
 .tabs a.on { background: var(--ink); color: #fff; }
 .tabs a .badge { background: var(--loss); color: #fff; border-radius: 99px; font-size: .72rem; padding: 0 .4rem; }
-.kpis { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-.kpi { background: #fff; border-radius: var(--r); padding: .9rem 1rem; box-shadow: var(--shadow); }
+.kpis { display: grid; gap: 0; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); background: #fff; border-radius: var(--r); border: 1.5px solid var(--line); overflow: hidden; }
+.kpi { padding: .9rem 1.1rem; border-left: 1.5px solid var(--line); margin-left: -1.5px; border-top: 1.5px solid var(--line); margin-top: -1.5px; }
 .kpi .v { font-family: var(--display); font-size: 2.2rem; font-weight: 800; line-height: 1; }
 .kpi .l { color: var(--muted); font-size: .88rem; }
 .next-step { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; background: var(--tint); color: var(--ink); border-left: 6px solid var(--court); border-radius: var(--r); padding: 1rem 1.25rem; }
@@ -531,10 +531,14 @@ details.slotbox > summary::-webkit-details-marker { display: none; }
 details.slotbox > summary .chev { display: inline-block; transition: transform .15s; font-size: 1.1rem; opacity: .8; }
 details.slotbox[open] > summary .chev { transform: rotate(90deg); }
 details.slotbox:not([open]) > summary { margin-bottom: .3rem; }
-details.slotbox.done > summary { background: #4A4E6E; }
-details.slotbox.done > summary .slot-time { color: #D9DDF5; }
+/* rotations jouées : en retrait, le regard va sur celle en cours */
+details.slotbox.done > summary { background: transparent; color: var(--muted); border: 1.5px solid var(--line); padding-block: .35rem; }
+details.slotbox.done > summary h3 { color: var(--ink-2); font-size: 1.2rem; }
+details.slotbox.done > summary .slot-time { color: var(--muted); font-size: 1.2rem; }
+details.slotbox.done > summary .pill.ok { background: var(--win-bg); color: var(--win-ink); }
+details.slotbox.done > summary .chev { color: var(--muted); }
 details.slotbox.cur > summary { box-shadow: 0 0 0 3px var(--ball); }
-details.slotbox > summary .pill.ok { background: rgba(255, 255, 255, .2); }
+details.slotbox:not(.done) > summary .pill.ok { background: rgba(255, 255, 255, .2); }
 details.slotbox > summary .pill.live { background: #C2401F; color: #fff; }
 details.slotbox:not([open]) > summary { margin: .3rem 0; padding: .3rem .9rem; }
 details.slotbox:not([open]) > summary h3, details.slotbox:not([open]) > summary .slot-time { font-size: 1.1rem; }
@@ -827,3 +831,28 @@ body.kiosk .stickyact .btn { max-width: 420px; min-height: 64px; font-size: 1.25
 .fopt input:checked + span { background: var(--court); border-color: var(--court); color: #fff; }
 .fopt input:focus-visible + span { outline: 3px solid var(--court); outline-offset: 2px; }
 .fopt.off span { opacity: .45; text-decoration: line-through; cursor: not-allowed; }
+
+/* ---------- Pictogrammes dessinés ---------- */
+.ic { display: inline-block; width: 1.1em; height: 1.1em; vertical-align: -.2em; flex: none; }
+.ic.sport { width: 1.15em; height: 1.15em; }
+.wic .ic { width: 1em; height: 1em; vertical-align: middle; color: var(--court); }
+body.tv .wic .ic { color: var(--ball); }
+.sportrow { display: inline-flex; gap: .3em; font-size: 1.4em; }
+
+/* Podium : pastilles or, argent, bronze (plutôt que des emojis, rendus différemment sur chaque téléphone) */
+.medal { display: inline-grid; place-items: center; width: 1.9em; height: 1.9em; border-radius: 50%; font-family: var(--display); font-weight: 800; font-size: 1.3rem; color: #3B2A00; background: radial-gradient(circle at 35% 30%, #FFF3B0, #EDB72A 60%, #B88600); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .18); }
+.medal.m1 { background: radial-gradient(circle at 35% 30%, #FFF3B0, #EDB72A 60%, #B88600); }
+.medal.m2 { background: radial-gradient(circle at 35% 30%, #FFFFFF, #C9CED8 60%, #8C93A3); color: #23262F; }
+.medal.m3 { background: radial-gradient(circle at 35% 30%, #FFD9B8, #CD7F3E 60%, #8E4E1C); color: #2D1606; }
+.secretcard .secret-ic, .tvsecret-mark { display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--ink); color: var(--ball); font-family: var(--display); font-weight: 800; }
+.tvsecret-mark { font-size: 9vh; margin: 0 auto; background: rgba(255, 255, 255, .08); }
+.tvann { flex: none; background: var(--pink); color: #fff; font-family: var(--display); font-size: 2vh; padding: .5vh 1vw; border-radius: .6vh; }
+details.pastgroup { margin: .4rem 0 .2rem; }
+details.pastgroup > summary { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; list-style: none; cursor: pointer; padding: .65rem .9rem; border: 1.5px solid var(--line); border-radius: var(--r-sm); color: var(--ink-2); min-height: 48px; }
+details.pastgroup > summary::-webkit-details-marker { display: none; }
+details.pastgroup > summary .small:last-child { color: var(--court); font-weight: 600; }
+details.pastgroup > summary .chev { transition: transform .15s; color: var(--muted); }
+details.pastgroup[open] > summary .chev { transform: rotate(90deg); }
+details.pastgroup[open] > summary { margin-bottom: .4rem; }
+details.slotbox.done > summary.slot-h h3 { font-size: 1.15rem; color: var(--ink-2); }
+details.slotbox.done > summary.slot-h .slot-time { font-size: 1.15rem; }

@@ -1,6 +1,7 @@
 // Formulaires de réglages partagés entre l'assistant de création et l'administration.
 import { html, raw } from '../ui.js';
 import { SPORTS, SCORING_PRESETS, RANKING_RULES, COURT_COLORS, uid, buildSchedule, scheduleStats, slotTime, makeTeam } from '../engine.js';
+import { sportIcon } from '../icons.js';
 
 export const FORMATS = {
   roundrobin: { label: 'Championnat', desc: 'Tout le monde se rencontre. Idéal jusqu’à 8 équipes, multisport compris.', icon: '🔁' },
@@ -119,7 +120,7 @@ export function courtStepper(t) {
   const n = t.courts.length;
   return html`<div class="row" style="gap:.6rem"><span style="font-weight:600">Terrains</span>
     <div class="numstep" role="group" aria-label="Nombre de terrains"><button type="button" class="btn ghost icon" data-act="courts-dec" ${n <= 1 ? raw('disabled') : ''} aria-label="Un terrain de moins">−</button><b class="num" aria-live="polite">${n}</b><button type="button" class="btn ghost icon" data-act="courts-inc" ${n >= 12 ? raw('disabled') : ''} aria-label="Un terrain de plus">+</button></div>
-    <span class="hint">${t.courts.map((c) => SPORTS[c.sport]?.icon || '').join(' ')} · le planning et les durées se recalculent</span></div>
+    <span class="hint">${t.courts.map((c) => sportIcon(c))} · le planning et les durées se recalculent</span></div>
     ${(() => { const nT = t.teams.filter((x) => x.status === 'confirmed').length || t.registration.maxTeams; const max = Math.floor(nT / 2); return t.format.type === 'roundrobin' && n > max && nT >= 2 ? html`<p class="hint" style="margin:0;color:var(--loss)">Avec ${nT} équipes, ${max} matchs au plus en même temps : ${n - max > 1 ? `${n - max} terrains ne serviront pas` : 'un terrain ne servira pas'}.</p>` : ''; })()}`;
 }
 
@@ -171,7 +172,7 @@ export function sportRulesBlock(t, { extra = false } = {}) {
         ${sports.map((sp) => {
           const c = t.courts.find((x) => x.sport === sp);
           const sc = c.scoring || t.scoring;
-          return html`<div class="card flat stack" style="gap:.6rem"><b>${SPORTS[sp]?.icon} ${SPORTS[sp]?.label}${t.courts.filter((x) => x.sport === sp).length > 1 ? html` <span class="hint">(${t.courts.filter((x) => x.sport === sp).length} terrains)</span>` : ''}</b>
+          return html`<div class="card flat stack" style="gap:.6rem"><b>${sportIcon(sp)} ${SPORTS[sp]?.label}${t.courts.filter((x) => x.sport === sp).length > 1 ? html` <span class="hint">(${t.courts.filter((x) => x.sport === sp).length} terrains)</span>` : ''}</b>
             <div class="row" role="radiogroup">
               <label class="chip ${sc.mode === 'time' ? 'on' : ''}"><input type="radio" name="mode-${sp}" data-act="mode" data-sport="${sp}" value="time" ${sc.mode === 'time' ? raw('checked') : ''}>⏱️ Au temps</label>
               <label class="chip ${sc.mode !== 'time' ? 'on' : ''}"><input type="radio" name="mode-${sp}" data-act="mode" data-sport="${sp}" value="points" ${sc.mode !== 'time' ? raw('checked') : ''}>🔢 Aux points</label>

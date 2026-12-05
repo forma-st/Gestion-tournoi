@@ -5,6 +5,7 @@ import { matchRow, rankingsView, startTimers, standingsTable, gameRulesBox, port
 import { playedSports } from '../rules.js';
 import { charityCard, charityShown, declareDonation } from './bar.js';
 import { tournamentRules, appSteps } from '../rules.js';
+import { sportIcon, ruleIcon } from '../icons.js';
 
 const TABS = [['matchs', 'Matchs', 'list'], ['classement', 'Classement', 'trophy'], ['infos', 'Infos', 'info'], ['buvette', 'Buvette', 'cup']];
 
@@ -21,7 +22,7 @@ export async function view(ctx) {
         <div class="row between"><a href="#/t/${t.id}" class="ptitle" style="color:#fff;text-decoration:none">${t.clubLogo ? clubMark(t) : ''}<h1>${t.name}</h1></a></div>
         <div class="meta">${fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}${t.venue ? ` · ${t.venue}` : ''}</div>
         <div class="whoami">
-          ${role ? html`<span class="pill">${role.role === 'volunteer' ? '🙋 Bénévole' : role.role === 'team' ? `🏐 ${teamName(t, role.teamId)}` : `👀 Je suis ${teamName(t, role.teamId)}`}</span><button class="linkbtn" style="color:#fff" data-act="logout">Changer</button>`
+          ${role ? html`<span class="pill">${role.role === 'volunteer' ? 'Bénévole' : role.role === 'team' ? teamName(t, role.teamId) : `Je suis ${teamName(t, role.teamId)}`}</span><button class="linkbtn" style="color:#fff" data-act="logout">Changer</button>`
           : html`<button class="btn ball sm" data-act="pick-team">Je suis une équipe</button><button class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="pin">J’ai un code</button>`}
         </div>
       </header>
@@ -101,7 +102,7 @@ function matches(ctx, role) {
     const n = before(t, m);
     const opp = s.a === me ? s.nameB : s.nameA;
     return html`<div class="mycard ${isRef ? 'ref' : ''}" style="--c:${c?.color}" data-mid="${m.id}">
-      <span class="muted small">${isRef ? 'À arbitrer' : m.status === 'live' ? 'En cours' : 'Votre prochain match'} · ${matchTime(t, m)} · ${c?.name} ${sportOf(c).icon}</span>
+      <span class="muted small">${isRef ? 'À arbitrer' : m.status === 'live' ? 'En cours' : 'Votre prochain match'} · ${matchTime(t, m)} · ${c?.name} ${sportIcon(c)}</span>
       <div class="who">${isRef ? `${s.nameA} – ${s.nameB}` : `contre ${opp}`}</div>
       <div class="countdown">${m.status === 'live' ? 'C’est parti !' : n === 0 ? 'C’est à vous : rendez-vous sur le terrain' : `${plural(n, 'match')} avant le vôtre sur ce terrain`}</div>
       ${canScore ? html`<div><button class="btn ${isRef || m.status === 'live' ? 'ball' : ''}" data-act="score" style="min-height:50px">${m.status === 'live' ? 'Score en direct' : isRef ? 'Arbitrer : tenir le score' : 'Tenir le score de ce match'}</button></div>` : ''}
@@ -124,15 +125,23 @@ function matches(ctx, role) {
     ${help}
     ${me ? html`<div class="stack" style="margin-bottom:1rem">${play ? card(play, false) : html`<div class="mycard"><b>Plus de match prévu pour l’instant.</b><span class="muted">Consultez le classement ou le tableau final.</span></div>`}${ref ? card(ref, true) : ''}${myPool(ctx, me)}</div>` : ''}
     <div class="filters" role="group" aria-label="Filtrer les matchs">${Object.entries({ ...(me ? { mine: 'Mes matchs' } : {}), all: 'Tous', live: 'En cours', next: 'À venir', done: 'Terminés' }).map(([k, l]) => html`<button class="${f === k ? 'on' : ''}" data-act="filter" data-f="${k}" aria-pressed="${f === k ? 'true' : 'false'}">${l}</button>`)}</div>
-    ${Object.keys(bySlot).length ? Object.entries(bySlot).map(([s, ms]) => {
-      const head = html`<h3>${slotTitle(t, +s)}</h3><span class="slot-time">${slotTime(t, +s)}</span>`;
-      const rows = ms.map((m) => matchRow(ctx, m, { me, action }));
+    ${Object.keys(bySlot).length ? (() => {
+      const entries = Object.entries(bySlot);
       // Rotation déjà jouée alors que le tournoi continue : repliée, pour arriver tout de suite sur ce qui se passe
-      const played = ongoing && ms.every((m) => m.status === 'done' || m.status === 'bye');
-      return played
-        ? html`<details class="slotbox done"><summary class="slot-h"><span class="chev" aria-hidden="true">▸</span>${head}<span class="pill ok">✓ ${plural(ms.length, 'match joué', 'matchs joués')}</span></summary>${rows}</details>`
-        : html`<div class="slot-h">${head}</div>${rows}`;
-    }) : html`<p class="muted">Aucun match dans cette catégorie.</p>`}`;
+      const isPlayed = ([, ms]) => ongoing && ms.every((m) => m.status === 'done' || m.status === 'bye');
+      const one = ([s, ms]) => {
+        const head = html`<h3>${slotTitle(t, +s)}</h3><span class="slot-time">${slotTime(t, +s)}</span>`;
+        const rows = ms.map((m) => matchRow(ctx, m, { me, action }));
+        return isPlayed([s, ms])
+          ? html`<details class="slotbox done"><summary class="slot-h"><span class="chev" aria-hidden="true">▸</span>${head}<span class="pill ok">✓ ${plural(ms.length, 'match joué', 'matchs joués')}</span></summary>${rows}</details>`
+          : html`<div class="slot-h">${head}</div>${rows}`;
+      };
+      // plusieurs rotations jouées d'affilée en tête de liste : une seule ligne à déplier
+      let k = 0;
+      while (k < entries.length && isPlayed(entries[k])) k++;
+      const past = entries.slice(0, k), rest = entries.slice(k);
+      return html`${past.length > 1 ? html`<details class="pastgroup"><summary><span class="chev" aria-hidden="true">▸</span><b>${past.length} rotations jouées</b><span class="muted small">${slotTime(t, +past[0][0])} – ${slotTime(t, +past.at(-1)[0])} · ${plural(past.reduce((a, [, ms]) => a + ms.length, 0), 'match', 'matchs')}</span><span class="spacer"></span><span class="small">Revoir les scores</span></summary>${past.map(one)}</details>` : past.map(one)}${rest.map(one)}`;
+    })() : html`<p class="muted">Aucun match dans cette catégorie.</p>`}`;
 }
 
 /** La poule de l'équipe (phase en cours) : classement et matchs restants. */
@@ -151,7 +160,7 @@ function myPool(ctx, me) {
 
 function rulesCard(t) {
   return html`<div class="card stack"><h3 style="margin:0">Les règles du tournoi</h3>
-    <div class="rules-list">${tournamentRules(t).filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${r.icon}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div></div>
+    <div class="rules-list">${tournamentRules(t).filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${ruleIcon(r)}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div></div>
   <div class="card stack"><h3 style="margin:0">Les règles du jeu</h3><p class="hint" style="margin:0">Le rappel affiché sur chaque terrain.</p>${playedSports(t).map((sp) => gameRulesBox(t, sp))}</div>
   <div class="card stack"><h3 style="margin:0">Comment ça marche ?</h3><ol class="steps-list">${appSteps(t).slice(1).map((s) => html`<li><b>${s.title}</b>${s.text}</li>`)}</ol></div>`;
 }
@@ -164,7 +173,7 @@ function infos(ctx, role) {
     <div class="card"><h3>Infos pratiques</h3>
       <p><b>${fmtDate(t.date)}</b>, premier match à ${t.startTime}<br>${t.venue}${t.address ? html`<br><a href="https://www.openstreetmap.org/search?query=${encodeURIComponent(t.address)}" target="_blank" rel="noopener">${t.address}</a>` : ''}</p>
       ${t.infos ? html`<p style="white-space:pre-line">${t.infos}</p>` : ''}
-      ${(t.breaks || []).map((b) => html`<p class="small">☕ ${b.label || 'Pause'} de ${b.minutes} min vers ${slotTime(t, b.afterSlot + 1).replace(/^(\d+):(\d+)$/, (m0, h, mm) => { const x = +h * 60 + +mm - b.minutes; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; })}</p>`)}
+      ${(t.breaks || []).map((b) => html`<p class="small">${b.label || 'Pause'} de ${b.minutes} min vers ${slotTime(t, b.afterSlot + 1).replace(/^(\d+):(\d+)$/, (m0, h, mm) => { const x = +h * 60 + +mm - b.minutes; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; })}</p>`)}
       ${t.contact ? html`<p class="small">Contact : ${t.contact}</p>` : ''}
     </div>
     ${(t.announcements || []).length ? html`<div class="card"><h3>Annonces</h3>${t.announcements.slice().reverse().map((a) => html`<p><span class="muted small">${new Date(a.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span> ${a.text}</p>`)}</div>` : ''}
@@ -200,7 +209,7 @@ function notifyIfSoon(ctx, me) {
     sessionStorage.setItem(key, '1');
     const c = ctx.t.courts.find((x) => x.id === m.courtId);
     const msg = n === 0 ? `C’est à vous de ${what} sur le ${c?.name} !` : `Préparez-vous : vous allez ${what} au prochain match sur le ${c?.name}.`;
-    toast(`⏰ ${msg}`, 'ann');
+    toast(msg, 'ann');
     navigator.vibrate?.([200, 100, 200]);
     if ('Notification' in self && Notification.permission === 'granted') {
       try { new Notification(ctx.t.name, { body: msg, icon: 'icons/icon-192.png', tag: m.id }); } catch { /* */ }

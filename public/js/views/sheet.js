@@ -5,6 +5,7 @@ import { scoringFor, setFinished, setTarget, matchResult, BYE } from '../engine.
 import { fmtClock, gameRulesBox } from './components.js';
 import { netBadge } from './shell.js';
 import { clock, elapsedOf } from '../time.js';
+import { glyph, sportIcon } from '../icons.js';
 
 /** #/court/:id/:courtId?k=jeton : le match en cours (ou le prochain) sur ce terrain. */
 const alarmed = new Set();
@@ -22,7 +23,7 @@ export async function courtView(ctx) {
   if (!m) {
     const waiting = ms.find((x) => x.status === 'scheduled');
     const ws = waiting && sides(t, waiting, resolved);
-    return { title: court.name, bodyClass: kiosk ? 'kiosk' : '', mount: kiosk ? kioskMount : undefined, html: html`<main class="sheet"><div class="court ${contrastInk(court.color)}" style="--c:${court.color}"><div class="ch"><span>${court.name}</span><span>${sportOf(court).icon} ${sportOf(court).label}</span></div><div class="idle">${waiting ? html`Le prochain match attend la fin des matchs précédents.${ws ? html`<br><b>${ws.nameA || '?'} – ${ws.nameB || '?'}</b> · ${matchTime(t, waiting)}` : ''}` : 'Plus de match prévu sur ce terrain.'}</div></div>${gameRulesBox(t, court.sport, { open: !kiosk })}
+    return { title: court.name, bodyClass: kiosk ? 'kiosk' : '', mount: kiosk ? kioskMount : undefined, html: html`<main class="sheet"><div class="court ${contrastInk(court.color)}" style="--c:${court.color}"><div class="ch"><span>${court.name}</span><span>${sportIcon(court)} ${sportOf(court).label}</span></div><div class="idle">${waiting ? html`Le prochain match attend la fin des matchs précédents.${ws ? html`<br><b>${ws.nameA || '?'} – ${ws.nameB || '?'}</b> · ${matchTime(t, waiting)}` : ''}` : 'Plus de match prévu sur ce terrain.'}</div></div>${gameRulesBox(t, court.sport, { open: !kiosk })}
       ${kiosk ? kioskFoot(t, court) : html`<p style="text-align:center;margin-top:1rem"><a href="#/t/${t.id}">Voir tous les matchs et classements</a></p>`}</main>` };
   }
   return sheetFor(ctx, m, { token: sessionStorage.getItem(`rot:k:${court.id}`), court, kiosk });
@@ -97,8 +98,8 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
   return {
     title: `${s.nameA} – ${s.nameB}`,
     html: html`<main class="sheet"><h1 class="sr">Feuille de match : ${s.nameA} contre ${s.nameB}</h1>
-      <div class="sheethead"><span class="pill cc" style="--c:${court?.color}">${sportOf(court).icon} ${court?.name}</span><span class="muted small">${phaseLabel(t, m)} · ${matchTime(t, m)}</span><span class="spacer"></span><span class="sheetnet">${netBadge()}</span></div>
-      <div class="rules"><span>📋 ${rules}${s.referee ? html`<br><span class="muted">Arbitre : <b>${teamName(t, s.referee)}</b></span>` : ''}</span></div>
+      <div class="sheethead"><span class="pill cc" style="--c:${court?.color}">${sportIcon(court)} ${court?.name}</span><span class="muted small">${phaseLabel(t, m)} · ${matchTime(t, m)}</span><span class="spacer"></span><span class="sheetnet">${netBadge()}</span></div>
+      <div class="rules"><span>${glyph('clipboard')} ${rules}${s.referee ? html`<br><span class="muted">Arbitre : <b>${teamName(t, s.referee)}</b></span>` : ''}</span></div>
       ${kiosk && s.referee && m.status !== 'done' ? html`<div class="kioskref"><span class="kr-tag">Arbitre</span><span><b>${teamName(t, s.referee)}</b>, à vous de tenir la tablette : touchez le score de l’équipe qui marque.</span></div>` : ''}
       ${timerBlock}
       ${sc.mode === 'time' && allowed && m.status !== 'done' ? html`<div class="timeup-msg" hidden>Temps écoulé : vérifiez le score puis touchez « Terminer le match ».</div>` : ''}
@@ -133,7 +134,7 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
         $('[data-act="finish"]', root)?.classList.toggle('pulse', up);
         // une seule alerte par chrono, même si la page est redessinée entre-temps (à chaque point marqué)
         const key = `${m.id}:${tm?.since}`;
-        if (left <= 0 && tm?.running && !alarmed.has(key)) { alarmed.add(key); navigator.vibrate?.([400, 150, 400, 150, 400]); toast('⏱ Temps écoulé !', 'ann'); }
+        if (left <= 0 && tm?.running && !alarmed.has(key)) { alarmed.add(key); navigator.vibrate?.([400, 150, 400, 150, 400]); toast('Temps écoulé', 'ann'); }
       };
       tick();
       const h = setInterval(tick, 500);

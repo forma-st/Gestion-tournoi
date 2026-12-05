@@ -4,6 +4,7 @@ import { hornOnce, soundReady, soundBlocked, unlock, horn, useSound } from '../s
 import { html, raw, sides, scoreText, matchTime, phaseLabel, teamName, sportOf, contrastInk, esc } from '../ui.js';
 import { scoringFor, matchResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS, rankingSuspense } from '../engine.js';
 import { gameRulesFor, playedSports } from '../rules.js';
+import { glyph, sportIcon } from '../icons.js';
 
 export const STATUS = { scheduled: 'À venir', live: 'En cours', done: 'Terminé', bye: 'Exempt' };
 
@@ -25,7 +26,7 @@ export function matchRow(ctx, m, opts = {}) {
     <div class="tb ${winB ? 'w' : ''} ${s.tbdB ? 'tbd' : ''}">${s.nameB}</div>
     <div class="act">${opts.action ? opts.action(m, s) : ''}</div>
     <div class="meta">
-      ${court ? html`<span class="pill cc" style="--c:${court.color}">${sportOf(court).icon} ${sportOf(court).label}</span>` : ''}
+      ${court ? html`<span class="pill cc" style="--c:${court.color}">${sportIcon(court)} ${sportOf(court).label}</span>` : ''}
       <span class="pill">${phaseLabel(t, m)}</span>
       ${m.status === 'live' ? html`<span class="pill live">En cours</span>` : m.status === 'done' ? html`<span class="pill ${res || ''}">${res === 'win' ? 'Victoire' : res === 'loss' ? 'Défaite' : 'Terminé'}</span>` : ''}
       ${m.status === 'done' && t.scoreValidation && !m.validated ? html`<span class="pill warn">À valider</span>` : ''}
@@ -93,12 +94,12 @@ export function courtTile(ctx, court, { big = false, link = '', qr = '', slot = 
       <div class="half ${done && r.winner === 'B' ? 'won' : ''}"><div class="tn">${s.nameB}</div><div class="pts">${live ? cur[1] : done ? (sc.mode === 'points' && sc.setsToWin > 1 ? r.setsB : cur[1]) : '–'}</div>${(live || done) && sc.mode === 'points' && sc.setsToWin > 1 ? html`<div class="sets">${done ? 'sets' : `Sets ${r.setsB}`}</div>` : ''}</div>
     </div>
 `;
-    meta = done ? html`<span class="donebadge">✓ Terminé</span>` : html`${live ? (sc.mode === 'time' ? html`<span data-timer="${JSON.stringify(m.timer || null)}" data-dur="${sc.durationMin}">⏱</span>` : html`<span>Set ${sets.length || 1}</span>`) : html`<span>À suivre · ${matchTime(t, m)}</span>`}${s.referee ? html`<span>Arb. ${teamName(t, s.referee)}</span>` : ''}`;
+    meta = done ? html`<span class="donebadge">✓ Terminé</span>` : html`${live ? (sc.mode === 'time' ? html`<span data-timer="${JSON.stringify(m.timer || null)}" data-dur="${sc.durationMin}">--:--</span>` : html`<span>Set ${sets.length || 1}</span>`) : html`<span>À suivre · ${matchTime(t, m)}</span>`}${s.referee ? html`<span>Arb. ${teamName(t, s.referee)}</span>` : ''}`;
   }
   const tag = link ? 'a' : 'div';
   return html`${raw(`<${tag} ${link ? `href="${esc(link)}" style="text-decoration:none;--c:${esc(court.color)}"` : `style="--c:${esc(court.color)}"`} class="court ${light}${done ? ' is-done' : ''}">`)}
     ${qr ? html`<div class="cqr">${qrSvg(qr)}<small>Score en direct</small></div>` : ''}
-    <div class="ch"><span>${court.name} · ${sp.icon} ${sp.label}</span><span class="spacer"></span><span class="cmeta">${meta}</span>${live ? html`<span class="pill live" style="background:rgba(0,0,0,.25)">Direct</span>` : ''}</div>
+    <div class="ch"><span>${court.name} · ${sportIcon(court)} ${sp.label}</span><span class="spacer"></span><span class="cmeta">${meta}</span>${live ? html`<span class="pill live" style="background:rgba(0,0,0,.25)">Direct</span>` : ''}</div>
     ${inner}
   ${raw(`</${tag}>`)}`;
 }
@@ -175,15 +176,14 @@ function bm(ctx, m, me) {
 export function podiumView(ctx) {
   const p = finalPodium(ctx.t, ctx.resolved);
   if (!p.length) return '';
-  const medals = ['🥇', '🥈', '🥉'];
   return html`<div class="card dark" style="background:var(--ink);color:#fff">
     <h3 style="color:var(--ball)">Podium</h3>
-    <div class="grid3">${p.map((id, i) => html`<div><div style="font-size:2rem">${medals[i]}</div><div class="num" style="font-size:1.6rem">${teamName(ctx.t, id)}</div></div>`)}</div>
+    <div class="grid3">${p.map((id, i) => html`<div><span class="medal m${i + 1}">${i + 1}</span><div class="num" style="font-size:1.6rem">${teamName(ctx.t, id)}</div></div>`)}</div>
   </div>`;
 }
 
 /** Classement caché pendant les dernières rotations (suspense jusqu'à l'annonce). */
-export const secretCard = () => html`<div class="card secretcard"><div class="secret-ic" aria-hidden="true">🤫</div><div><h3 style="margin:0">Le classement est secret</h3><p class="muted" style="margin:.2rem 0 0">Il sera dévoilé à l’annonce des résultats. Tout se joue maintenant !</p></div></div>`;
+export const secretCard = () => html`<div class="card secretcard"><div class="secret-ic" aria-hidden="true">?</div><div><h3 style="margin:0">Le classement est secret</h3><p class="muted" style="margin:.2rem 0 0">Il sera dévoilé à l’annonce des résultats. Tout se joue maintenant !</p></div></div>`;
 
 /** Le portail des joueurs cache-t-il le classement ? (option « aussi sur le portail ») */
 export const portalSecret = (t) => !!t.suspense?.portal && rankingSuspense(t).hidden;
@@ -230,7 +230,7 @@ function perSportView(ctx, me) {
       }
     }
     const rows = Object.entries(pts).sort((a, b) => b[1].p - a[1].p || b[1].diff - a[1].diff).slice(0, 3);
-    return html`<div><span class="pill cc" style="--c:${c.color}">${sportOf(c).icon} ${sportOf(c).label}</span>
+    return html`<div><span class="pill cc" style="--c:${c.color}">${sportIcon(c)} ${sportOf(c).label}</span>
       <ol style="margin:.5rem 0 0;padding-left:1.2rem">${rows.map(([id, v]) => html`<li ${id === me ? raw('style="font-weight:700"') : ''}>${teamName(t, id)} <span class="muted small">${v.p} pts</span></li>`)}</ol></div>`;
   })}</div></div>`;
 }
@@ -243,7 +243,7 @@ export function startTimers(root) {
       const dur = (+el.dataset.dur || 0) * 60000;
       const elapsed = elapsedOf(tm);
       const left = Math.max(0, dur - elapsed);
-      el.textContent = tm ? `⏱ ${fmtClock(left)}${tm.running ? '' : ' (pause)'}` : '⏱ Chrono non lancé';
+      el.textContent = tm ? `${fmtClock(left)}${tm.running ? '' : ' (pause)'}` : 'Chrono non lancé';
     }
   };
   tick();
@@ -276,7 +276,7 @@ export function watchHorn(t) {
 
 /** Bouton d'activation du son (obligatoire avant toute lecture dans les navigateurs). */
 export const soundButton = (cls = '') => html`<button class="btn ghost sm ${cls} ${soundBlocked() ? 'sound-blocked' : ''}" data-act="sound" title="La trompe de stade retentit au lancement et à la fin du temps de chaque rotation">${soundLabel()}</button>`;
-const soundLabel = () => (soundReady() ? '🔊 Son activé' : soundBlocked() ? '🔇 Touchez pour remettre le son' : '🔇 Activer le son');
+const soundLabel = () => (soundReady() ? 'Son activé' : soundBlocked() ? 'Touchez pour remettre le son' : 'Activer le son');
 /** Après un rechargement, le navigateur coupe le son : le premier geste n'importe où sur la page le réactive. */
 export function rearmSoundOnGesture() {
   const go = async () => {
@@ -290,7 +290,7 @@ export function rearmSoundOnGesture() {
 export async function onSoundClick(e, rerender) {
   const b = e.target.closest('[data-act=sound]');
   if (!b) return false;
-  if (await unlock()) { horn(); b.textContent = '🔊 Son activé'; b.classList.remove('sound-blocked'); } else b.textContent = 'Son indisponible';
+  if (await unlock()) { horn(); b.textContent = 'Son activé'; b.classList.remove('sound-blocked'); } else b.textContent = 'Son indisponible';
   return true;
 }
 
@@ -298,6 +298,6 @@ export async function onSoundClick(e, rerender) {
 export function gameRulesBox(t, sport, { open = false, title } = {}) {
   const r = gameRulesFor(t, sport);
   const sp = SPORTS[sport] || SPORTS.autre;
-  return html`<details class="gamerules" ${open ? raw('open') : ''}><summary><span>📖 ${title || `Règles du jeu · ${sp.icon} ${sp.label}`}</span><span class="muted small">${r.label}</span></summary>
+  return html`<details class="gamerules" ${open ? raw('open') : ''}><summary><span>${glyph('book')} ${title || `Règles du jeu · ${sportIcon(sport)} ${sp.label}`}</span><span class="muted small">${r.label}</span></summary>
     <ul>${r.lines.map((l) => html`<li>${l}</li>`)}</ul>${r.score ? html`<p class="gr-score"><b>Au score :</b> ${r.score}</p>` : ''}</details>`;
 }

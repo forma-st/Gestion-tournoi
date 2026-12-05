@@ -12,6 +12,7 @@ import { adminBuvette, adminCagnotte, barActions, showCard, accueilQrCard } from
 import { feesSummary, teamDue, barOption, issueTeamCard, findCard, charityTotals } from '../money.js';
 import { GAME_RULES, gameRulesFor, playedSports } from '../rules.js';
 import { LEVELS, teamOptions, balanceTeams, applyTeams, suggestFormats, newPlayer } from '../club.js';
+import { sportIcon } from '../icons.js';
 
 let drawSeed = 0;
 const TABS = [
@@ -178,7 +179,7 @@ const PANELS = {
       </div>
       ${(t.messages || []).length ? html`<div class="card section stack"><div class="row between"><h3 style="margin:0">Messages des équipes</h3><button class="btn ghost sm" data-act="read-all">Tout marquer comme lu</button></div>
         ${(t.messages || []).slice().reverse().slice(0, 20).map((m) => html`<div class="row" style="align-items:flex-start">${!m.read ? html`<span class="dot" style="--c:var(--loss);margin-top:7px"></span>` : ''}<div><b>${m.from}</b> <span class="muted small">${new Date(m.at).toLocaleString('fr-FR', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</span><br>${m.text}</div></div>`)}</div>` : ''}
-      <div class="card section stack" id="son"><div class="row between"><h3 style="margin:0">🔊 Son de fin de temps</h3>
+      <div class="card section stack" id="son"><div class="row between"><h3 style="margin:0">Son de fin de temps</h3>
           <span class="pill">${t.sound?.data ? `Son du tournoi : ${t.sound.name || 'fichier'}${t.sound.duration ? ` (${(+t.sound.duration).toFixed(1).replace(".", ",")} s)` : ''}` : 'Trompe de stade (son par défaut)'}</span></div>
         <p class="hint" style="margin:0">Il retentit sur le grand écran et ici quand le chrono d’une rotation arrive à zéro. Fichier MP3, WAV ou OGG, 8 secondes et 400 Ko maximum.</p>
         <div class="row"><button class="btn ghost" data-act="sound-test">▶ Écouter</button>
@@ -243,7 +244,7 @@ const PANELS = {
     const fs = feesSummary(t);
     const nextOf = (id) => t.matches.filter((m) => m.status === 'scheduled' && [resolved[m.id]?.a, resolved[m.id]?.b].includes(id)).sort((a, b) => a.slot - b.slot)[0];
     return html`<div class="row between"><h2 style="margin:0">Accueil des équipes</h2><span class="muted">${all.filter((x) => x.checkedIn).length}/${all.length} équipes arrivées · ${euros(fs.paid + fs.extra)} encaissés</span></div>
-      <details class="accqr-wrap" ${t.teams.some((x) => x.checkedIn) ? '' : raw('open')}><summary>📱 Pointer les arrivées sur une tablette (bénévoles buvette)</summary>${accueilQrCard(t)}</details>
+      <details class="accqr-wrap" ${t.teams.some((x) => x.checkedIn) ? '' : raw('open')}><summary>Pointer les arrivées sur une tablette (bénévoles buvette)</summary>${accueilQrCard(t)}</details>
       <form data-form="search" class="row" style="margin:.8rem 0"><input type="search" name="q" value="${ctx.route.query.q || ''}" placeholder="Rechercher une équipe ou un joueur" style="max-width:420px"><button class="btn ghost sm">Rechercher</button></form>
       <div class="stack">${teams.map((x) => {
         const players = x.players || [];
@@ -259,7 +260,7 @@ const PANELS = {
           <details style="margin:.5rem 0" ${n ? raw('open') : ''}><summary class="small muted" style="cursor:pointer">Pointer les joueurs (facultatif)${n ? ` · ${n} présent${n > 1 ? 's' : ''}` : ''}</summary>
             <div class="row" style="margin-top:.5rem">${players.map((p) => html`<button class="btn ${present.includes(p) ? '' : 'ghost'} sm" data-act="present" data-p="${p}" aria-pressed="${present.includes(p)}">${present.includes(p) ? '✓ ' : ''}${p}</button>`)}<button class="btn ghost sm" data-act="add-player">+ Joueur</button></div></details>
           <div class="row between">
-            <div class="row">${r.barCard?.enabled ? (x.barCard ? html`<button class="btn ghost sm" data-act="team-card">💳 Carte ${x.barCard} · ${findCard(t, x.barCard)?.balance ?? '?'} pts</button>` : !paid ? html`<label class="check small"><input type="checkbox" data-act="bar-opt" ${x.barOption ? raw('checked') : ''}> Carte buvette (+${euros(barOption(t, { ...x, barOption: true }).price)})</label>` : '') : ''}
+            <div class="row">${r.barCard?.enabled ? (x.barCard ? html`<button class="btn ghost sm" data-act="team-card">Carte ${x.barCard} · ${findCard(t, x.barCard)?.balance ?? '?'} pts</button>` : !paid ? html`<label class="check small"><input type="checkbox" data-act="bar-opt" ${x.barOption ? raw('checked') : ''}> Carte buvette (+${euros(barOption(t, { ...x, barOption: true }).price)})</label>` : '') : ''}
               ${r.fee || x.barOption ? html`<b class="num" style="font-size:1.4rem">${euros(due)}</b>${r.feeMode === 'player' || x.barOption ? html`<span class="hint">${r.fee ? `${r.feeMode === 'player' ? `${n || players.length} joueurs × ${euros(r.fee)}` : 'inscription'}` : ''}${x.barOption ? ` + carte buvette ${euros(barOption(t, x).price)} (${barOption(t, x).points} pts)` : ''}</span>` : ''}
               ${paid ? html`<span class="pill ok">${x.payment === 'free' ? 'Offert' : `Payé${x.payMethod ? ` (${({ cash: 'espèces', card: 'carte', lydia: 'Lydia', check: 'chèque', online: 'en ligne' })[x.payMethod] || x.payMethod})` : ''}`}</span>${x.extraPaid ? html`<span class="pill ok">+ ${euros(x.extraPaid)} de don</span>` : ''}<button class="linkbtn small" data-act="unpay">Annuler</button>`
               : html`<button class="btn sm" data-act="pay" data-m="cash">Espèces</button><button class="btn sm" data-act="pay" data-m="card">Carte</button><button class="btn ghost sm" data-act="pay" data-m="lydia">Lydia</button>`}` : ''}
@@ -327,7 +328,7 @@ const PANELS = {
     const cur = currentSlot(t);
     const filt = (m) => f === 'all' || m.status === f || (f === 'validate' && m.status === 'done' && t.scoreValidation && !m.validated);
     return html`${rotationPanel(ctx)}<div class="row between" style="margin-top:1rem"><h2 style="margin:0">Matchs</h2>
-      <div class="row">${t.matches.some((m) => m.phase === 'pool') ? html`<button class="btn sm" data-act="rot-add">➕ Ajouter des rotations</button>${new Set(t.courts.map((c) => c.sport)).size > 1 ? html`<button class="btn ghost sm" data-act="rot-vary" title="Changer les équipes de sport à chaque match et éviter de rejouer un adversaire dans le même sport">🔀 Varier les sports</button>` : ''}` : ''}<a class="btn ghost sm" href="#/print/${t.id}/feuilles" target="_blank">🖨 Toutes les feuilles papier</a><a class="btn ghost sm" href="#/print/${t.id}/feuilles?vierge=1" target="_blank">Feuilles vierges</a></div></div><div class="row between">
+      <div class="row">${t.matches.some((m) => m.phase === 'pool') ? html`<button class="btn sm" data-act="rot-add">Ajouter des rotations</button>${new Set(t.courts.map((c) => c.sport)).size > 1 ? html`<button class="btn ghost sm" data-act="rot-vary" title="Changer les équipes de sport à chaque match et éviter de rejouer un adversaire dans le même sport">Varier les sports</button>` : ''}` : ''}<a class="btn ghost sm" href="#/print/${t.id}/feuilles" target="_blank">Toutes les feuilles papier</a><a class="btn ghost sm" href="#/print/${t.id}/feuilles?vierge=1" target="_blank">Feuilles vierges</a></div></div><div class="row between">
       <div class="filters" role="group" aria-label="Filtrer les matchs">${Object.entries({ all: 'Tous', live: 'En cours', scheduled: 'À venir', done: 'Terminés', ...(t.scoreValidation ? { validate: 'À valider' } : {}) }).map(([k, l]) => html`<button class="${f === k ? 'on' : ''}" data-act="filter" data-f="${k}" aria-pressed="${f === k ? 'true' : 'false'}">${l}</button>`)}</div></div>
       <div class="row" style="justify-content:flex-end;margin-top:.6rem"><button class="linkbtn small" data-act="slots-all" data-open="1">Tout déplier</button><button class="linkbtn small" data-act="slots-all" data-open="0">Tout replier</button></div>
       ${slots.map((s) => {
@@ -341,11 +342,11 @@ const PANELS = {
         const key = `${t.id}:${s}`;
         const open = f !== 'all' || (slotOpen.has(key) ? slotOpen.get(key) : !finished);
         const nDone = all.filter((m) => m.status === 'done').length;
-        return html`${brk ? html`<div class="pill warn" style="margin-top:1rem">☕ ${brk.label || 'Pause'} · ${brk.minutes} min</div>` : ''}
+        return html`${brk ? html`<div class="pill warn" style="margin-top:1rem">${brk.label || 'Pause'} · ${brk.minutes} min</div>` : ''}
           <details class="slotbox ${finished ? 'done' : ''} ${isCur ? 'cur' : ''}" data-slot-key="${key}" ${open ? raw('open') : ''}>
           <summary class="slot-h"><span class="chev" aria-hidden="true">▸</span><h3>${slotTitle(t, s)}</h3><span class="slot-time">${slotTime(t, s)}</span>
             ${finished ? html`<span class="pill ok">✓ ${plural(all.length, 'match joué', 'matchs joués')}</span>` : isCur ? html`<span class="pill live">En cours${nDone ? ` · ${nDone}/${all.length} terminés` : ''}</span>` : ''}
-            ${restingTeams(ctx, s)}<span class="spacer"></span>${s <= (cur ?? Infinity) || all.some((m) => m.status !== 'scheduled') ? html`<button class="btn sm" data-act="quick-scores" data-slot="${s}" title="Tous les scores de la rotation sur un seul écran">Saisie express</button>` : ''}<a class="btn ghost sm" href="#/print/${t.id}/feuilles?rot=${s}" target="_blank">🖨 Feuilles papier</a></summary>
+            ${restingTeams(ctx, s)}<span class="spacer"></span>${s <= (cur ?? Infinity) || all.some((m) => m.status !== 'scheduled') ? html`<button class="btn sm" data-act="quick-scores" data-slot="${s}" title="Tous les scores de la rotation sur un seul écran">Saisie express</button>` : ''}<a class="btn ghost sm" href="#/print/${t.id}/feuilles?rot=${s}" target="_blank">Feuilles papier</a></summary>
           ${ms.map((m) => matchRow(ctx, m, { action: adminActions }))}</details>`;
       })}`;
   },
@@ -365,7 +366,7 @@ const PANELS = {
         <p class="hint">Collez une affiche au poteau de chaque terrain : en la scannant, les joueurs (ou l’arbitre) ouvrent directement la feuille du match en cours sur ce terrain et comptent les points. <b>Tablette fixe :</b> ouvrez « Mode tablette » sur l’appareil posé au bord du terrain ; l’écran reste allumé, l’arbitre du match est appelé à saisir, et le match suivant s’affiche tout seul.</p>
         <div class="grid3">${t.courts.filter((c) => c.active !== false).map((c) => {
           const url = `${base}#/court/${t.id}/${c.id}?k=${c.token}`;
-          return html`<div class="qrbox card flat"><span class="pill cc" style="--c:${c.color}">${sportOf(c).icon} ${c.name}</span><div class="qr">${qrSvg(url)}</div><div class="row" style="justify-content:center;gap:.3rem"><a class="small" href="${url}" target="_blank">Ouvrir la feuille</a><a class="btn ghost sm" href="${url}&kiosque=1" target="_blank" title="À ouvrir sur la tablette posée au bord du terrain : écran toujours allumé, match suivant enchaîné automatiquement">Mode tablette</a></div></div>`;
+          return html`<div class="qrbox card flat"><span class="pill cc" style="--c:${c.color}">${sportIcon(c)} ${c.name}</span><div class="qr">${qrSvg(url)}</div><div class="row" style="justify-content:center;gap:.3rem"><a class="small" href="${url}" target="_blank">Ouvrir la feuille</a><a class="btn ghost sm" href="${url}&kiosque=1" target="_blank" title="À ouvrir sur la tablette posée au bord du terrain : écran toujours allumé, match suivant enchaîné automatiquement">Mode tablette</a></div></div>`;
         })}</div>
       </div>
       <div class="grid2">
@@ -451,7 +452,7 @@ ${connexionCard(t)}
         <div class="kpi"><div class="v">${st.maxWait} min</div><div class="l">plus longue attente entre 2 matchs</div></div>
         <div class="kpi"><div class="v">${st.avgGap}</div><div class="l">écart moyen au score</div></div>
       </div>
-      <div class="card tscroll"><h3>Par équipe</h3><table class="t"><thead><tr><th>Équipe</th><th class="n">Matchs</th><th class="n">Arbitrages</th><th class="n">Attente max</th>${t.courts.length > 1 ? t.courts.map((c) => html`<th class="n">${sportOf(c).icon}</th>`) : ''}</tr></thead>
+      <div class="card tscroll"><h3>Par équipe</h3><table class="t"><thead><tr><th>Équipe</th><th class="n">Matchs</th><th class="n">Arbitrages</th><th class="n">Attente max</th>${t.courts.length > 1 ? t.courts.map((c) => html`<th class="n">${sportIcon(c)}</th>`) : ''}</tr></thead>
         <tbody>${st.rows.map((r) => html`<tr><td class="teamname">${r.name}</td><td class="n">${r.matches}</td><td class="n">${r.refs}</td><td class="n">${r.wait} min</td>${t.courts.length > 1 ? t.courts.map((c) => html`<td class="n">${r.courts[c.id] || 0}</td>`) : ''}</tr>`)}</tbody></table></div>
       <div class="card stack"><h3>Exporter et sauvegarder</h3>
         <div class="row">
@@ -489,7 +490,7 @@ function rotationPanel(ctx) {
   return html`<div class="card row between dark" style="margin-top:1rem;background:var(--ink);color:#fff;gap:1rem">
     <div><div style="opacity:.75" class="small">${slotTitle(t, slot)} · prévue à ${slotTime(t, slot)} · ${plural(ms.length, 'match')}${done ? ` · ${plural(done, 'terminé')}` : ''}</div>
       <div class="small starttime">Début du tournoi : <b>${t.startTime}</b>${t.plannedStart && t.plannedStart !== t.startTime ? html` <span style="opacity:.7">(annoncé ${t.plannedStart})</span>` : ''}${slotDelay(t, slot) ? html` · rotations décalées de ${slotDelay(t, slot) > 0 ? '+' : ''}${slotDelay(t, slot)} min` : ''} <button class="linkbtn small" style="color:var(--ball)" data-act="start-edit">Modifier</button></div>
-      ${timed ? html`<div class="num" style="font-size:3rem;line-height:1;color:${over ? 'var(--ball)' : '#fff'}" data-timer="${JSON.stringify(timed.timer)}" data-dur="${dur}">⏱</div>`
+      ${timed ? html`<div class="num" style="font-size:3rem;line-height:1;color:${over ? 'var(--ball)' : '#fff'}" data-timer="${JSON.stringify(timed.timer)}" data-dur="${dur}">--:--</div>`
       : live.length ? html`<div class="num" style="font-size:1.8rem">En cours</div>` : html`<div class="num" style="font-size:1.8rem">Prête à démarrer</div>`}</div>
     <div class="row">
       ${ready.length && !live.length && slot !== firstSlot(t) && Math.abs(lateBy) >= 3 ? html`<button class="btn ghost" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="rot-retime" data-slot="${slot}" title="Décale cette rotation et les suivantes sur l’heure actuelle">Recaler les horaires (${lateBy > 0 ? '+' : ''}${lateBy} min)</button>` : ''}
@@ -531,7 +532,7 @@ function nextStep(ctx) {
   if (!t.matches.length) return { title: 'Générez le planning', text: `${conf} équipes confirmées. Vérifiez le format puis générez les matchs.`, action: a(`#/admin/${t.id}/planning`, 'Générer le planning') };
   const live = playable.filter((m) => m.status === 'live').length;
   const done = playable.filter((m) => m.status === 'done').length;
-  if (done === playable.length) return { title: 'Tournoi terminé 🎉', text: 'Tous les matchs sont joués. Place au podium et à la sauvegarde.', action: a(`#/admin/${t.id}/classement`, 'Voir le podium') };
+  if (done === playable.length) return { title: 'Tournoi terminé', text: 'Tous les matchs sont joués. Place au podium et à la sauvegarde.', action: a(`#/admin/${t.id}/classement`, 'Voir le podium') };
   if (!live && !done) return { title: 'Prêt à jouer', text: 'Pointez les arrivées, collez les QR codes sur les terrains et lancez le grand écran.', action: a(`#/print/${t.id}/qr`, 'Imprimer les QR codes') };
   const nextM = playable.filter((m) => m.status === 'scheduled').sort((a, b) => a.slot - b.slot)[0];
   return { title: `${live} match${live > 1 ? 's' : ''} en cours`, text: nextM ? `Prochaine rotation à ${slotTime(t, nextM.slot)}. ${done}/${playable.length} matchs joués.` : `${done}/${playable.length} matchs joués.`, action: a(`#/admin/${t.id}/matchs?f=live`, 'Suivre les matchs') };
@@ -573,7 +574,7 @@ function planningGrid(ctx) {
   const slots = [...new Set(t.matches.filter((m) => m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
   const st = scheduleStats(t);
   return html`<p class="small muted" style="margin:0">${st.matches} matchs · ${st.slots} rotations · fin vers <b>${st.end}</b></p>
-  <div class="tscroll"><table class="t"><thead><tr><th>Heure</th>${courts.map((c) => html`<th><span class="dot" style="--c:${c.color}"></span> ${c.name} ${sportOf(c).icon}</th>`)}</tr></thead>
+  <div class="tscroll"><table class="t"><thead><tr><th>Heure</th>${courts.map((c) => html`<th><span class="dot" style="--c:${c.color}"></span> ${c.name} ${sportIcon(c)}</th>`)}</tr></thead>
   <tbody>${slots.map((s) => html`<tr><td class="num">${slotTime(t, s)}</td>${courts.map((c) => {
     const m = t.matches.find((x) => x.slot === s && x.courtId === c.id);
     if (!m) return html`<td></td>`;
@@ -979,12 +980,12 @@ function suspenseCard(t) {
     : st.hidden ? `Classement masqué depuis ${slotTitle(t, st.from)}.`
     : st.from != null ? `Il se masquera au lancement de ${slotTitle(t, st.from)} (${slotTime(t, st.from)}).` : '';
   return html`<div class="card stack suspense ${st.hidden ? 'is-on' : ''}" style="margin-top:1rem">
-    <label class="check"><input type="checkbox" data-path="suspense.enabled" ${on ? raw('checked') : ''}> <span><b>🤫 Suspense : masquer le classement sur le grand écran pendant les dernières rotations</b> <span class="hint">Le podium et les classements disparaissent de la télé jusqu’à l’annonce.</span></span></label>
+    <label class="check"><input type="checkbox" data-path="suspense.enabled" ${on ? raw('checked') : ''}> <span> <b>Suspense : masquer le classement sur le grand écran pendant les dernières rotations</b> <span class="hint">Le podium et les classements disparaissent de la télé jusqu’à l’annonce.</span></span></label>
     ${on ? html`<div class="row" style="gap:1rem;align-items:flex-end">
       <label class="f" style="max-width:220px">Dernières rotations masquées<input type="number" min="1" max="20" step="1" data-type="num" data-path="suspense.slots" value="${st.n}"></label>
       <label class="check" style="margin-bottom:.6rem"><input type="checkbox" data-path="suspense.portal" ${s.portal ? raw('checked') : ''}> Aussi sur le portail des joueurs (téléphones)</label></div>
       <div class="row between" style="gap:.75rem"><p class="hint" style="margin:0;flex:1"><b>${status}</b> Vous voyez toujours le classement ici.</p>
-      ${s.revealed ? html`<button class="btn ghost sm" data-act="suspense-hide">Re-masquer</button>` : html`<button class="btn ok" data-act="suspense-reveal">🎉 Dévoiler le classement</button>`}</div>` : ''}
+      ${s.revealed ? html`<button class="btn ghost sm" data-act="suspense-hide">Re-masquer</button>` : html`<button class="btn ok" data-act="suspense-reveal">Dévoiler le classement</button>`}</div>` : ''}
   </div>`;
 }
 
@@ -1032,7 +1033,7 @@ async function quickScores(ctx, slot) {
     body: html`<p class="hint" style="margin:0">Tapez les scores à la suite : <b>Entrée</b> passe à la case suivante. Une ligne vide n’est pas modifiée.</p>
       <div class="qs">${ms.map((m) => {
         const s = sides(t, m, resolved), c = t.courts.find((x) => x.id === m.courtId), n = nSetsOf(m);
-        return html`<div class="qs-row" style="--c:${c?.color}"><span class="qs-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span>
+        return html`<div class="qs-row" style="--c:${c?.color}"><span class="qs-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportIcon(c)}</span>
           <span class="qs-a">${s.nameA}</span>
           <span class="qs-sets">${Array.from({ length: n }, (_, i) => html`<span class="qs-set"><input type="number" min="0" max="999" inputmode="numeric" name="${m.id}|${i}|0" value="${m.status === 'done' ? m.sets?.[i]?.[0] ?? '' : ''}" placeholder="${m.status === 'live' ? m.sets?.[i]?.[0] ?? '' : ''}" aria-label="${s.nameA}${n > 1 ? ` set ${i + 1}` : ''}"><i>–</i><input type="number" min="0" max="999" inputmode="numeric" name="${m.id}|${i}|1" value="${m.status === 'done' ? m.sets?.[i]?.[1] ?? '' : ''}" placeholder="${m.status === 'live' ? m.sets?.[i]?.[1] ?? '' : ''}" aria-label="${s.nameB}${n > 1 ? ` set ${i + 1}` : ''}"></span>`)}</span>
           <span class="qs-b">${s.nameB}</span>${m.status === 'done' ? html`<span class="pill ok small">déjà saisi</span>` : m.status === 'live' ? html`<span class="pill live small">en cours</span>` : ''}</div>`;
@@ -1163,7 +1164,7 @@ function gameRulesCard(t) {
       const r = gameRulesFor(t, sp);
       const presets = GAME_RULES[sp] || GAME_RULES.autre;
       return html`<div class="card flat stack" style="gap:.6rem">
-        <div class="row between"><b>${SPORTS[sp]?.icon || ''} ${SPORTS[sp]?.label || sp}</b>${r.custom ? html`<span class="pill">Texte du club</span>` : ''}</div>
+        <div class="row between"><b>${sportIcon(sp)} ${SPORTS[sp]?.label || sp}</b>${r.custom ? html`<span class="pill">Texte du club</span>` : ''}</div>
         ${presets.length > 1 ? html`<label class="f">Modèle<select data-path="gameRules.${sp}.preset">${presets.map((p) => html`<option value="${p.id}" ${r.preset === p.id ? raw('selected') : ''}>${p.label}</option>`)}</select></label>` : ''}
         <label class="f">Règles <span class="hint">une par ligne</span><textarea data-path="gameRules.${sp}.text" rows="${Math.min(10, r.lines.length + 1)}" maxlength="3000">${r.lines.join('\n')}</textarea></label>
         ${r.custom ? html`<div><button type="button" class="linkbtn small" data-act="rules-reset" data-sport="${sp}">Revenir au modèle « ${(presets.find((p) => p.id === r.preset) || presets[0]).label} »</button></div>` : ''}

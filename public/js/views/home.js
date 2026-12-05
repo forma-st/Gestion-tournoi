@@ -66,7 +66,7 @@ export async function homeView(ctx) {
           ].map(([ic, b, s]) => html`<div class="feature"><span class="ic">${icon(ic)}</span><b>${b}</b><span>${s}</span></div>`)}
         </div>
       </section>
-      ${store.keyRequired ? html`<p class="small section" style="margin-bottom:0">${store.adminKey() ? '🔑 Clé organisateur enregistrée sur cet appareil.' : '🔑 Pour créer un tournoi, la clé organisateur vous sera demandée.'} <button class="linkbtn small" data-act="admin-key">${store.adminKey() ? 'Changer' : 'Saisir la clé'}</button></p>` : ''}
+      ${store.keyRequired ? html`<p class="small section" style="margin-bottom:0">${store.adminKey() ? 'Clé organisateur enregistrée sur cet appareil.' : 'Pour créer un tournoi, la clé organisateur vous sera demandée.'} <button class="linkbtn small" data-act="admin-key">${store.adminKey() ? 'Changer' : 'Saisir la clé'}</button></p>` : ''}
       <p class="small muted section">${store.mode === 'local' ? 'Mode autonome : vos tournois sont enregistrés dans ce navigateur. Lancez le serveur Rotation pour partager les scores entre téléphones.' : 'Connecté au serveur Rotation : les scores sont partagés en direct entre tous les appareils du réseau.'}</p>
     </main>`,
     mount(root) {

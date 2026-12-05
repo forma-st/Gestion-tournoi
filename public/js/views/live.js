@@ -6,6 +6,7 @@ import { courtsInPlay, courtTile, focusSlot, hcap, startTimers, watchHorn, sound
 import { unlock, soundWanted } from '../sound.js';
 import { charityOf, charityShown } from './bar.js';
 import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } from '../rules.js';
+import { sportIcon, ruleIcon } from '../icons.js';
 
 let panelIdx = 0;
 let welcomeIdx = 0;
@@ -47,7 +48,7 @@ export async function view(ctx) {
         ${only ? '' : html`<section class="tvside fade-in" aria-live="polite"><h2>${p.title}</h2><div style="flex:1;min-height:0;overflow:hidden">${p.body}</div>
           <div class="row" style="gap:1.6vw;margin-top:1.2vh;align-items:center;flex-wrap:nowrap;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1.2vh 1.2vw"><div style="width:19vh;flex:none">${qrSvg(portal)}</div><div style="font-size:2.3vh;line-height:1.3;flex:1;min-width:0"><b style="font-size:2.8vh;font-family:var(--display)">Vos matchs sur votre téléphone</b><br>Scannez, puis « Je suis une équipe »</div></div></section>`}
       </div>
-      <footer class="tvticker">${annFresh ? html`<b>📣</b><span>${ann.text}</span>`
+      <footer class="tvticker">${annFresh ? html`<b class="tvann">Annonce</b><span>${ann.text}</span>`
         : last.length ? html`<b>Derniers résultats</b>${last.map((m) => { const s = sides(t, m, ctx.resolved); return html`<span>${s.nameA} <b class="num">${scoreText(t, m).main}</b> ${s.nameB}</span>`; })}`
         : html`<span>Bienvenue ! Les scores s’affichent ici en direct.</span>`}
         ${activeSponsors(t).length ? html`<span class="spacer"></span><span class="tvsponsors"><span style="opacity:.7">Merci à</span>${activeSponsors(t).map((s) => (s.logo ? html`<img src="${s.logo}" alt="${s.name}">` : html`<b>${s.name}</b>`))}</span>` : ''}</footer>
@@ -93,7 +94,7 @@ function rulesScreen(ctx) {
       <div class="tvgamerules" style="--n:${Math.min(3, sports.length) || 1}">${sports.map((sp) => {
         const r = gameRulesFor(t, sp);
         const courts = t.courts.filter((c) => c.active !== false && c.sport === sp);
-        return html`<section class="tvside"><h2>${SPORTS[sp]?.icon || ''} ${SPORTS[sp]?.label || sp}</h2>
+        return html`<section class="tvside"><h2>${sportIcon(sp)} ${SPORTS[sp]?.label || sp}</h2>
           <p class="tvgr-courts">${courts.map((c) => html`<span class="tvgr-court" style="--c:${c.color}">${c.name}</span>`)} <span>${r.label}</span></p>
           <ul class="tvgr-list">${r.lines.map((l) => html`<li>${l}</li>`)}</ul>
           ${r.score ? html`<p class="tvgr-score"><b>Au score :</b> ${r.score}</p>` : ''}</section>`;
@@ -123,7 +124,7 @@ function welcome(ctx, portal) {
       <div class="welcome">
         ${up && welcomeIdx % 2 === 0 ? html`<section class="tvside fade-in"><h2>Les premiers matchs</h2><div style="flex:1;min-height:0;overflow:hidden">${up}</div></section>`
         : html`<section class="tvside fade-in"><h2>Les règles du tournoi</h2>
-          <div class="wrules">${rules.filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${r.icon}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div></section>`}
+          <div class="wrules">${rules.filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${ruleIcon(r)}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div></section>`}
         <section class="tvside"><h2>Comment ça marche ?</h2>
           <div class="wqr"><div class="qr">${qrSvg(portal)}</div><div><b>Scannez ce QR code</b><br>avec l’appareil photo de votre téléphone</div></div>
           <ol class="wsteps">${steps.map((s) => html`<li><b>${s.title}</b><span>${s.text}</span></li>`)}</ol>
@@ -156,7 +157,7 @@ function rotClock(t) {
   if (slot == null) return '';
   const m = t.matches.find((x) => x.slot === slot && x.status === 'live' && x.timer);
   if (!m) return html`<div style="text-align:right;font-size:2vh;opacity:.8">${slotTitle(t, slot)}<br>${slotTime(t, slot)}</div>`;
-  return html`<div style="text-align:right"><div style="font-size:1.8vh;opacity:.75">${slotTitle(t, slot)}</div><div class="num" style="font-size:6vh;line-height:1;color:var(--ball)" data-timer="${JSON.stringify(m.timer)}" data-dur="${scoringFor(t, m).durationMin}">⏱</div></div>`;
+  return html`<div style="text-align:right"><div style="font-size:1.8vh;opacity:.75">${slotTitle(t, slot)}</div><div class="num" style="font-size:6vh;line-height:1;color:var(--ball)" data-timer="${JSON.stringify(m.timer)}" data-dur="${scoringFor(t, m).durationMin}">--:--</div></div>`;
 }
 
 /** Les prochaines rotations (2 au plus) : terrain, équipes, arbitre. Vide s'il n'y a plus de match à venir. */
@@ -168,7 +169,7 @@ function upcomingBody(ctx, nSlots = 2, after = -1) {
   return html`${slots.map((sl) => html`<div class="upblock"><div class="uprot"><b>${slotTitle(t, sl)}</b><span class="num">${slotTime(t, sl)}</span></div>
       ${t.matches.filter((m) => m.slot === sl && m.status === 'scheduled').sort((a, b) => t.courts.findIndex((c) => c.id === a.courtId) - t.courts.findIndex((c) => c.id === b.courtId)).map((m) => {
         const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId);
-        return html`<div class="up2"><span class="ccourt" style="--c:${c?.color}">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span><span><b>${s.nameA}</b> – <b>${s.nameB}</b>${s.referee ? html`<br><small style="opacity:.65">Arbitre : ${teamName(t, s.referee)}</small>` : ''}</span></div>`;
+        return html`<div class="up2"><span class="ccourt" style="--c:${c?.color}">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportIcon(c)}</span><span><b>${s.nameA}</b> – <b>${s.nameB}</b>${s.referee ? html`<br><small style="opacity:.65">Arbitre : ${teamName(t, s.referee)}</small>` : ''}</span></div>`;
       })}</div>`)}`;
 }
 
@@ -182,7 +183,7 @@ function nextBand(ctx, fs, fsLive) {
   const ms = t.matches.filter((m) => m.slot === nx && m.status === 'scheduled' && !resolved?.[m.id]?.skip)
     .sort((a, b) => t.courts.findIndex((c) => c.id === a.courtId) - t.courts.findIndex((c) => c.id === b.courtId));
   return html`<div class="tvnext"><div class="tvsect soon"><b>À suivre</b><span>${slotTitle(t, nx)}</span><span class="num">${slotTime(t, nx)}</span></div>
-    <div class="tvnext-list">${ms.map((m) => { const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId); return html`<div class="tvnext-row" style="--c:${c?.color}"><span class="tvnext-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span><span class="tvnext-teams"><b>${s.nameA}</b> – <b>${s.nameB}</b></span>${s.referee ? html`<span class="tvnext-ref">Arb. ${teamName(t, s.referee)}</span>` : ''}</div>`; })}</div></div>`;
+    <div class="tvnext-list">${ms.map((m) => { const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId); return html`<div class="tvnext-row" style="--c:${c?.color}"><span class="tvnext-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportIcon(c)}</span><span class="tvnext-teams"><b>${s.nameA}</b> – <b>${s.nameB}</b></span>${s.referee ? html`<span class="tvnext-ref">Arb. ${teamName(t, s.referee)}</span>` : ''}</div>`; })}</div></div>`;
 }
 
 function buildPanels(ctx) {
@@ -190,8 +191,8 @@ function buildPanels(ctx) {
   const out = [];
   const secret = rankingSuspense(t).hidden;
   const podium = secret ? [] : finalPodium(t, resolved);
-  if (secret) out.push({ title: 'Classement', body: html`<div class="tvsecret"><div style="font-size:12vh;line-height:1">🤫</div><p style="font-size:3.4vh;margin:2vh 0 1vh"><b>Le classement est secret</b></p><p style="font-size:2.3vh;opacity:.8;margin:0">Suspense jusqu’à l’annonce des résultats. Tout se joue maintenant !</p></div>` });
-  if (podium.length) out.push({ title: 'Podium', body: html`<div style="display:grid;gap:2vh;margin-top:2vh">${podium.map((id, i) => html`<div style="display:flex;gap:1.5vw;align-items:center"><span style="font-size:7vh">${['🥇', '🥈', '🥉'][i]}</span><span class="num" style="font-size:5vh">${teamName(t, id)}</span></div>`)}</div>` });
+  if (secret) out.push({ title: 'Classement', body: html`<div class="tvsecret"><div class="tvsecret-mark" aria-hidden="true">?</div><p style="font-size:3.4vh;margin:2vh 0 1vh"><b>Le classement est secret</b></p><p style="font-size:2.3vh;opacity:.8;margin:0">Suspense jusqu’à l’annonce des résultats. Tout se joue maintenant !</p></div>` });
+  if (podium.length) out.push({ title: 'Podium', body: html`<div style="display:grid;gap:2vh;margin-top:2vh">${podium.map((id, i) => html`<div style="display:flex;gap:1.5vw;align-items:center"><span class="medal m${i + 1}" style="font-size:5vh">${i + 1}</span><span class="num" style="font-size:5vh">${teamName(t, id)}</span></div>`)}</div>` });
 
   // le bandeau sous les terrains montre déjà la rotation suivante : ce panneau montre celles d'après
   const fs = focusSlot(t);
@@ -212,9 +213,9 @@ function buildPanels(ctx) {
   if (ch) {
     out.push({ title: `Cagnotte ${t.charity.label || ''}`, body: html`<div class="num" style="font-size:8vh;color:var(--ball);line-height:1">${euros(ch.total)}</div>
       ${ch.next ? html`<p style="font-size:2.3vh;margin:1vh 0">Prochain défi à <b style="color:var(--ball)">${euros(ch.next.amount)}</b> : ${ch.next.label}</p>` : ''}
-      ${ch.reached.length ? html`<p style="font-size:1.9vh;opacity:.8;margin:0 0 1vh">✔ ${ch.reached.map((m) => m.label).join(' · ')}</p>` : ''}
-      ${ch.pledgeOn ? html`<p style="font-size:2.1vh;margin:0 0 1vh">🏐 Chaque point = ${euros(t.charity.pointPledge)}${t.charity.pledgeSponsor ? ` (${t.charity.pledgeSponsor})` : ''} : ${ch.points} points, ${euros(ch.pledge)}</p>` : ''}
-      <div class="tvdon">${ch.feed.slice(0, 5).map((d) => html`<div><span>💛 ${d.name}${d.message ? html` <i style="opacity:.7">« ${d.message} »</i>` : ''}</span><b>${euros(d.amount)}</b></div>`)}</div>
+      ${ch.reached.length ? html`<p style="font-size:1.9vh;opacity:.8;margin:0 0 1vh">✓ ${ch.reached.map((m) => m.label).join(' · ')}</p>` : ''}
+      ${ch.pledgeOn ? html`<p style="font-size:2.1vh;margin:0 0 1vh">Chaque point = ${euros(t.charity.pointPledge)}${t.charity.pledgeSponsor ? ` (${t.charity.pledgeSponsor})` : ''} : ${ch.points} points, ${euros(ch.pledge)}</p>` : ''}
+      <div class="tvdon">${ch.feed.slice(0, 5).map((d) => html`<div><span>${d.name}${d.message ? html` <i style="opacity:.7">« ${d.message} »</i>` : ''}</span><b>${euros(d.amount)}</b></div>`)}</div>
       <div class="row" style="gap:1.2vw;margin-top:1.5vh;align-items:center;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1vh 1vw"><div style="width:16vh;flex:none">${qrSvg(`${store.baseUrl()}#/don/${t.id}`)}</div><div style="font-size:2.2vh"><b style="font-family:var(--display);font-size:2.8vh">Scannez pour donner</b><br>Paiement au club, qui reverse au ${t.charity.label || 'profit de la cause'}</div></div>` });
   }
   const steps = appSteps(t);

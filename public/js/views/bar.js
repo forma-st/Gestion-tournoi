@@ -5,6 +5,8 @@ import { uid, slotTime, slotTitle } from '../engine.js';
 import { courtTile, focusSlot, startTimers } from './components.js';
 import { sides, teamName, sportOf } from '../ui.js';
 import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, MONEY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn, formulaById, formulaPoints, activeFormulas, productById, consumed } from '../money.js';
+import { sportIcon } from '../icons.js';
+import { glyph } from '../icons.js';
 
 const CATS = ['Boissons', 'Snacks', 'Sucré', 'Salé', 'Autre'];
 const CAT_COLORS = { Boissons: '#00A6D6', Snacks: '#F2545B', Sucré: '#8E6CEF', Salé: '#FF8C42', Autre: '#3BB273' };
@@ -22,7 +24,7 @@ export function charityCard(t, { donate = true } = {}) {
     <h3 style="color:var(--ball);margin:0">${c.label || 'Cagnotte solidaire'}</h3>
     <div class="num" style="font-size:2.6rem;line-height:1">${euros(x.total)} ${x.goal ? html`<span style="font-size:1.1rem;opacity:.7">sur ${euros(x.goal)}</span>` : ''}</div>
     ${x.goal ? html`<div class="places"><i style="width:${x.pct}%"></i></div>` : ''}
-    ${x.pledgeOn ? html`<p style="margin:0">🏐 Chaque point marqué rapporte ${euros(c.pointPledge)}${c.pledgeSponsor ? ` grâce à ${c.pledgeSponsor}` : ''} : <b>${x.points} points</b> marqués, soit <b>${euros(x.pledge)}</b>.</p>` : ''}
+    ${x.pledgeOn ? html`<p style="margin:0">Chaque point marqué rapporte ${euros(c.pointPledge)}${c.pledgeSponsor ? ` grâce à ${c.pledgeSponsor}` : ''} : <b>${x.points} points</b> marqués, soit <b>${euros(x.pledge)}</b>.</p>` : ''}
     ${x.next ? html`<p style="margin:0">Prochain palier : <b>${euros(x.next.amount)}</b> → ${x.next.label}</p>` : ''}
     ${x.reached.length ? html`<p style="margin:0;opacity:.85">Défis débloqués : ${x.reached.map((m) => m.label).join(' · ')}</p>` : ''}
     ${donate ? html`<div class="row"><a class="btn ball" href="#/don/${t.id}">Faire un don</a><button class="btn ghost" style="color:#fff;border-color:rgba(255,255,255,.35)" data-act="declare-don">J’ai donné, je le signale</button></div>` : ''}
@@ -81,7 +83,7 @@ export async function declareDonation(t) {
     ok: 'Signaler mon don',
   });
   if (!r) return;
-  try { await store.donate(t.id, { name: r.name, amount: +r.amount, method: r.method, message: r.message, anonymous: r.anonymous }); toast('Merci ! Votre don sera affiché après vérification 💛', 'ok'); }
+  try { await store.donate(t.id, { name: r.name, amount: +r.amount, method: r.method, message: r.message, anonymous: r.anonymous }); toast('Merci ! Votre don sera affiché après vérification', 'ok'); }
   catch (e) { toast(e.message, 'err'); }
 }
 
@@ -155,7 +157,7 @@ export async function rotationsView(ctx) {
   const courts = t.courts.filter((c) => c.active !== false && fsMs.some((m) => m.courtId === c.id));
   const later = [...new Set(t.matches.filter((m) => m.status === 'scheduled' && m.slot > (fs ?? -1)).map((m) => m.slot))].sort((a, b) => a - b).slice(0, 3);
   const lastSlot = Math.max(-1, ...t.matches.filter((m) => m.slot != null && m.status !== 'bye').map((m) => m.slot));
-  const row = (m) => { const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId); return html`<li class="ro-row" style="--c:${c?.color}"><span class="ro-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span><span class="ro-teams"><b>${s.nameA}</b> – <b>${s.nameB}</b></span>${s.referee ? html`<span class="ro-ref">Arb. ${teamName(t, s.referee)}</span>` : ''}</li>`; };
+  const row = (m) => { const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId); return html`<li class="ro-row" style="--c:${c?.color}"><span class="ro-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportIcon(c)}</span><span class="ro-teams"><b>${s.nameA}</b> – <b>${s.nameB}</b></span>${s.referee ? html`<span class="ro-ref">Arb. ${teamName(t, s.referee)}</span>` : ''}</li>`; };
   return {
     title: 'Matchs · bénévoles',
     html: html`<header class="topbar"><div class="in"><a class="brand" href="#/t/${t.id}">${clubMark(t)}<span>Matchs</span></a><span class="tname">${t.name}</span><span class="spacer"></span>${staffNav(t, 'matchs')}</div></header>
@@ -404,7 +406,7 @@ async function askCard(t, { title, total = '', allowNew = false }) {
     title, ok: allowNew ? 'Valider' : 'Débiter la carte',
     body: html`${total ? html`<p class="num" style="font-size:2.6rem;text-align:center;margin:0">${total}</p>` : ''}
       <label class="f">Code de la carte${allowNew ? html` <span class="hint">laisser vide pour une nouvelle carte virtuelle</span>` : ''}<input type="text" name="code" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" ${allowNew ? '' : raw('required')} autocomplete="off" style="font-size:2rem;text-align:center;letter-spacing:.3em" autofocus></label>
-      <button type="button" class="btn ghost block" data-scan>📷 Scanner le QR de la carte</button>
+      <button type="button" class="btn ghost block" data-scan>${glyph('camera')} Scanner le QR de la carte</button>
       ${recent.length ? html`<div class="stack" style="gap:.4rem"><span class="small muted">Cartes récentes</span><div class="row">${recent.map((c) => html`<button type="button" class="btn ghost sm" data-code="${c.code}">${c.code}${c.name ? ` · ${c.name}` : ''}</button>`)}</div></div>` : ''}`,
     onOpen(d) {
       const input = d.querySelector('input[name=code]');
@@ -425,7 +427,7 @@ async function sellCard(ctx, pin, presetCode = '') {
     body: html`<div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${packs.map((p, i) => html`<label class="tile"><input type="radio" name="pack" value="${i}" ${i === Math.min(1, packs.length - 1) ? raw('checked') : ''}><b style="font-size:1.6rem">${euros(p.price)}</b><small>${p.points} points${p.points > p.price ? ` (+${p.points - p.price} offerts)` : ''}</small></label>`)}</div>
       <div class="grid2"><label class="f">Code d’une carte existante <span class="hint">vide = nouvelle carte</span><input type="text" name="code" value="${presetCode}" inputmode="numeric" maxlength="6" autocomplete="off"></label>
       <label class="f">Prénom <span class="hint">facultatif</span><input type="text" name="name" maxlength="40" autocomplete="off"></label></div>
-      <button type="button" class="btn ghost sm" data-scan>📷 Scanner une carte</button>
+      <button type="button" class="btn ghost sm" data-scan>${glyph('camera')} Scanner une carte</button>
       <label class="f">Paiement<select name="method"><option value="cash">Espèces</option><option value="card">Carte bancaire (TPE)</option><option value="lydia">Lydia / Wero</option><option value="free">Offerte (bénévole)</option></select></label>`,
     onOpen(d) { d.querySelector('[data-scan]').onclick = async () => { const c = await scanCard(); if (c) d.querySelector('input[name=code]').value = c; }; },
   });
@@ -503,7 +505,7 @@ export async function caisseView(ctx) {
   return {
     title: 'Caisse buvette',
     html: html`<header class="topbar"><div class="in"><a class="brand" href="#/admin/${t.id}/buvette">${logo}<span>Buvette</span></a><span class="tname">${t.name}</span><span class="spacer"></span>
-      ${cardsOn ? html`<button class="btn ball sm" data-act="sell-card" aria-label="Vendre ou recharger une carte"><span>💳 <span class="lg">Vendre / recharger une </span>carte</span></button><button class="btn ghost sm" data-act="check-card" aria-label="Solde d’une carte"><span>Solde<span class="lg"> d’une carte</span></span></button>` : ''}
+      ${cardsOn ? html`<button class="btn ball sm" data-act="sell-card" aria-label="Vendre ou recharger une carte"><span>${glyph('card')} <span class="lg">Vendre / recharger une </span>carte</span></button><button class="btn ghost sm" data-act="check-card" aria-label="Solde d’une carte"><span>Solde<span class="lg"> d’une carte</span></span></button>` : ''}
       ${store.pending.filter((p) => p.kind === 'sale').length ? html`<span class="net off"><i></i>${store.pending.filter((p) => p.kind === 'sale').length} en attente de réseau</span>` : ''}${staffNav(t, 'caisse')}</div></header>
     <main class="pos"><h1 class="sr">Caisse buvette · ${t.name}</h1>
       ${showLast ? html`<div class="lastsale pm-${lastSale.method}" role="status"><span>✓ <b class="num">${euros(lastSale.total)}</b> encaissés en <b>${PAY_METHODS[lastSale.method]}</b></span><button class="btn sm" data-fix="${lastSale.id}">Erreur ? Corriger</button></div>` : ''}
