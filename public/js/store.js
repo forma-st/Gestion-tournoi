@@ -158,7 +158,7 @@ export const store = {
     return LS.get(`rot:t:${id}`, null);
   },
 
-  async fetchDoc(id) {
+  async fetchDoc(id, raw = false) {
     {
       try {
         // Hébergement Vercel, simple spectateur : on demande la version précise, que le CDN met en cache pour tout le monde
@@ -167,11 +167,11 @@ export const store = {
         const t = await this.api(viewer ? `t/${id}/pub/${ver}` : `t/${id}`, {}, viewer ? undefined : id);
         LS.set(`rot:cache:${id}`, t);
         this.lastVer[id] = t.version;
-        return this.applyOutbox(t);
+        return raw ? t : this.applyOutbox(t);
       } catch (e) {
         if (e.status === 404) return null;
         const c = LS.get(`rot:cache:${id}`);
-        return c ? this.applyOutbox(c) : null;
+        return c ? (raw ? c : this.applyOutbox(c)) : null;
       }
     }
   },
@@ -209,7 +209,9 @@ export const store = {
   /** Applique fn(copie) puis enregistre ; en cas de conflit, relit et rejoue. */
   async mutate(id, fn) {
     for (let attempt = 0; attempt < 4; attempt++) {
-      const cur = await this.get(id);
+      // côté serveur : le document tel qu'enregistré, sans les scores encore en file d'attente sur cet appareil
+      // (sinon ils seraient enregistrés ici, puis ajoutés une seconde fois à leur envoi)
+      const cur = this.mode === 'server' ? await this.fetchDoc(id, true) : await this.get(id);
       if (!cur) throw new Error('Tournoi introuvable');
       const next = structuredClone(cur);
       const res = fn(next) || next;
@@ -221,6 +223,7 @@ export const store = {
         this.notify(id);
         return res;
       }
+      for (const m of res.matches || []) delete m.queued;
       try {
         const saved = await this.api(`t/${id}`, { method: 'PUT', body: JSON.stringify({ baseVersion: cur.version, doc: res }) }, id);
         LS.set(`rot:cache:${id}`, saved);
@@ -270,10 +273,26 @@ export const store = {
   },
 
   queue(id, kind, payload) {
-    this.pending.push({ id, kind, payload, at: Date.now() });
+    this.syncOutbox();
+    this.pending.push({ id, kind, payload, at: Date.now(), qid: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}` });
     LS.set('rot:outbox', this.pending);
     emit({ type: 'net' });
   },
+
+  /**
+   * Plusieurs onglets (administration + caisse) partagent la même file d'attente : avant d'écrire,
+   * on reprend ce que les autres onglets y ont mis, pour ne jamais effacer leurs envois en attente.
+   */
+  syncOutbox() {
+    const key = (p) => p.qid || `${p.id}|${p.kind}|${p.payload?.sid || p.payload?.op || JSON.stringify(p.payload)}`;
+    const mine = new Set(this.pending.map(key));
+    this.pending = [...this.pending, ...LS.get('rot:outbox', []).filter((p) => !mine.has(key(p)))];
+    return key;
+  },
+
+  /** Envois refusés par le serveur au retour du réseau (ex. vente d'un produit retiré de la carte) : à traiter à la main. */
+  rejected: LS.get('rot:rejected', []),
+  dismissRejected(id) { this.rejected = this.rejected.filter((x) => x.tid !== id); LS.set('rot:rejected', this.rejected); emit({ type: 'net' }); },
 
   // -------------------------------------------------------------- buvette
   /** sale : {items:[{pid, qty}], method, by} ; pin : code buvette/bénévole (ou admin). */
@@ -375,10 +394,20 @@ export const store = {
         // un envoi a échoué pour ce match : les suivants attendent (l'ordre compte : « terminé » en dernier)
         if (blocked.has(key)) { left.push(p); continue; }
         try { await this.api(`t/${p.id}/${path}`, { method: 'POST', body: JSON.stringify({ ...p.payload, pin: p.payload.pin || this.role(p.id)?.pin }) }, p.id); }
-        catch (e) { if (retryable(e)) { left.push(p); blocked.add(key); } else console.warn('Envoi refusé par le serveur, abandonné', e.message, p); }
+        catch (e) {
+          if (retryable(e)) { left.push(p); blocked.add(key); continue; }
+          console.warn('Envoi refusé par le serveur', e.message, p);
+          if (p.kind === 'sale' || p.kind === 'checkin') {
+            const { pin, ...data } = p.payload;
+            this.rejected = [...LS.get('rot:rejected', []), { tid: p.id, kind: p.kind, error: e.message, payload: data, at: p.at }].slice(-50);
+            LS.set('rot:rejected', this.rejected);
+          }
+        }
       }
-      // les envois ajoutés pendant la boucle restent en file, derrière
-      this.pending = [...left, ...this.pending.slice(batch.length)];
+      // les envois ajoutés pendant la boucle (dans cet onglet ou un autre) restent en file, derrière
+      const k = this.syncOutbox();
+      const inBatch = new Set(batch.map(k));
+      this.pending = [...left, ...this.pending.filter((p) => !inBatch.has(k(p)))];
       LS.set('rot:outbox', this.pending);
     } finally {
       this.flushing = false;
@@ -466,3 +495,11 @@ export const store = {
 };
 
 function pick(o, keys) { const r = {}; for (const k of keys) if (k in o) r[k] = o[k]; return r; }
+
+// Un autre onglet a modifié la file d'attente (envoi réussi, nouvelle vente) : on la reprend telle quelle
+if (typeof addEventListener === 'function') {
+  addEventListener('storage', (e) => {
+    if (e.key === 'rot:outbox' && !store.flushing) { store.pending = LS.get('rot:outbox', []); emit({ type: 'net' }); }
+    if (e.key === 'rot:rejected') store.rejected = LS.get('rot:rejected', []);
+  });
+}

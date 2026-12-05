@@ -1136,6 +1136,9 @@ export function addRotations(t, n) {
   if (!pool.length || !t.pools) return { error: 'Pas de championnat ou de poules auxquels ajouter des rotations' };
   const last = Math.max(...pool.map((m) => m.slot));
   if (t.matches.some((m) => m.slot != null && m.slot > last && m.status !== 'scheduled' && m.status !== 'bye')) return { error: 'La phase suivante a déjà commencé : impossible d’ajouter des rotations de championnat' };
+  // suspense déjà commencé : il reste en place, même si les dernières rotations s'éloignent
+  const sus = rankingSuspense(t);
+  if (sus.reached) (t.suspense ??= {}).lockedFrom = sus.from;
   const courts = t.courts.filter((c) => c.active !== false);
   if (!courts.length) return { error: 'Aucun terrain actif' };
   const conf = new Set(t.teams.filter((x) => x.status === 'confirmed').map((x) => x.id));
@@ -1223,7 +1226,8 @@ export function rankingSuspense(t) {
   const n = Math.max(1, Math.min(20, Math.round(+s.slots || 4)));
   const slots = [...new Set(t.matches.filter((m) => (m.phase === 'pool' || m.phase === 'pool2') && m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
   if (s.enabled === false || !slots.length) return { hidden: false, from: null, n };
-  const from = slots[Math.max(0, slots.length - n)];
+  let from = slots[Math.max(0, slots.length - n)];
+  if (Number.isFinite(+s.lockedFrom) && s.lockedFrom !== null) from = Math.min(from, +s.lockedFrom);
   const reached = t.matches.some((m) => m.slot != null && m.slot >= from && (m.status === 'live' || m.status === 'done'));
   return { hidden: reached && !s.revealed, from, n, reached };
 }

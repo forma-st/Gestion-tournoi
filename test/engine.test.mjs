@@ -457,3 +457,15 @@ test('jour J : la 1re rotation fixe l’heure de début réelle, les suivantes s
   assert.equal(retimeAt(n, 0, at(0, 5)), 15);
   assert.equal(n.startTime, '00:05');
 });
+
+test('suspense : ajouter des rotations ne refait pas apparaître un classement déjà masqué', () => {
+  const t = E.buildSchedule(E.newTournament({ teams: teams(8), format: { type: 'roundrobin' } }));
+  const { from } = E.rankingSuspense(t);
+  for (const m of t.matches.filter((x) => x.slot < from)) m.status = 'done';
+  t.matches.find((m) => m.slot === from).status = 'live';
+  assert.equal(E.rankingSuspense(t).hidden, true);
+  const r = E.addRotations(t, 2);
+  assert.ok(!r.error, r.error);
+  assert.equal(E.rankingSuspense(t).hidden, true, 'toujours masqué');
+  assert.equal(E.rankingSuspense(t).from, from);
+});

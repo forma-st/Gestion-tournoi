@@ -129,7 +129,7 @@ function publicView(t) {
     courts: t.courts.map((c) => ({ ...c, token: undefined })),
     matches: t.matches.map((m) => ({ ...m, token: undefined, ops: undefined })),
     messages: undefined,
-    players: (t.players || []).map((p) => ({ id: p.id, name: p.name.split(' ')[0] })),
+    players: (t.players || []).filter(Boolean).map((p) => ({ id: p.id, name: String(p.name || '').split(' ')[0] })),
     buvettePin: undefined,
     sales: undefined,
     cards: undefined,
@@ -266,16 +266,24 @@ function send(res, code, body, headers = {}) {
   res.end(out);
 }
 
+/** Heure d'une opération faite hors ligne : date ISO valide (pas plus de 2 jours d'écart), sinon maintenant. */
+function isoAt(v) {
+  const d = typeof v === 'string' ? Date.parse(v) : NaN;
+  return !isNaN(d) && Math.abs(Date.now() - d) < 2 * 86400000 ? new Date(d).toISOString() : new Date().toISOString();
+}
+
 async function readBody(req, limit = 2_000_000) {
   if (req._body !== undefined) return structuredClone(req._body); // requête rejouée après un conflit
   if (IS_VERCEL && req.body !== undefined) { // Vercel a déjà lu le corps de la requête
     const b = req.body;
     try { req._body = typeof b === 'string' ? JSON.parse(b || '{}') : Buffer.isBuffer(b) ? JSON.parse(b.toString('utf8') || '{}') : (b ?? {}); } catch { throw Object.assign(new Error('JSON invalide'), { code: 400 }); }
+    if (!req._body || typeof req._body !== 'object' || Array.isArray(req._body)) req._body = {};
     return structuredClone(req._body);
   }
   let size = 0; const chunks = [];
   for await (const c of req) { size += c.length; if (size > limit) throw Object.assign(new Error('Corps trop volumineux'), { code: 413 }); chunks.push(c); }
   try { req._body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw Object.assign(new Error('JSON invalide'), { code: 400 }); }
+  if (!req._body || typeof req._body !== 'object' || Array.isArray(req._body)) req._body = {}; // null, nombre, liste : corps vide
   return structuredClone(req._body);
 }
 
@@ -563,7 +571,7 @@ async function api(req, res, url) {
     const b = await readBody(req, 10000);
     if (!barOk(req, b)) return send(res, 403, { error: 'Code buvette incorrect' });
     try {
-      if (b.op === 'issue') { const c = issueCard(t, { code: b.code, price: b.price, points: b.points, method: b.method, name: str(b.name, 40), sid: str(b.sid, 40), at: b.at, by: str(b.by, 40) }); await save(t); return send(res, 201, { code: c.code, key: c.key, name: c.name, balance: c.balance }); }
+      if (b.op === 'issue') { const c = issueCard(t, { code: b.code, price: b.price, points: b.points, method: b.method, name: str(b.name, 40), sid: str(b.sid, 40), at: isoAt(b.at), by: str(b.by, 40) }); await save(t); return send(res, 201, { code: c.code, key: c.key, name: c.name, balance: c.balance }); }
       if (b.op === 'lookup') { const c = findCard(t, b.code); return c ? send(res, 200, { code: c.code, key: c.key, name: c.name, balance: c.balance }) : send(res, 404, { error: 'Carte inconnue : vérifiez le code' }); }
       if (b.op === 'blank') { if (!isAdmin(req, t)) return send(res, 403, { error: 'Réservé à l’organisation' }); blankCards(t, Math.min(200, +b.n || 30)); await save(t); return send(res, 201, { ok: true }); }
     } catch (e) { return send(res, e.code || 400, { error: e.message }); }
@@ -580,7 +588,7 @@ async function api(req, res, url) {
     }
     if (b.method === 'points') {
       try {
-        const r = cardSale(t, { code: b.card, items: b.items, sid: str(b.sid, 40), at: b.at, by: str(b.by, 40) });
+        const r = cardSale(t, { code: b.card, items: b.items, sid: str(b.sid, 40), at: isoAt(b.at), by: str(b.by, 40) });
         if (!r.duplicate) await save(t);
         return send(res, 201, { ok: true, pts: r.pts, balance: r.card.balance, name: r.card.name, code: r.card.code });
       } catch (e) { return send(res, e.code || 400, { error: e.message, balance: e.balance }); }
@@ -597,8 +605,11 @@ async function api(req, res, url) {
       return l;
     }).filter(Boolean);
     if (!items.length) return send(res, 400, { error: 'Panier vide' });
+    // un article n'est plus à la carte (supprimé, formule modifiée pendant une coupure) : on refuse plutôt
+    // que d'enregistrer un total plus faible que ce qui a été encaissé
+    if (items.length !== Math.min(50, b.items.length)) return send(res, 422, { error: 'Un article de cette vente n’est plus à la carte : vente non enregistrée' });
     const total = Math.round(items.reduce((a, i) => a + i.qty * i.price, 0) * 100) / 100;
-    t.sales.push({ id: sid, at: b.at && !isNaN(Date.parse(b.at)) ? b.at : new Date().toISOString(), items, total, method: ['cash', 'card', 'lydia', 'check', 'free'].includes(b.method) ? b.method : 'cash', by: str(b.by, 40) });
+    t.sales.push({ id: sid, at: isoAt(b.at), items, total, method: ['cash', 'card', 'lydia', 'check', 'free'].includes(b.method) ? b.method : 'cash', by: str(b.by, 40) });
     await save(t);
     return send(res, 201, { ok: true, total });
   }

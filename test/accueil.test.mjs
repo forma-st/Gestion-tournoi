@@ -134,3 +134,20 @@ test('formule : prix de la formule, choix contrôlés, stock et coût de chaque 
   const pub = await (await fetch(`${B}/api/t/${t0.id}`)).json();
   assert.equal(pub.buvette.find((x) => x.id === p1.id).soldOut, false);
 });
+
+test('robustesse : corps null, article retiré de la carte, joueur sans nom', async () => {
+  const t0 = buildSchedule(buildDemo('multisport'));
+  t0.id = 'acc-rob'; t0.buvettePin = '7319'; t0.sales = [];
+  t0.players = [{ id: 'p1' }, { id: 'p2', name: 'Jean Dupont' }];
+  assert.equal((await post('tournaments', t0)).status, 201);
+  for (const a of ['sale', 'checkin', 'pin', 'barlog']) {
+    const r = await fetch(`${B}/api/t/${t0.id}/${a}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '10.1.0.7' }, body: 'null' });
+    assert.ok(r.status < 500, `${a} : ${r.status}`);
+  }
+  const pid = t0.buvette[0].id;
+  const r = await post(`t/${t0.id}/sale`, { pin: '7319', sid: 'part', method: 'cash', items: [{ pid, qty: 1 }, { pid: 'supprime', qty: 1 }] });
+  assert.equal(r.status, 422, 'vente partielle refusée');
+  const pub = await fetch(`${B}/api/t/${t0.id}`);
+  assert.equal(pub.status, 200);
+  assert.deepEqual((await pub.json()).players.map((p) => p.name), ['', 'Jean']);
+});

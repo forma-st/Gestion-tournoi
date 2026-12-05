@@ -858,3 +858,5 @@ details.slotbox.done > summary.slot-h h3 { font-size: 1.15rem; color: var(--ink-
 details.slotbox.done > summary.slot-h .slot-time { font-size: 1.15rem; }
 /* Classement sur téléphone : rang, équipe, points, victoires, différence ; le détail reste sur grand écran */
 @media (max-width: 520px) { .t th.opt, .t td.opt { display: none; } .t td.teamname { overflow-wrap: anywhere; } }
+.rejected { grid-column: 1 / -1; display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; background: var(--loss-bg); color: #7A1E1E; border-radius: var(--r-sm); padding: .8rem 1rem; margin-bottom: .8rem; }
+.rejected ul { margin: .3rem 0 0; padding-left: 1.1rem; }

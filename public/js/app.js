@@ -116,10 +116,12 @@ function scheduleSoft() {
 }
 
 /** Dessine une vue avec un contexte déjà chargé (repaint = sans relire les données). */
+let paintSeq = 0;
 async function paint(fn, ctx, soft, seq) {
+  const mine = ++paintSeq; // deux dessins en même temps : seul le dernier s'installe (sinon minuteurs en double)
   current?.cleanup?.();
   const out = await fn(ctx);
-  if (seq !== renderSeq) return;
+  if (seq !== renderSeq || mine !== paintSeq) return;
   document.body.className = out.bodyClass || '';
   document.title = out.title ? `${out.title} · Rotation` : 'Rotation · Tournois de volley et multisport';
   const scrollY = soft ? scrollY0() : 0;

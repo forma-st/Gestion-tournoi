@@ -437,8 +437,10 @@ async function sellCard(ctx, pin, presetCode = '') {
     const ok = await modal({ title: 'Paiement par carte bancaire', body: html`<p style="text-align:center;margin:0">Tapez sur le TPE :</p><p class="num" style="text-align:center;font-size:4.5rem;margin:0;line-height:1">${euros(pack.price)}</p>`, ok: 'Paiement accepté', cancel: 'Paiement refusé / annulé' });
     if (!ok) return;
   }
+  const akey = `top|${r.code}|${pack.price}|${pack.points}|${r.method}|${r.name}`;
   try {
-    const c = await store.card(t.id, 'issue', { code: r.code.replace(/\D/g, '') || undefined, price: pack.price, points: pack.points, method: r.method, name: r.name, sid: `top-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` }, pin);
+    const c = await store.card(t.id, 'issue', { code: r.code.replace(/\D/g, '') || undefined, price: pack.price, points: pack.points, method: r.method, name: r.name, sid: attemptSid(akey, 'top-') }, pin);
+    attemptDone(akey);
     rememberCard(t.id, c);
     await showCard(t, c);
     ctx.rerender();
@@ -454,16 +456,29 @@ export function showCard(t, c, title) {
       <p class="small muted" style="margin:0">Sans téléphone : notez le code <b class="num" style="font-size:1.3rem;color:var(--ink)">${c.code}</b> sur une carte papier.</p></div>` });
 }
 
+/**
+ * Identifiant d'un encaissement, gardé tant que la même opération est retentée : si la réponse du serveur
+ * s'est perdue (réseau lent), le second essai est reconnu par le serveur et n'est pas compté deux fois.
+ */
+const attempts = new Map();
+const attemptSid = (key, prefix = '') => {
+  if (!attempts.has(key)) attempts.set(key, `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`);
+  return attempts.get(key);
+};
+const attemptDone = (key) => attempts.delete(key);
+
 /** Choix des produits d'une formule : un par étape (déjà coché quand il n'y a qu'une possibilité). */
 async function pickFormula(t, fid, left, inCart) {
   const f = formulaById(t, fid);
   if (!f) return null;
   const avail = (id) => { const p = productById(t, id); return p && p.active !== false && (left[id] == null || left[id] > (inCart[id] || 0)); };
+  const empty = f.steps.find((st) => !(st.pids || []).some(avail));
+  if (empty) { toast(`${f.name} indisponible : plus rien en « ${empty.label || 'choix'} »`, 'err'); return null; }
   const r = await modal({
     title: `${f.name} · ${euros(f.price)}`, ok: 'Ajouter au panier',
     body: html`${f.steps.map((st, i) => { const opts = (st.pids || []).filter((id) => productById(t, id)); const ok = opts.filter(avail); return html`<fieldset class="fpick"><legend>${st.label || `Choix ${i + 1}`}</legend><div class="fpick-opts">${opts.map((id) => html`<label class="fopt ${avail(id) ? '' : 'off'}"><input type="radio" name="s${i}" value="${id}" required ${avail(id) ? '' : raw('disabled')} ${ok.length === 1 && ok[0] === id ? raw('checked') : ''}><span>${productById(t, id).name}${avail(id) ? '' : ' · épuisé'}</span></label>`)}</div></fieldset>`; })}`,
   });
-  if (!r) return null;
+  if (!r || f.steps.some((_, i) => !r[`s${i}`])) return null;
   return `F:${f.id}|${f.steps.map((_, i) => r[`s${i}`]).join('|')}`;
 }
 
@@ -499,6 +514,8 @@ export async function caisseView(ctx) {
   const inCart = {};
   for (const [k, q] of Object.entries(cart)) for (const pid of lineOf(k).parts) inCart[pid] = (inCart[pid] || 0) + q;
   const any = Object.values(cart).some(Boolean);
+  const rejected = (store.rejected || []).filter((x) => x.tid === t.id && x.kind === 'sale');
+  const itemName = (i) => (i.pid === 'libre' ? i.name || 'Montant libre' : i.formula ? formulaById(t, i.formula)?.name || 'Formule' : productById(t, i.pid)?.name || 'Article retiré de la carte');
   const cats = [...new Set(prods.map((p) => p.category || 'Autre'))];
   const recent = (lg?.ops || []).filter((s) => !s.cancelled).slice(0, 5);
   const payLabel = !method ? 'Choisissez le paiement' : method === 'points' ? `Débiter ${pts} pt${pts > 1 ? 's' : ''}` : `Encaisser ${euros(total)} · ${PAY_METHODS[method]}`;
@@ -509,6 +526,8 @@ export async function caisseView(ctx) {
       ${store.pending.filter((p) => p.kind === 'sale').length ? html`<span class="net off"><i></i>${store.pending.filter((p) => p.kind === 'sale').length} en attente de réseau</span>` : ''}${staffNav(t, 'caisse')}</div></header>
     <main class="pos"><h1 class="sr">Caisse buvette · ${t.name}</h1>
       ${showLast ? html`<div class="lastsale pm-${lastSale.method}" role="status"><span>✓ <b class="num">${euros(lastSale.total)}</b> encaissés en <b>${PAY_METHODS[lastSale.method]}</b></span><button class="btn sm" data-fix="${lastSale.id}">Erreur ? Corriger</button></div>` : ''}
+      ${rejected.length ? html`<div class="rejected" role="alert"><div><b>${plural(rejected.length, 'vente faite hors ligne refusée', 'ventes faites hors ligne refusées')} au retour du réseau</b> : déjà encaissée${rejected.length > 1 ? 's' : ''}, à ressaisir à la main (montant libre).
+        <ul>${rejected.map((x) => html`<li>${hhmm(x.at)} · ${(x.payload.items || []).map((i) => `${i.qty > 1 ? `${i.qty} × ` : ''}${itemName(i)}`).join(', ')} · ${PAY_METHODS[x.payload.method] || x.payload.method} <span class="muted">(${x.error})</span></li>`)}</ul></div><button class="btn sm" data-act="rej-ok">C’est noté</button></div>` : ''}
       <section class="pos-grid">${forms.length ? html`<h3 class="pos-cat">Formules</h3>${forms.map((f) => {
         const n = Object.entries(cart).filter(([k]) => k.startsWith(`F:${f.id}|`)).reduce((a, [, q]) => a + q, 0);
         return html`<button class="pos-item pos-formula" data-formula="${f.id}">${n ? html`<span class="pos-q">${n}</span>` : ''}<b>${f.name}</b><span>${cardsOn ? html`<span class="pos-pts">${formulaPoints(f)} pts</span> · ` : ''}${euros(f.price)}</span><small>${f.steps.map((st) => st.label).filter(Boolean).join(' + ')}</small></button>`;
@@ -551,6 +570,7 @@ export async function caisseView(ctx) {
         if (rm) { cart[rm.dataset.rm] = Math.max(0, (cart[rm.dataset.rm] || 0) - 1); ctx.repaint(); }
         if (m) { method = m.dataset.method; ctx.repaint(); }
         if (act?.dataset.act === 'clear') { cart = {}; ctx.repaint(); }
+        if (act?.dataset.act === 'rej-ok') { store.dismissRejected(t.id); ctx.repaint(); return; }
         if (act?.dataset.act === 'sell-card') return sellCard(ctx, pin);
         if (act?.dataset.act === 'free-amount') { if (await freeAmount(t, pin)) { barlog.at = 0; ctx.rerender(); } return; }
         if (act?.dataset.act === 'till') return showTill(ctx, pin);
@@ -569,8 +589,10 @@ export async function caisseView(ctx) {
           if (method === 'points') {
             const code = await askCard(t, { title: 'Paiement par carte à points', total: `${pts} pts` });
             if (!code) return;
+            const akey = `pts|${code}|${JSON.stringify(items)}`;
             try {
-              const r = await store.sale(t.id, { items, method: 'points', card: code }, pin);
+              const r = await store.sale(t.id, { items, method: 'points', card: code, sid: attemptSid(akey, 'pts-') }, pin);
+              attemptDone(akey);
               rememberCard(t.id, { code: r.code, name: r.name, balance: r.balance });
               toast(`✓ ${r.name ? `${r.name} : ` : `Carte ${r.code} : `}−${r.pts} pts · reste ${r.balance} pts`, 'ok');
               navigator.vibrate?.([30, 40, 30]);
@@ -588,9 +610,11 @@ export async function caisseView(ctx) {
           }
           act.disabled = true;
           try {
-            const sid = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-            const label = items.map((i) => { const p = prods.find((x) => x.id === i.pid); return `${i.qty > 1 ? `${i.qty} × ` : ''}${p?.name || ''}`; }).join(', ');
+            const akey = `sale|${method}|${JSON.stringify(items)}`;
+            const sid = attemptSid(akey);
+            const label = Object.entries(cart).filter(([, q]) => q).map(([k, q]) => `${q > 1 ? `${q} × ` : ''}${lineOf(k).name}`).join(', ');
             const r = await store.sale(t.id, { items, method, sid, by: store.role(t.id)?.name || '' }, pin);
+            attemptDone(akey);
             if (r?.queued) toast(`Vente enregistrée hors ligne (${euros(total)})`);
             lastSale = { tid: t.id, id: sid, total, method, label, at: Date.now() };
             navigator.vibrate?.(30);

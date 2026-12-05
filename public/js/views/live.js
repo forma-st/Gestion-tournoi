@@ -100,6 +100,7 @@ function rulesScreen(ctx) {
           ${r.score ? html`<p class="tvgr-score"><b>Au score :</b> ${r.score}</p>` : ''}</section>`;
       })}</div></div>`,
     mount(root) {
+      clearInterval(rotTimer); rotTimer = null; // pas de défilement hérité de l'écran principal
       const clock = () => { const el = $('[data-clock]', root); if (el) el.textContent = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); };
       clock();
       const h = setInterval(clock, 10000);
