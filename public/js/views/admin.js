@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, qrSvg, download, $, $$ } from '../ui.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -345,7 +345,7 @@ const PANELS = {
           <details class="slotbox ${finished ? 'done' : ''} ${isCur ? 'cur' : ''}" data-slot-key="${key}" ${open ? raw('open') : ''}>
           <summary class="slot-h"><span class="chev" aria-hidden="true">▸</span><h3>${slotTitle(t, s)}</h3><span class="slot-time">${slotTime(t, s)}</span>
             ${finished ? html`<span class="pill ok">✓ ${plural(all.length, 'match joué', 'matchs joués')}</span>` : isCur ? html`<span class="pill live">En cours${nDone ? ` · ${nDone}/${all.length} terminés` : ''}</span>` : ''}
-            ${restingTeams(ctx, s)}<span class="spacer"></span><a class="btn ghost sm" href="#/print/${t.id}/feuilles?rot=${s}" target="_blank">🖨 Feuilles papier</a></summary>
+            ${restingTeams(ctx, s)}<span class="spacer"></span>${s <= (cur ?? Infinity) || all.some((m) => m.status !== 'scheduled') ? html`<button class="btn sm" data-act="quick-scores" data-slot="${s}" title="Tous les scores de la rotation sur un seul écran">Saisie express</button>` : ''}<a class="btn ghost sm" href="#/print/${t.id}/feuilles?rot=${s}" target="_blank">🖨 Feuilles papier</a></summary>
           ${ms.map((m) => matchRow(ctx, m, { action: adminActions }))}</details>`;
       })}`;
   },
@@ -729,6 +729,7 @@ async function onClick(ctx, e) {
   if (sa) { const o = sa.dataset.open === '1'; $$('details.slotbox').forEach((d) => { d.open = o; slotOpen.set(d.dataset.slotKey, o); }); return; }
   const b = e.target.closest('[data-act]');
   if (!b || b.tagName === 'INPUT') return;
+  if (b.tagName === 'BUTTON' && b.closest('summary')) e.preventDefault(); // un bouton dans l'en-tête d'une rotation ne la replie pas
   const { t } = ctx;
   const act = b.dataset.act;
   const mid = b.closest('[data-mid]')?.dataset.mid;
@@ -815,6 +816,7 @@ async function onClick(ctx, e) {
       if (res && !res.error) toast(`${plural(res.added.length, 'rotation ajoutée', 'rotations ajoutées')} (${plural(res.matches, 'match', 'matchs')}) · fin prévue ${endAfter}`, 'ok');
       rr(); break;
     }
+    case 'quick-scores': { await quickScores(ctx, +b.dataset.slot); break; }
     case 'rot-vary': {
       if (!(await confirmBox('Varier les sports des rotations à venir ?', 'Chaque équipe changera de sport le plus souvent possible et ne rejouera pas un adversaire dans le même sport. Les rotations pas encore lancées peuvent changer de terrain ou d’ordre (les équipes au repos et les arbitres suivent). Les rotations jouées ou en cours ne bougent pas.', 'Varier les sports', false))) break;
       let res = null;
@@ -1009,6 +1011,66 @@ async function editTeam(ctx, x) {
       d.teams.push(makeTeam(data.name, { ...data, status: full ? 'waitlist' : 'confirmed', payment: d.registration.fee ? 'unpaid' : 'free' }));
     }
   }, x ? 'Équipe modifiée' : 'Équipe ajoutée');
+  ctx.rerender();
+}
+
+/**
+ * Saisie express : tous les scores d'une rotation sur un seul écran (scores notés sur papier, pas de
+ * téléphone sur les terrains). Entrée passe à la case suivante ; une ligne laissée vide n'est pas touchée.
+ */
+async function quickScores(ctx, slot) {
+  const { t, resolved } = ctx;
+  const ms = t.matches.filter((m) => m.slot === slot && m.status !== 'bye' && !resolved[m.id]?.skip)
+    .filter((m) => { const s = sides(t, m, resolved); return s.a && s.b && s.a !== BYE && s.b !== BYE; })
+    .sort((a, b) => t.courts.findIndex((c) => c.id === a.courtId) - t.courts.findIndex((c) => c.id === b.courtId));
+  if (!ms.length) return toast('Les équipes de cette rotation ne sont pas encore connues', 'err');
+  const nSetsOf = (m) => { const sc = scoringFor(t, m); return sc.mode === 'time' || sc.setsToWin === 1 ? 1 : sc.setsToWin * 2 - 1; };
+  const r = await modal({
+    title: `Saisie express · ${slotTitle(t, slot)}`,
+    wide: true,
+    ok: 'Enregistrer les scores',
+    body: html`<p class="hint" style="margin:0">Tapez les scores à la suite : <b>Entrée</b> passe à la case suivante. Une ligne vide n’est pas modifiée.</p>
+      <div class="qs">${ms.map((m) => {
+        const s = sides(t, m, resolved), c = t.courts.find((x) => x.id === m.courtId), n = nSetsOf(m);
+        return html`<div class="qs-row" style="--c:${c?.color}"><span class="qs-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportOf(c).icon}</span>
+          <span class="qs-a">${s.nameA}</span>
+          <span class="qs-sets">${Array.from({ length: n }, (_, i) => html`<span class="qs-set"><input type="number" min="0" max="999" inputmode="numeric" name="${m.id}|${i}|0" value="${m.status === 'done' ? m.sets?.[i]?.[0] ?? '' : ''}" placeholder="${m.status === 'live' ? m.sets?.[i]?.[0] ?? '' : ''}" aria-label="${s.nameA}${n > 1 ? ` set ${i + 1}` : ''}"><i>–</i><input type="number" min="0" max="999" inputmode="numeric" name="${m.id}|${i}|1" value="${m.status === 'done' ? m.sets?.[i]?.[1] ?? '' : ''}" placeholder="${m.status === 'live' ? m.sets?.[i]?.[1] ?? '' : ''}" aria-label="${s.nameB}${n > 1 ? ` set ${i + 1}` : ''}"></span>`)}</span>
+          <span class="qs-b">${s.nameB}</span>${m.status === 'done' ? html`<span class="pill ok small">déjà saisi</span>` : m.status === 'live' ? html`<span class="pill live small">en cours</span>` : ''}</div>`;
+      })}</div>`,
+    onOpen(d) {
+      const inputs = [...d.querySelectorAll('.qs input')];
+      inputs.find((i) => i.value === '')?.focus();
+      d.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+        const i = inputs.indexOf(e.target);
+        if (i >= 0 && i < inputs.length - 1) { e.preventDefault(); inputs[i + 1].focus(); inputs[i + 1].select(); }
+      });
+    },
+  });
+  if (!r) return;
+  const updates = {};
+  for (const m of ms) {
+    const sets = [];
+    for (let i = 0; i < nSetsOf(m); i++) {
+      const a = r[`${m.id}|${i}|0`], b = r[`${m.id}|${i}|1`];
+      if (a === '' && b === '') continue;
+      sets.push([Math.max(0, +a || 0), Math.max(0, +b || 0)]);
+    }
+    if (sets.length) updates[m.id] = sets;
+  }
+  const ids = Object.keys(updates);
+  if (!ids.length) return toast('Aucun score saisi');
+  const ties = ms.filter((m) => updates[m.id] && m.phase === 'bracket' && !m.tieWinner && (() => { const x = { ...m, sets: updates[m.id], status: 'done' }; return matchResult(x, scoringFor(t, m)).winner === 'D'; })());
+  await save(ctx, (d) => {
+    for (const id of ids) {
+      if (ties.some((m) => m.id === id)) continue;
+      const x = d.matches.find((y) => y.id === id);
+      x.sets = updates[id]; x.status = 'done'; x.validated = true; x.submittedBy = 'Organisation';
+      x.finishedAt ??= new Date().toISOString();
+      if (x.timer?.running) x.timer = { ...x.timer, running: false, elapsed: x.timer.elapsed + Math.max(0, Date.now() - x.timer.since), since: Date.now() };
+    }
+  }, null);
+  toast(`${plural(ids.length - ties.length, 'score enregistré', 'scores enregistrés')}${ties.length ? ` · ${plural(ties.length, 'match')} de phase finale à égalité : choisissez le vainqueur avec « Modifier »` : ''}`, ties.length ? '' : 'ok');
   ctx.rerender();
 }
 

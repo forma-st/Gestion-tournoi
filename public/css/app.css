@@ -785,3 +785,14 @@ body:has(main.sheet) .toasts { bottom: auto; top: calc(env(safe-area-inset-top) 
 .lastsale .btn { background: #fff; color: var(--pm); border: 0; font-weight: 800; }
 @keyframes slidein { from { transform: translateY(-8px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .lastsale { animation: none; } }
+/* Saisie express des scores d'une rotation */
+.qs { display: grid; gap: .5rem; margin-top: .6rem; }
+.qs-row { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: .6rem; background: #F6F7FB; border-left: 6px solid var(--c); border-radius: 10px; padding: .5rem .7rem; }
+.qs-court { font-weight: 800; color: var(--c); }
+.qs-a { text-align: right; font-weight: 700; }
+.qs-b { font-weight: 700; }
+.qs-sets { display: flex; gap: .6rem; }
+.qs-set { display: inline-flex; align-items: center; gap: .25rem; }
+.qs-set input { width: 3.6rem; min-height: 48px; font-size: 1.5rem; font-weight: 800; text-align: center; padding: 0; }
+.qs-set i { font-style: normal; opacity: .5; }
+@media (max-width: 620px) { .qs-row { grid-template-columns: 1fr 1fr; } .qs-court { grid-column: 1 / -1; } .qs-a { text-align: left; } .qs-sets { grid-column: 1 / -1; justify-content: center; order: 3; } }
