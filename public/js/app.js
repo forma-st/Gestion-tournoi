@@ -91,6 +91,7 @@ export async function render({ soft = false } = {}) {
 let retryTimer = null;
 function renderFailed(e, soft) {
   console.error('Affichage impossible, nouvel essai dans 5 s', e);
+  if (!e?.status) reportError(`(affichage) ${e?.message || e}`, '', 0, 0, e?.stack);
   if (!soft && !root.childElementCount) root.innerHTML = '<main class="wrap narrow"><div class="empty"><h2>Chargement…</h2><p>Nouvel essai dans quelques secondes.</p></div></main>';
   clearTimeout(retryTimer);
   retryTimer = setTimeout(() => render({ soft: true }), 5000);
@@ -164,6 +165,18 @@ function refreshNet() {
   document.querySelectorAll('.net').forEach((n) => { if (n.outerHTML !== badge) n.outerHTML = badge; });
 }
 setInterval(refreshNet, 5000);
+
+// Erreurs JavaScript sur les appareils : remontées au serveur (sans jeton ni code), 5 au plus par chargement
+const seenErr = new Set();
+function reportError(msg, src = '', line = 0, col = 0, stack = '') {
+  if (store.mode !== 'server' || seenErr.size >= 5 || !msg || seenErr.has(msg)) return;
+  seenErr.add(msg);
+  const body = JSON.stringify({ msg: String(msg).slice(0, 300), src: String(src).replace(location.origin, ''), line, col, stack: String(stack || '').slice(0, 900), view: location.hash.split('?')[0].slice(0, 80), v: document.documentElement.dataset.v || '' });
+  fetch('api/client-error', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
+}
+addEventListener('error', (e) => { if (e.message) reportError(e.message, e.filename, e.lineno, e.colno, e.error?.stack); });
+addEventListener('unhandledrejection', (e) => { const r = e.reason; if (r && !r.status && r.name !== 'AbortError' && r.name !== 'TimeoutError') reportError(`(promesse) ${r.message || r}`, '', 0, 0, r.stack); });
+
 render();
 
 // Le code est gardé sur l'appareil (service worker) et n'est retéléchargé qu'à la publication d'une nouvelle version.

@@ -355,6 +355,16 @@ async function api(req, res, url) {
 
   if (parts[0] === 'ping') return send(res, 200, { ok: true, server: true, lan: lanIps(), port: PORT, time: Date.now(), publicUrl, online: ONLINE(), realtime: !IS_VERCEL, hosted: IS_VERCEL, keyRequired: IS_VERCEL || (!!ADMIN_KEY && !isLocalRequest(req)) });
 
+  // Erreur JavaScript survenue sur un appareil : une ligne dans les journaux du serveur (Vercel : onglet Logs)
+  if (parts[0] === 'client-error' && method === 'POST') {
+    if (rateLimited(req, 'cerr', 10)) return send(res, 200, { ok: true });
+    let b = {};
+    try { b = await readBody(req, 8000); } catch { return send(res, 200, { ok: true }); }
+    const cut = (v, n) => String(v ?? '').replace(/[\r\n]+/g, ' ').replace(/[?&](k|key|pin|token)=[^&\s#]*/gi, '').slice(0, n);
+    console.warn('[client-error]', JSON.stringify({ msg: cut(b.msg, 300), at: cut(b.src, 160), line: +b.line || 0, col: +b.col || 0, view: cut(b.view, 80), v: cut(b.v, 20), ua: cut(req.headers['user-agent'], 120), stack: cut(b.stack, 900) }));
+    return send(res, 200, { ok: true });
+  }
+
   // État réel du serveur pour une surveillance externe : le stockage répond-il ?
   if (parts[0] === 'health' && method === 'GET') {
     try { await storage.ping(); return send(res, 200, { ok: true, storage: storage.kind }); }
