@@ -921,3 +921,5 @@ details.slotbox.done > summary.slot-h .slot-time { font-size: 1.15rem; }
 .dteams.picking .dteam:hover { border-color: var(--court); background: var(--tint); }
 .dteams.picking .dteam:has(.dchip.sel) { border-style: solid; border-color: var(--court); }
 .dteams.picking .dteam:not(:has(.dchip.sel)) .dhere { display: block; }
+.dname { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.dname .linkbtn { font-size: .82rem; }

@@ -213,7 +213,7 @@ function draftSection(t) {
     </div>
     ${!d.teams.length ? html`<p class="muted" style="margin:0">${d.pool === 'present' ? 'Pointez au moins 4 joueurs présents' : 'Il faut au moins 4 inscrits'} pour former des équipes.</p>` : html`
       <div class="dteams ${draftSel ? 'picking' : ''}">${d.teams.map((x, i) => html`<div class="dteam" data-act="dt" data-ti="${i}">
-        <div class="dhead"><b>${x.name}</b><span class="small muted">${plural(x.members.length, 'joueur', 'joueurs')} · niveau ${x.avg.toFixed(1).replace('.', ',')}${d.mixed ? ` · ${x.women} F` : ''}</span></div>
+        <div class="dhead"><div class="dname"><b>${x.name}</b><button type="button" class="linkbtn small" data-act="draft-rename" data-ti="${i}" aria-label="Renommer ${x.name}">Renommer</button></div><span class="small muted">${plural(x.members.length, 'joueur', 'joueurs')} · niveau ${x.avg.toFixed(1).replace('.', ',')}${d.mixed ? ` · ${x.women} F` : ''}</span></div>
         <div class="dchips">${x.members.map((p) => html`<button type="button" class="dchip ${draftSel === p.id ? 'sel' : ''} ${pinned[p.id] ? 'pin' : ''}" data-act="dp" data-pid="${p.id}" aria-pressed="${draftSel === p.id}" title="${LEVELS[+p.level || 2]}${pinned[p.id] ? ' · placé à la main' : ''}"><i class="lvdot l${+p.level || 2}" aria-hidden="true"></i>${p.name}<small>${+p.level || 2}${p.gender ? ` ${p.gender}` : ''}</small></button>`)}</div>
         <span class="dhere small">Placer ici</span></div>`)}</div>
       <p class="small muted" style="margin:0">Niveau moyen des équipes : ${avgs.length && f1(Math.min(...avgs)) !== f1(Math.max(...avgs)) ? `de ${f1(Math.min(...avgs))} à ${f1(Math.max(...avgs))}` : f1(avgs[0] || 0)} (1 débutant, 4 compétition). Touchez un joueur, puis une autre équipe pour l’y déplacer, ou un autre joueur pour les échanger. Un joueur placé à la main (souligné) reste où vous l’avez mis.${small < minP ? ` Attention : équipes de ${small}, moins que les ${minP} prévus.` : ''}</p>
@@ -1035,6 +1035,25 @@ async function onClick(ctx, e) {
       draftSel = null;
       await draftSave(ctx, (st) => { st.seed = (st.seed || 1) + 1; st.teams = []; st.pins = {}; }, 'Nouvelle répartition');
       return rr();
+    case 'draft-rename': {
+      const ti = +b.dataset.ti;
+      const cur = syncDraft(t).teams[ti];
+      if (!cur) return;
+      const r = await modal({ title: 'Nom de l’équipe', body: html`<label class="f">Nom<input type="text" name="name" required maxlength="40" value="${cur.name}" autocomplete="off"></label>`, ok: 'Renommer' });
+      const name = (r?.name || '').trim().slice(0, 40);
+      if (!name || name === cur.name) return;
+      if (syncDraft(t).teams.some((x, i) => i !== ti && x.name.toLowerCase() === name.toLowerCase())) { toast('Une autre équipe porte déjà ce nom', 'err'); return; }
+      await draftSave(ctx, (st, d) => {
+        const x = st.teams[ti];
+        if (!x) return;
+        // équipes déjà validées : le nom suit dans le tournoi
+        const key = x.ids.slice().sort().join(',');
+        const live = d.teams.find((y) => (y.playerIds || []).slice().sort().join(',') === key);
+        if (live && !d.teams.some((y) => y !== live && y.name.toLowerCase() === name.toLowerCase())) live.name = name;
+        x.name = name;
+      }, 'Équipe renommée');
+      return rr();
+    }
     case 'draft-unpin': await draftSave(ctx, (st) => { st.pins = {}; }); return rr();
     case 'draft-apply': {
       const cur = syncDraft(t);
@@ -1152,7 +1171,13 @@ async function editTeam(ctx, x) {
   const data = { name: r.name.trim(), captain: r.captain, phone: r.phone, email: r.email, level: +r.level, players: r.players.split('\n').map((s) => s.trim()).filter(Boolean), handicap: Math.max(-999, Math.min(999, Math.round(+r.handicap || 0))), handicapReason: (r.handicapReason || '').trim().slice(0, 60) };
   await save(ctx, (d) => {
     if (d.teams.some((y) => y.id !== x?.id && y.name.toLowerCase() === data.name.toLowerCase())) throw new Error('Ce nom d’équipe existe déjà');
-    if (x) Object.assign(d.teams.find((y) => y.id === x.id), data);
+    if (x) {
+      const y = d.teams.find((z) => z.id === x.id);
+      const key = (y.playerIds || []).slice().sort().join(',');
+      const dt = key && d.draft?.teams?.find((z) => Array.isArray(z.ids) && z.ids.slice().sort().join(',') === key);
+      if (dt && !d.draft.teams.some((z) => z !== dt && String(z.name).toLowerCase() === data.name.toLowerCase())) dt.name = data.name;
+      Object.assign(y, data);
+    }
     else {
       const full = d.teams.filter((y) => y.status === 'confirmed').length >= d.registration.maxTeams;
       d.teams.push(makeTeam(data.name, { ...data, status: full ? 'waitlist' : 'confirmed', payment: d.registration.fee ? 'unpaid' : 'free' }));
