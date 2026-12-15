@@ -11,10 +11,9 @@ import { posterCanvas, drawPoster } from './promo.js';
 import { adminBuvette, adminCagnotte, barActions, showCard, accueilQrCard } from './bar.js';
 import { feesSummary, teamDue, barOption, issueTeamCard, findCard, charityTotals } from '../money.js';
 import { GAME_RULES, gameRulesFor, playedSports } from '../rules.js';
-import { LEVELS, teamOptions, balanceTeams, applyTeams, suggestFormats, newPlayer, planInternal, planSteps } from '../club.js';
+import { LEVELS, applyTeams, suggestFormats, newPlayer, planInternal, planSteps, syncDraft } from '../club.js';
 import { sportIcon } from '../icons.js';
 
-let drawSeed = 0;
 const TABS = [
   ['apercu', 'Aperçu'],
   ['joueurs', 'Joueurs'],
@@ -101,6 +100,7 @@ export async function view(ctx) {
       root.addEventListener('change', (e) => onChange(ctx, e));
       root.addEventListener('click', (e) => onClick(ctx, e));
       root.addEventListener('submit', (e) => onSubmit(ctx, e));
+      if (tab === 'joueurs' && t.entry === 'players') keepDraft(t);
       this.cleanup = () => { stop(); stopHorn(); };
     },
     cleanup: null,
@@ -171,6 +171,77 @@ function planCard(t) {
   </div>`;
 }
 
+
+/**
+ * Équipes provisoires : formées au fil des inscriptions, équilibrées par niveau, retouchées à la main
+ * (toucher un joueur puis une autre équipe pour le déplacer, ou un autre joueur pour les échanger),
+ * puis validées le jour J avec les présents.
+ */
+let draftSel = null;
+function sameTeams(t, d) {
+  if (!t.teams.length || t.teams.length !== d.teams.length) return false;
+  const key = (ids) => ids.slice().sort().join(',');
+  const cur = new Set(t.teams.map((x) => key(x.playerIds || [])));
+  return d.teams.every((x) => cur.has(key(x.ids)));
+}
+function draftSection(t) {
+  const d = syncDraft(t);
+  const ps = (t.players || []).filter(Boolean);
+  const nPresent = ps.filter((p) => p.present).length;
+  const r = t.registration || {};
+  const minP = +r.minPlayers || 4;
+  const pinned = d.stored.pins || {};
+  const nPinned = Object.keys(pinned).length;
+  const max = Math.min(24, Math.floor(d.players.length / 2));
+  const live = sameTeams(t, d);
+  const small = d.teams.length ? Math.min(...d.teams.map((x) => x.members.length)) : 0;
+  const avgs = d.teams.map((x) => x.avg);
+  const f1 = (v) => v.toFixed(1).replace('.', ',');
+  if (draftSel && !d.teams.some((x) => x.ids.includes(draftSel))) draftSel = null;
+  return html`<section class="card stack section draft" id="draft">
+    <div class="row between" style="align-items:flex-start"><div style="flex:1;min-width:240px"><h3 style="margin:0">Équipes provisoires</h3>
+      <p class="hint" style="margin:.2rem 0 0">Elles se forment toutes seules au fil des inscriptions, équilibrées par niveau${d.mixed ? ' et en répartissant les femmes' : ''}. Un joueur déjà placé ne change pas d’équipe quand quelqu’un s’inscrit. Le jour J, passez sur « Présents seulement », pointez les arrivées, ajustez, puis validez.</p></div>
+      ${live ? html`<span class="pill ok">Équipes du tournoi</span>` : t.draft?.appliedAt && t.teams.length ? html`<span class="pill warn">Modifiées depuis la validation</span>` : ''}</div>
+    <div class="row draft-ctl">
+      <fieldset class="seg"><legend class="sr">Joueurs pris en compte</legend>
+        <label><input type="radio" name="dpool" value="all" data-act="draft-pool" ${d.pool === 'all' ? raw('checked') : ''}><span>Tous les inscrits (${ps.length})</span></label>
+        <label><input type="radio" name="dpool" value="present" data-act="draft-pool" ${d.pool === 'present' ? raw('checked') : ''}><span>Présents seulement (${nPresent})</span></label></fieldset>
+      ${max >= 2 ? html`<label class="f inline">Équipes<select data-act="draft-n">
+        <option value="" ${!d.stored.n ? raw('selected') : ''}>Auto : ${d.nAuto}${t.plan?.teams ? ' (formule validée)' : ''}</option>
+        ${Array.from({ length: max - 1 }, (_, i) => i + 2).map((k) => html`<option value="${k}" ${+d.stored.n === k ? raw('selected') : ''}>${k} équipes</option>`)}</select></label>` : ''}
+      <label class="check"><input type="checkbox" data-act="draft-mixed" ${d.mixed ? raw('checked') : ''}> Répartir les femmes</label>
+    </div>
+    ${!d.teams.length ? html`<p class="muted" style="margin:0">${d.pool === 'present' ? 'Pointez au moins 4 joueurs présents' : 'Il faut au moins 4 inscrits'} pour former des équipes.</p>` : html`
+      <div class="dteams ${draftSel ? 'picking' : ''}">${d.teams.map((x, i) => html`<div class="dteam" data-act="dt" data-ti="${i}">
+        <div class="dhead"><b>${x.name}</b><span class="small muted">${plural(x.members.length, 'joueur', 'joueurs')} · niveau ${x.avg.toFixed(1).replace('.', ',')}${d.mixed ? ` · ${x.women} F` : ''}</span></div>
+        <div class="dchips">${x.members.map((p) => html`<button type="button" class="dchip ${draftSel === p.id ? 'sel' : ''} ${pinned[p.id] ? 'pin' : ''}" data-act="dp" data-pid="${p.id}" aria-pressed="${draftSel === p.id}" title="${LEVELS[+p.level || 2]}${pinned[p.id] ? ' · placé à la main' : ''}"><i class="lvdot l${+p.level || 2}" aria-hidden="true"></i>${p.name}<small>${+p.level || 2}${p.gender ? ` ${p.gender}` : ''}</small></button>`)}</div>
+        <span class="dhere small">Placer ici</span></div>`)}</div>
+      <p class="small muted" style="margin:0">Niveau moyen des équipes : ${avgs.length && f1(Math.min(...avgs)) !== f1(Math.max(...avgs)) ? `de ${f1(Math.min(...avgs))} à ${f1(Math.max(...avgs))}` : f1(avgs[0] || 0)} (1 débutant, 4 compétition). Touchez un joueur, puis une autre équipe pour l’y déplacer, ou un autre joueur pour les échanger. Un joueur placé à la main (souligné) reste où vous l’avez mis.${small < minP ? ` Attention : équipes de ${small}, moins que les ${minP} prévus.` : ''}</p>
+      <div class="row">
+        ${live ? '' : html`<button class="btn ball" data-act="draft-apply">${t.teams.length ? 'Remplacer les équipes du tournoi par celles-ci' : 'Valider ces équipes'}</button>`}
+        <button class="btn ghost" data-act="draft-shuffle">Refaire la répartition</button>
+        ${nPinned ? html`<button class="linkbtn small" data-act="draft-unpin">Libérer ${nPinned > 1 ? `les ${nPinned} joueurs placés` : 'le joueur placé'} à la main</button>` : ''}
+      </div>`}
+  </section>`;
+}
+/**
+ * Enregistre les équipes provisoires affichées si elles ont changé (inscriptions ajoutées ici, joueurs
+ * pointés, niveaux corrigés) : l'inscription suivante repart de cette répartition au lieu de tout refaire.
+ */
+let draftSaving = false;
+async function keepDraft(t) {
+  if (draftSaving || t.matches.some((m) => m.status === 'done' || m.status === 'live')) return;
+  const st = syncDraft(t).stored;
+  if (JSON.stringify(st.teams) === JSON.stringify(t.draft?.teams || []) && JSON.stringify(st.pins) === JSON.stringify(t.draft?.pins || {})) return;
+  draftSaving = true;
+  try { await store.mutate(t.id, (d) => { d.draft = syncDraft(d).stored; }); } catch { /* réessayé au prochain affichage */ } finally { draftSaving = false; }
+}
+/** Modifie la répartition enregistrée, à partir de son état à jour (inscriptions arrivées entre-temps comprises). */
+async function draftSave(ctx, fn, msg) {
+  await save(ctx, (d) => { const st = structuredClone(syncDraft(d).stored); fn(st, d); d.draft = syncDraft({ ...d, draft: st }).stored; }, msg);
+  if (store.mode === 'local') ctx.rerender();
+}
+
 // ------------------------------------------------------------------ onglets
 const PANELS = {
   apercu(ctx) {
@@ -234,15 +305,6 @@ const PANELS = {
     const { t } = ctx;
     const ps = (t.players || []).slice().sort((a, b) => (b.present - a.present) || a.name.localeCompare(b.name));
     const present = ps.filter((p) => p.present);
-    const opts = teamOptions(present.length, t.courts.filter((c) => c.active !== false).length, 3, 6);
-    // formule validée à l'avance : son nombre d'équipes est proposé (et coché) pour le tirage
-    if (t.plan?.teams && present.length >= t.plan.teams * 2) {
-      const i = opts.findIndex((o) => o.teams === t.plan.teams);
-      const small = Math.floor(present.length / t.plan.teams), nb = present.length % t.plan.teams;
-      const o = i >= 0 ? opts.splice(i, 1)[0] : { teams: t.plan.teams, size: small, fit: 0, resting: 0 };
-      opts.unshift({ ...o, label: `${t.plan.teams} équipes de ${small}${nb ? ` (${nb} de ${small + 1})` : ''}`, planned: true });
-    }
-    const byLvl = Object.keys(LEVELS).map((l) => [l, present.filter((p) => +p.level === +l).length]);
     return html`<div class="row between"><h2 style="margin:0">Joueurs <span class="muted">${present.length} présents / ${ps.length} inscrits</span></h2>
         <div class="row"><a class="btn ghost" href="#/inscription/${t.id}" target="_blank">Formulaire d’inscription</a><label class="btn ghost">Importer Excel/CSV<input type="file" accept=".csv,.txt" data-act="players-import" class="sr"></label></div></div>
       <form class="card row" data-form="addplayer" style="margin-top:1rem;align-items:end">
@@ -261,16 +323,9 @@ const PANELS = {
           ${!ps.length ? html`<p class="muted" style="padding:.5rem">Les inscriptions en ligne et sur place apparaissent ici.</p>` : ''}</div>
         <div class="stack">
           ${planCard(t)}
-          <div class="card stack"><h3 style="margin:0">Former les équipes</h3>
-            <p class="small" style="margin:0">Présents par niveau : ${byLvl.map(([l, n]) => `${LEVELS[l]} ${n}`).join(' · ')}</p>
-            ${opts.length ? html`<div class="stack" style="gap:.5rem">${opts.map((o, i) => html`<label class="tile" style="padding:.7rem"><input type="radio" name="teamsize" value="${o.teams}" ${i === 0 ? raw('checked') : ''}><b style="font-size:1.1rem">${o.label}</b><small>${o.planned ? 'La formule validée' : o.fit === 2 ? 'Idéal : tous les terrains occupés, personne n’attend' : o.fit === 1 ? 'Une équipe au repos, qui arbitre' : o.resting ? `${o.resting} équipes au repos à chaque rotation` : ''}</small></label>`)}</div>
-              <label class="check"><input type="checkbox" id="mixed" checked> Répartir aussi les femmes équitablement</label>
-              <button class="btn ball" data-act="draw-teams">Tirer les équipes</button>`
-            : html`<p class="muted" style="margin:0">Cochez au moins 6 joueurs présents.</p>`}
-            ${t.teams.some((x) => x.source === 'tirage') ? html`<p class="hint" style="margin:0">Équipes actuelles : ${t.teams.length}. Un nouveau tirage les remplace (et efface le planning).</p>` : ''}
-          </div>
         </div>
-      </div>`;
+      </div>
+      ${draftSection(t)}`;
   },
 
   accueil(ctx) {
@@ -693,6 +748,16 @@ async function onChange(ctx, e) {
     catch (err) { toast(err.message, 'err'); }
     return ctx.rerender();
   }
+  if (el.dataset.act === 'draft-pool' || el.dataset.act === 'draft-n' || el.dataset.act === 'draft-mixed') {
+    const a = el.dataset.act;
+    draftSel = null;
+    await draftSave(ctx, (st) => {
+      if (a === 'draft-pool') st.pool = el.value;
+      if (a === 'draft-n') st.n = +el.value || null;
+      if (a === 'draft-mixed') { st.mixed = el.checked; st.teams = []; st.pins = {}; }
+    });
+    return ctx.rerender();
+  }
   if (el.dataset.playerField) {
     const id = el.closest('[data-player]').dataset.player;
     const f = el.dataset.playerField;
@@ -939,17 +1004,48 @@ async function onClick(ctx, e) {
     case 'plan-clear': await save(ctx, (d) => { delete d.plan; }, 'Validation annulée'); return rr();
     case 'player-del':
       await save(ctx, (d) => { d.players = d.players.filter((p) => p.id !== b.closest('[data-player]').dataset.player); }); return rr();
-    case 'draw-teams': {
-      const n = +($('input[name=teamsize]:checked')?.value || 0);
-      if (!n) return;
-      drawSeed++;
-      const split = balanceTeams((t.players || []).filter((p) => p.present), n, { mixed: $('#mixed')?.checked, seed: drawSeed });
-      const gap = Math.max(...split.map((x) => x.total)) - Math.min(...split.map((x) => x.total));
-      const r = await modal({ title: `${n} équipes équilibrées`, wide: true, ok: 'Valider ces équipes', cancel: 'Fermer',
-        body: html`<div class="grid3">${split.map((sp) => html`<div class="card flat"><b>${sp.name}</b> <span class="muted small">niveau moyen ${sp.avg.toFixed(1)}</span><ul style="margin:.4rem 0 0;padding-left:1.1rem">${sp.members.map((p) => html`<li>${p.name} <span class="muted small">${p.level}${p.gender ? ` · ${p.gender}` : ''}</span></li>`)}</ul></div>`)}</div>
-          <p class="hint" style="margin:0">Écart entre l’équipe la plus forte et la plus faible : ${gap} point${gap > 1 ? 's' : ''} de niveau. Pas convaincu ? Fermez et cliquez de nouveau sur « Tirer les équipes » : une autre répartition sera proposée.</p>` });
-      if (!r) return;
-      await save(ctx, (d) => { applyTeams(d, split); }, 'Équipes créées');
+    case 'dp': case 'dt': {
+      const pid = b.dataset.pid;
+      if (act === 'dp' && (!draftSel || draftSel === pid)) {
+        draftSel = draftSel === pid ? null : pid;
+        $$('.dchip').forEach((c) => { c.classList.toggle('sel', c.dataset.pid === draftSel); c.setAttribute('aria-pressed', String(c.dataset.pid === draftSel)); });
+        $('.dteams')?.classList.toggle('picking', !!draftSel);
+        return;
+      }
+      if (!draftSel) return;
+      const sel = draftSel; draftSel = null;
+      const ti = act === 'dt' ? +b.dataset.ti : null;
+      await draftSave(ctx, (st) => {
+        const from = st.teams.find((x) => x.ids.includes(sel));
+        if (!from) return;
+        if (act === 'dp') {
+          const to = st.teams.find((x) => x.ids.includes(pid));
+          if (!to || to === from) return;
+          from.ids[from.ids.indexOf(sel)] = pid; to.ids[to.ids.indexOf(pid)] = sel;
+          st.pins[sel] = true; st.pins[pid] = true;
+        } else {
+          const to = st.teams[ti];
+          if (!to || to === from) return;
+          from.ids.splice(from.ids.indexOf(sel), 1); to.ids.push(sel); st.pins[sel] = true;
+        }
+      });
+      return rr();
+    }
+    case 'draft-shuffle':
+      draftSel = null;
+      await draftSave(ctx, (st) => { st.seed = (st.seed || 1) + 1; st.teams = []; st.pins = {}; }, 'Nouvelle répartition');
+      return rr();
+    case 'draft-unpin': await draftSave(ctx, (st) => { st.pins = {}; }); return rr();
+    case 'draft-apply': {
+      const cur = syncDraft(t);
+      if (!cur.teams.length || sameTeams(t, cur)) return;
+      const played = t.matches.some((m) => m.status === 'done' || m.status === 'live');
+      if (t.teams.length && !(await confirmBox('Remplacer les équipes du tournoi ?', played ? 'Des matchs ont déjà été joués : leurs scores et le planning seront effacés.' : 'Le planning actuel sera effacé, il faudra le regénérer.', 'Remplacer'))) return;
+      await save(ctx, (d) => {
+        const c = syncDraft(d);
+        applyTeams(d, c.teams.map((x) => ({ name: x.name, members: x.members, avg: x.avg })));
+        d.draft = { ...c.stored, appliedAt: new Date().toISOString() };
+      }, 'Équipes validées');
       location.hash = `#/admin/${t.id}/planning`;
       return;
     }

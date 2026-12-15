@@ -491,3 +491,52 @@ test('tournoi interne : nombre d’équipes et formule selon les inscrits', asyn
   const st = planSteps(t, 22, planInternal(t, 22)[0]);
   assert.ok(st.some((s) => s.d > 0 && s.plan.teams === 6), 'palier : 6 équipes dès 24 inscrits');
 });
+
+test('tournoi interne : équipes provisoires formées au fil des inscriptions, stables et équilibrées', async () => {
+  const { buildDemo } = await import('../public/js/demo.js');
+  const { syncDraft, newPlayer } = await import('../public/js/club.js');
+  const t = buildDemo('interne');
+  const all = t.players.slice();
+  t.players = []; t.teams = []; t.matches = []; delete t.plan; delete t.draft;
+  all.forEach((p) => { p.present = false; });
+  const where = (d) => Object.fromEntries(d.teams.flatMap((x, i) => x.ids.map((id) => [id, i])));
+  let before = null, prevN = 0;
+  for (const p of all) {
+    t.players.push(p);
+    const d = syncDraft(t);
+    t.draft = d.stored;
+    if (!d.teams.length) continue;
+    const ids = d.teams.flatMap((x) => x.ids);
+    assert.equal(ids.length, t.players.length, 'chaque inscrit a une équipe');
+    assert.equal(new Set(ids).size, ids.length, 'personne dans deux équipes');
+    const sizes = d.teams.map((x) => x.members.length);
+    assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1, 'tailles à un joueur près');
+    if (before && d.n === prevN) {
+      const now = where(d);
+      const moved = Object.keys(before).filter((id) => now[id] !== before[id]).length;
+      assert.ok(moved <= 2, `une inscription ne chamboule pas les équipes (${moved} déplacés)`);
+    }
+    before = where(d); prevN = d.n;
+  }
+  const d = syncDraft(t);
+  assert.deepEqual(syncDraft(t).stored, d.stored, 'même entrée, même résultat');
+  const sums = d.teams.map((x) => x.total);
+  assert.ok(Math.max(...sums) - Math.min(...sums) <= 3, 'niveaux équilibrés');
+  // jour J : seuls les présents, un joueur placé à la main ne bouge plus
+  t.players.forEach((p, i) => { p.present = i % 5 !== 0; });
+  const st = structuredClone(t.draft);
+  st.pool = 'present';
+  const x = syncDraft({ ...t, draft: st });
+  const pid = x.teams[0].ids[0];
+  const s2 = structuredClone(x.stored);
+  s2.teams[0].ids.shift(); s2.teams[1].ids.push(pid); s2.pins[pid] = true;
+  t.draft = syncDraft({ ...t, draft: s2 }).stored;
+  t.players.push(newPlayer('Nouvelle Arrivée', { level: 4, gender: 'F', present: true }));
+  const y = syncDraft(t);
+  assert.ok(y.teams[1].ids.includes(pid), 'le joueur épinglé reste dans son équipe');
+  assert.equal(y.teams.flatMap((z) => z.ids).length, t.players.filter((p) => p.present).length, 'seuls les présents');
+  const C = await import('../public/js/club.js');
+  C.applyTeams(t, y.teams);
+  assert.equal(t.teams.length, y.teams.length);
+  assert.ok(t.teams.every((z) => z.playerIds.length >= 2));
+});

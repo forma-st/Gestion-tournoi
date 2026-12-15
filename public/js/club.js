@@ -175,6 +175,121 @@ export function planSteps(t, nPlayers, best) {
   return steps;
 }
 
+/**
+ * Équipes provisoires (tournoi interne) : elles se forment au fil des inscriptions et restent stables.
+ * Chaque appel repart de la répartition enregistrée (t.draft) : les joueurs déjà placés ne bougent pas,
+ * les nouveaux vont dans l'équipe qui en a le plus besoin, les absents sont retirés, puis quelques
+ * échanges ramènent l'équilibre des niveaux. Un joueur déplacé à la main (épinglé) n'est plus touché.
+ * Déterministe : même entrée, même résultat (l'affichage ne saute pas d'un rechargement à l'autre).
+ * Renvoie { teams: [{ name, ids, members, total, avg, women }], n, nAuto, pool, mixed, players, stored }.
+ */
+export function draftPool(t, pool) {
+  const ps = (t.players || []).filter((p) => p && p.id);
+  const nPresent = ps.filter((p) => p.present).length;
+  const mode = pool || t.draft?.pool || (nPresent >= 4 && nPresent * 2 >= ps.length ? 'present' : 'all');
+  return { mode, players: mode === 'present' ? ps.filter((p) => p.present) : ps };
+}
+
+export function draftTeamCount(t, nPlayers) {
+  if (nPlayers < 4) return 0;
+  const nC = t.courts.filter((c) => c.active !== false).length || 1;
+  const r = t.registration || {};
+  let n = t.plan?.teams || planInternal(t, nPlayers)[0]?.teams || teamOptions(nPlayers, nC, Math.max(2, (+r.minPlayers || 4) - 1), +r.maxPlayers || 6)[0]?.teams || Math.floor(nPlayers / 4);
+  return Math.max(2, Math.min(n, Math.floor(nPlayers / 2), 24));
+}
+
+export function syncDraft(t, over = {}) {
+  const prev = { ...(t.draft || {}), ...over };
+  const { mode, players } = draftPool(t, prev.pool);
+  const mixed = prev.mixed !== false;
+  const lv = (p) => +p.level || 2;
+  const isF = (p) => p.gender === 'F';
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const nAuto = draftTeamCount(t, players.length);
+  const n = prev.n ? Math.max(2, Math.min(+prev.n, Math.floor(players.length / 2), 24)) : nAuto;
+  const pins = prev.pins && typeof prev.pins === 'object' ? { ...prev.pins } : {};
+  const nameAt = (i) => TEAM_NAMES[i] || `Équipe ${i + 1}`;
+  let teams = (Array.isArray(prev.teams) ? prev.teams : []).filter((x) => x && typeof x === 'object').map((x, i) => ({ name: typeof x.name === 'string' && x.name ? x.name.slice(0, 40) : nameAt(i), ids: Array.isArray(x.ids) ? x.ids.filter((id) => typeof id === 'string') : [] }));
+  if (players.length < 4 || n < 2) {
+    return { teams: [], n: 0, nAuto, pool: mode, mixed, players, stored: { ...prev, pool: prev.pool || null, mixed, pins, teams: prev.teams || [] } };
+  }
+  // retirer les absents, les désinscrits et les doublons
+  const seen = new Set();
+  for (const x of teams) x.ids = x.ids.filter((id) => byId.has(id) && !seen.has(id) && seen.add(id));
+  if (!teams.some((x) => x.ids.length)) {
+    teams = balanceTeams(players, n, { mixed, seed: prev.seed || 1 }).map((x) => ({ name: x.name, ids: x.members.map((p) => p.id) }));
+  }
+  {
+    // nombre d'équipes changé : les dernières équipes sont dissoutes, ou de nouvelles équipes vides sont créées
+    while (teams.length > n) { const x = teams.pop(); for (const id of x.ids) { seen.delete(id); delete pins[id]; } }
+    while (teams.length < n) teams.push({ name: nameAt(teams.length), ids: [] });
+    const used = new Set(teams.map((x) => x.name));
+    teams.forEach((x, i) => { if (teams.findIndex((y) => y.name === x.name) !== i) { let k = i; while (used.has(nameAt(k))) k++; x.name = nameAt(k); used.add(x.name); } });
+    const placed = new Set(teams.flatMap((x) => x.ids));
+    const fresh = players.filter((p) => !placed.has(p.id)).sort((a, b) => lv(b) - lv(a) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')) || a.id.localeCompare(b.id));
+    const stats = () => teams.map((x) => { const m = x.ids.map((id) => byId.get(id)); return { size: m.length, total: m.reduce((s, p) => s + lv(p), 0), women: m.filter(isF).length }; });
+    for (const p of fresh) {
+      const st = stats();
+      let best = 0;
+      for (let i = 1; i < teams.length; i++) {
+        const a = st[i], b = st[best];
+        const c = a.size - b.size || (mixed && isF(p) ? a.women - b.women : 0) || a.total - b.total;
+        if (c < 0) best = i;
+      }
+      teams[best].ids.push(p.id);
+    }
+    // tailles : jamais plus d'un joueur d'écart (on déplace un joueur non épinglé)
+    for (let it = 0; it < 60; it++) {
+      const st = stats();
+      const sizes = st.map((x) => x.size);
+      const hi = sizes.indexOf(Math.max(...sizes)), lo = sizes.indexOf(Math.min(...sizes));
+      if (sizes[hi] - sizes[lo] <= 1) break;
+      const avg = st.reduce((s, x) => s + x.total, 0) / teams.length;
+      const wAvg = st.reduce((s, x) => s + x.women, 0) / teams.length;
+      let pick = null, cost = Infinity;
+      for (const id of teams[hi].ids) {
+        if (pins[id]) continue;
+        const p = byId.get(id), l = lv(p), f = isF(p) ? 1 : 0;
+        const c = Math.abs(st[hi].total - l - avg) + Math.abs(st[lo].total + l - avg) + (mixed ? 2 * (Math.abs(st[hi].women - f - wAvg) + Math.abs(st[lo].women + f - wAvg)) : 0);
+        if (c < cost) { cost = c; pick = id; }
+      }
+      if (!pick) break;
+      teams[hi].ids.splice(teams[hi].ids.indexOf(pick), 1);
+      teams[lo].ids.push(pick);
+    }
+    // niveaux : échanges entre l'équipe la plus forte et la plus faible, à taille comparable
+    // (une équipe qui a un joueur de plus n'est pas « trop forte » pour autant)
+    const mean = players.reduce((s, p) => s + lv(p), 0) / players.length;
+    for (let it = 0; it < 60; it++) {
+      const ex = stats().map((x) => x.total - x.size * mean);
+      const hi = ex.indexOf(Math.max(...ex)), lo = ex.indexOf(Math.min(...ex));
+      const gap = ex[hi] - ex[lo];
+      if (gap <= 1.5) break;
+      let swap = null, bestGap = gap;
+      for (const a of teams[hi].ids) for (const b of teams[lo].ids) {
+        if (pins[a] || pins[b]) continue;
+        const pa = byId.get(a), pb = byId.get(b);
+        if (mixed && isF(pa) !== isF(pb)) continue;
+        const d = lv(pa) - lv(pb);
+        if (d <= 0) continue;
+        const g = Math.abs(gap - 2 * d);
+        if (g < bestGap - 0.01) { bestGap = g; swap = [a, b]; }
+      }
+      if (!swap) break;
+      const [a, b] = swap;
+      teams[hi].ids[teams[hi].ids.indexOf(a)] = b;
+      teams[lo].ids[teams[lo].ids.indexOf(b)] = a;
+    }
+  }
+  for (const id of Object.keys(pins)) if (!byId.has(id)) delete pins[id];
+  const out = teams.map((x) => {
+    const members = x.ids.map((id) => byId.get(id));
+    const total = members.reduce((s, p) => s + lv(p), 0);
+    return { name: x.name, ids: x.ids, members, total, avg: members.length ? total / members.length : 0, women: members.filter(isF).length };
+  });
+  return { teams: out, n, nAuto, pool: mode, mixed, players, stored: { n: prev.n || null, pool: prev.pool || null, mixed, seed: prev.seed || 1, pins, teams: teams.map((x) => ({ name: x.name, ids: x.ids })), appliedAt: prev.appliedAt || null } };
+}
+
 export function newPlayer(name, over = {}) {
   return { id: uid(6), name, level: 2, gender: '', present: false, paid: false, source: 'admin', createdAt: new Date().toISOString(), ...over };
 }

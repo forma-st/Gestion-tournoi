@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { pickStorage } from './storage.js';
 import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog, saleLine, consumed } from './public/js/money.js';
 import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
+import { syncDraft } from './public/js/club.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -114,6 +115,7 @@ export function checkDoc(t) {
   if (t.matches.some((x) => !x || typeof x !== 'object' || typeof x.id !== 'string')) return 'Match illisible';
   if (t.courts.some((x) => !x || typeof x !== 'object' || typeof x.id !== 'string')) return 'Terrain illisible';
   if (t.players != null && !Array.isArray(t.players)) return 'Liste de joueurs illisible';
+  if (t.draft != null && (typeof t.draft !== 'object' || (t.draft.teams != null && !Array.isArray(t.draft.teams)))) return 'Équipes provisoires illisibles';
   if (t.adminPin != null && !/^[A-Za-z0-9]{4,32}$/.test(String(t.adminPin))) return 'Code organisateur invalide (4 à 32 lettres ou chiffres)';
   return '';
 }
@@ -129,6 +131,7 @@ function publicView(t) {
     courts: t.courts.map((c) => ({ ...c, token: undefined })),
     matches: t.matches.map((m) => ({ ...m, token: undefined, ops: undefined })),
     messages: undefined,
+    draft: undefined,
     players: (t.players || []).filter(Boolean).map((p) => ({ id: p.id, name: String(p.name || '').split(' ')[0] })),
     buvettePin: undefined,
     sales: undefined,
@@ -669,6 +672,10 @@ async function api(req, res, url) {
       if (t.players.length >= 1500) return send(res, 403, { error: 'Le nombre maximal d’inscrits est atteint' });
       if (t.players.some((p) => String(p?.name || '').toLowerCase() === pname.toLowerCase())) return send(res, 409, { error: 'Vous êtes déjà inscrit(e)' });
       t.players.push({ id: crypto.randomBytes(4).toString('hex'), name: pname, level: Math.min(4, Math.max(1, +b.level || 2)), gender: ['F', 'H'].includes(b.gender) ? b.gender : '', contact: str(b.contact, 120), present: false, paid: false, source: 'online', createdAt: new Date().toISOString() });
+      // équipes provisoires : la nouvelle inscription rejoint l'équipe qui en a besoin, les autres ne bougent pas
+      if (t.entry === 'players' && !t.matches.some((m) => m.status === 'done' || m.status === 'live')) {
+        try { t.draft = syncDraft(t).stored; } catch (e) { console.error('[draft]', e.message); }
+      }
       await save(t);
       return send(res, 201, { ok: true });
     }
