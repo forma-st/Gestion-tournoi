@@ -5,6 +5,9 @@ import { FORMATS, PROVIDERS } from './settings.js';
 import qrcode from '../../vendor/qrcode.mjs';
 import { charityCard, declareDonation } from './bar.js';
 import { LEVELS } from '../club.js';
+
+/** Pour que chacun se situe de la même façon : ce que veut dire chaque niveau. */
+const LEVEL_HINTS = { 1: 'Je découvre ou je joue rarement', 2: 'Je joue pour le plaisir, de temps en temps', 3: 'Je joue régulièrement, je maîtrise les bases', 4: 'Je joue ou j’ai joué en compétition' };
 import { teamDue, barOption } from '../money.js';
 import { sportIcon } from '../icons.js';
 
@@ -100,8 +103,11 @@ export async function registerView(ctx) {
       ${t.entry === 'players' ? html`<form class="card stack" id="playerform">
         <div><h2 style="margin:0">Je m’inscris</h2><p class="muted" style="margin:0">${fmtDate(t.date)} · ${t.startTime}${t.endTime ? `–${t.endTime}` : ''} · ${t.venue}${r.fee ? ` · ${euros(r.fee)}` : ''}</p></div>
         <p class="small muted" style="margin:0">Inscription individuelle : les équipes sont formées sur place, équilibrées selon le niveau de chacun.</p>
+        ${(t.players || []).length || t.plan ? html`<p class="regplan">${(t.players || []).length ? html`<b class="num">${(t.players || []).length}</b> inscrit${(t.players || []).length > 1 ? 's' : ''} pour l’instant.` : ''}${t.plan ? html` Formule prévue : <b>${t.plan.teams} équipes</b>, ${String(t.plan.formatLabel || '').toLowerCase()}.` : ''}</p>` : ''}
         <label class="f">Prénom et nom<input type="text" name="name" required maxlength="60" autocomplete="name"></label>
-        <label class="f">Mon niveau<select name="level">${Object.entries(LEVELS).map(([k, l]) => html`<option value="${k}" ${k === '2' ? raw('selected') : ''}>${k} · ${l}</option>`)}</select></label>
+        <fieldset class="lvpick"><legend>Mon niveau</legend>
+          ${Object.entries(LEVELS).map(([k, l]) => html`<label><input type="radio" name="level" value="${k}" ${k === '2' ? raw('checked') : ''}><span><b class="num">${k}</b><b>${l}</b><small>${LEVEL_HINTS[k]}</small></span></label>`)}
+        </fieldset>
         <label class="f">Genre <span class="hint">Facultatif, pour équilibrer les équipes mixtes</span><select name="gender"><option value="">Je ne précise pas</option><option value="F">Femme</option><option value="H">Homme</option></select></label>
         <label class="f">E-mail ou téléphone <span class="hint">Facultatif</span><input type="text" name="contact" maxlength="120"></label>
         <button class="btn ball block" style="min-height:52px">M’inscrire</button>

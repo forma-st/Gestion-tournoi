@@ -860,3 +860,31 @@ details.slotbox.done > summary.slot-h .slot-time { font-size: 1.15rem; }
 @media (max-width: 520px) { .t th.opt, .t td.opt { display: none; } .t td.teamname { overflow-wrap: anywhere; } }
 .rejected { grid-column: 1 / -1; display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; background: var(--loss-bg); color: #7A1E1E; border-radius: var(--r-sm); padding: .8rem 1rem; margin-bottom: .8rem; }
 .rejected ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+
+/* ---------- Tournoi interne : formule selon les inscrits ---------- */
+.plancard .plan-n { font-size: 2rem; line-height: 1; }
+.plancard .plan-n small { font-family: var(--body); font-size: .85rem; font-weight: 500; color: var(--muted); }
+.lvbars { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; align-items: end; }
+.lvbar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .2rem; text-align: center; }
+.lvbar .lvfill { width: 64%; background: var(--court); border-radius: 4px 4px 0 0; }
+.lvbar b { font-size: 1.1rem; line-height: 1; }
+.lvbar small { font-size: .72rem; color: var(--muted); line-height: 1.1; min-height: 2.1em; border-top: 1.5px solid var(--line); padding-top: .25rem; width: 100%; }
+.plan-opt { display: flex; gap: .8rem; align-items: center; justify-content: space-between; padding: .65rem .8rem; border: 1.5px solid var(--line); border-radius: var(--r-sm); }
+.plan-opt.best { border-color: var(--court); background: var(--tint); }
+.plan-opt.on { border-color: var(--win); background: var(--win-bg); }
+.plan-opt small { display: block; line-height: 1.35; margin-top: .15rem; }
+.plan-ok { display: grid; gap: .25rem; padding: .65rem .8rem; border-radius: var(--r-sm); background: var(--win-bg); color: var(--win-ink); }
+.plan-ok .linkbtn { justify-self: start; }
+.plan-steps { margin: 0; padding-left: 1.1rem; color: var(--ink-2); }
+.plan-steps li + li { margin-top: .2rem; }
+.regplan { margin: 0; padding: .6rem .8rem; border-radius: var(--r-sm); background: var(--tint); }
+.lvpick { border: 0; padding: 0; margin: 0; display: grid; gap: .4rem; }
+.lvpick legend { font-weight: 600; margin-bottom: .4rem; padding: 0; }
+.lvpick label { position: relative; display: block; cursor: pointer; }
+.lvpick input { position: absolute; opacity: 0; inset: 0; }
+.lvpick label > span { display: grid; grid-template-columns: 2.2rem 1fr; column-gap: .6rem; align-items: center; padding: .55rem .8rem; border: 1.5px solid var(--line); border-radius: var(--r-sm); background: #fff; }
+.lvpick label > span .num { grid-row: span 2; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--soft); font-size: 1.2rem; }
+.lvpick label > span small { color: var(--muted); }
+.lvpick input:checked + span { border-color: var(--court); background: var(--tint); }
+.lvpick input:checked + span .num { background: var(--court); color: #fff; }
+.lvpick input:focus-visible + span { outline: 3px solid var(--court); outline-offset: 2px; }

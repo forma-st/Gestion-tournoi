@@ -11,7 +11,7 @@ import { posterCanvas, drawPoster } from './promo.js';
 import { adminBuvette, adminCagnotte, barActions, showCard, accueilQrCard } from './bar.js';
 import { feesSummary, teamDue, barOption, issueTeamCard, findCard, charityTotals } from '../money.js';
 import { GAME_RULES, gameRulesFor, playedSports } from '../rules.js';
-import { LEVELS, teamOptions, balanceTeams, applyTeams, suggestFormats, newPlayer } from '../club.js';
+import { LEVELS, teamOptions, balanceTeams, applyTeams, suggestFormats, newPlayer, planInternal, planSteps } from '../club.js';
 import { sportIcon } from '../icons.js';
 
 let drawSeed = 0;
@@ -141,6 +141,36 @@ async function save(ctx, fn, msg) {
 }
 const hasResults = (t) => t.matches.some((m) => m.status === 'done' || m.status === 'live');
 
+/**
+ * Tournoi interne : au fil des inscriptions, combien d'équipes former et quelle formule jouer pour tenir
+ * dans l'horaire. L'organisateur valide une proposition ; le tirage du jour J reprend ce nombre d'équipes.
+ */
+function planCard(t) {
+  const ps = t.players || [];
+  const n = ps.length;
+  const r = t.registration || {};
+  const lv = Object.keys(LEVELS).map((l) => ({ l, n: ps.filter((p) => +(p.level || 2) === +l).length }));
+  const maxLv = Math.max(1, ...lv.map((x) => x.n));
+  const plans = n >= 4 ? planInternal(t, n) : [];
+  const best = plans[0];
+  const steps = best ? planSteps(t, n, best) : [];
+  const v = t.plan;
+  const same = (p) => v && p && p.teams === v.teams && JSON.stringify(p.format) === JSON.stringify(v.format);
+  const fmt = (p) => html`<b>${p.label}</b> · ${p.formatLabel.toLowerCase()}`;
+  return html`<div class="card stack plancard"><div class="row between"><h3 style="margin:0">Formule selon les inscrits</h3><span class="num plan-n">${n}<small> inscrit${n > 1 ? 's' : ''}</small></span></div>
+    ${n ? html`<div class="lvbars" aria-label="Inscrits par niveau">${lv.map((x) => html`<div class="lvbar"><b class="num">${x.n}</b><span class="lvfill" style="height:${Math.max(3, Math.round((x.n / maxLv) * 48))}px"></span><small>${x.l} · ${LEVELS[x.l]}</small></div>`)}</div>` : ''}
+    ${v ? html`<div class="plan-ok"><span>Formule validée pour ${v.players} inscrits : <b>${v.label}</b>, ${String(v.formatLabel || '').toLowerCase()}.</span>
+      ${best && !same(best) && n !== v.players ? html`<span class="small">Avec ${n} inscrits, la meilleure proposition est maintenant : ${fmt(best)}.</span>` : ''}
+      <button class="linkbtn small" data-act="plan-clear">Annuler la validation</button></div>` : ''}
+    ${!n ? html`<p class="muted" style="margin:0">Les propositions apparaissent dès les premières inscriptions. Elles tiennent compte des ${t.courts.filter((c) => c.active !== false).length} terrains, de l’horaire ${t.startTime}–${t.endTime || '?'} et des équipes de ${r.minPlayers || 4} à ${r.maxPlayers || 6} joueurs.</p>`
+      : !plans.length ? html`<p class="muted" style="margin:0">Pas encore assez d’inscrits pour former deux équipes de ${r.minPlayers || 4}${t.endTime ? '' : ' (indiquez aussi l’heure de fin, onglet Format & planning)'}.</p>`
+      : html`<div class="stack" style="gap:.5rem">${plans.slice(0, 3).map((p, i) => html`<div class="plan-opt ${i === 0 ? 'best' : ''} ${same(p) ? 'on' : ''}">
+          <div><div>${fmt(p)}</div><small class="muted">${p.why.join(' · ')}</small></div>
+          ${same(p) ? html`<span class="pill ok">Validée</span>` : html`<button class="btn sm ${i === 0 ? '' : 'ghost'}" data-act="plan-validate" data-i="${i}">Valider</button>`}</div>`)}</div>
+        ${steps.length ? html`<ul class="plan-steps small">${steps.map((s) => html`<li>${s.d > 0 ? `Avec ${plural(s.d, 'inscrit', 'inscrits')} de plus` : `Avec ${plural(-s.d, 'désistement', 'désistements')}`} (${s.n}) : ${fmt(s.plan)}</li>`)}</ul>` : ''}`}
+  </div>`;
+}
+
 // ------------------------------------------------------------------ onglets
 const PANELS = {
   apercu(ctx) {
@@ -205,6 +235,13 @@ const PANELS = {
     const ps = (t.players || []).slice().sort((a, b) => (b.present - a.present) || a.name.localeCompare(b.name));
     const present = ps.filter((p) => p.present);
     const opts = teamOptions(present.length, t.courts.filter((c) => c.active !== false).length, 3, 6);
+    // formule validée à l'avance : son nombre d'équipes est proposé (et coché) pour le tirage
+    if (t.plan?.teams && present.length >= t.plan.teams * 2) {
+      const i = opts.findIndex((o) => o.teams === t.plan.teams);
+      const small = Math.floor(present.length / t.plan.teams), nb = present.length % t.plan.teams;
+      const o = i >= 0 ? opts.splice(i, 1)[0] : { teams: t.plan.teams, size: small, fit: 0, resting: 0 };
+      opts.unshift({ ...o, label: `${t.plan.teams} équipes de ${small}${nb ? ` (${nb} de ${small + 1})` : ''}`, planned: true });
+    }
     const byLvl = Object.keys(LEVELS).map((l) => [l, present.filter((p) => +p.level === +l).length]);
     return html`<div class="row between"><h2 style="margin:0">Joueurs <span class="muted">${present.length} présents / ${ps.length} inscrits</span></h2>
         <div class="row"><a class="btn ghost" href="#/inscription/${t.id}" target="_blank">Formulaire d’inscription</a><label class="btn ghost">Importer Excel/CSV<input type="file" accept=".csv,.txt" data-act="players-import" class="sr"></label></div></div>
@@ -223,9 +260,10 @@ const PANELS = {
             <td><button class="btn danger sm" data-act="player-del" aria-label="Supprimer">✕</button></td></tr>`)}</tbody></table>
           ${!ps.length ? html`<p class="muted" style="padding:.5rem">Les inscriptions en ligne et sur place apparaissent ici.</p>` : ''}</div>
         <div class="stack">
+          ${planCard(t)}
           <div class="card stack"><h3 style="margin:0">Former les équipes</h3>
             <p class="small" style="margin:0">Présents par niveau : ${byLvl.map(([l, n]) => `${LEVELS[l]} ${n}`).join(' · ')}</p>
-            ${opts.length ? html`<div class="stack" style="gap:.5rem">${opts.map((o, i) => html`<label class="tile" style="padding:.7rem"><input type="radio" name="teamsize" value="${o.teams}" ${i === 0 ? raw('checked') : ''}><b style="font-size:1.1rem">${o.label}</b><small>${o.fit === 2 ? 'Idéal : tous les terrains occupés, personne n’attend' : o.fit === 1 ? 'Une équipe au repos, qui arbitre' : o.resting ? `${o.resting} équipes au repos à chaque rotation` : ''}</small></label>`)}</div>
+            ${opts.length ? html`<div class="stack" style="gap:.5rem">${opts.map((o, i) => html`<label class="tile" style="padding:.7rem"><input type="radio" name="teamsize" value="${o.teams}" ${i === 0 ? raw('checked') : ''}><b style="font-size:1.1rem">${o.label}</b><small>${o.planned ? 'La formule validée' : o.fit === 2 ? 'Idéal : tous les terrains occupés, personne n’attend' : o.fit === 1 ? 'Une équipe au repos, qui arbitre' : o.resting ? `${o.resting} équipes au repos à chaque rotation` : ''}</small></label>`)}</div>
               <label class="check"><input type="checkbox" id="mixed" checked> Répartir aussi les femmes équitablement</label>
               <button class="btn ball" data-act="draw-teams">Tirer les équipes</button>`
             : html`<p class="muted" style="margin:0">Cochez au moins 6 joueurs présents.</p>`}
@@ -887,6 +925,18 @@ async function onClick(ctx, e) {
       await save(ctx, (d) => { d.format = f; }, 'Formule choisie : générez le planning');
       return rr();
     }
+    case 'plan-validate': {
+      const n = (t.players || []).length;
+      const p = planInternal(t, n)[+b.dataset.i];
+      if (!p) return;
+      await save(ctx, (d) => {
+        d.plan = { teams: p.teams, sizes: p.sizes, label: p.label, format: p.format, formatLabel: p.formatLabel, players: n, at: new Date().toISOString() };
+        d.format = structuredClone(p.format);
+        if (d.registration) d.registration.maxTeams = p.teams;
+      }, `Formule validée : ${p.label}, ${p.formatLabel.toLowerCase()}`);
+      return rr();
+    }
+    case 'plan-clear': await save(ctx, (d) => { delete d.plan; }, 'Validation annulée'); return rr();
     case 'player-del':
       await save(ctx, (d) => { d.players = d.players.filter((p) => p.id !== b.closest('[data-player]').dataset.player); }); return rr();
     case 'draw-teams': {

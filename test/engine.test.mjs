@@ -469,3 +469,25 @@ test('suspense : ajouter des rotations ne refait pas apparaître un classement d
   assert.equal(E.rankingSuspense(t).hidden, true, 'toujours masqué');
   assert.equal(E.rankingSuspense(t).from, from);
 });
+
+test('tournoi interne : nombre d’équipes et formule selon les inscrits', async () => {
+  const { buildDemo } = await import('../public/js/demo.js');
+  const { planInternal, planSteps } = await import('../public/js/club.js');
+  const t = buildDemo('interne'); // 3 terrains, 19 h 30 – 22 h, équipes de 4 à 6
+  const p24 = planInternal(t, 24);
+  assert.equal(p24[0].teams, 6, '3 terrains : 6 équipes, tout le monde joue');
+  assert.deepEqual(p24[0].sizes, [4, 4]);
+  for (const n of [9, 14, 20, 26, 33, 40]) {
+    const ps = planInternal(t, n);
+    assert.ok(ps.length, `${n} inscrits : au moins une proposition`);
+    for (const p of ps) {
+      assert.ok(p.sizes[1] <= 6, 'jamais plus que la taille maximale');
+      assert.equal(p.sizes[0] * p.teams + p.nBig, n, 'tous les inscrits ont une équipe');
+      assert.ok(p.spare >= 0, 'tient dans l’horaire');
+    }
+    assert.ok(!ps[0].under || ps.every((p) => p.under), 'la taille prévue passe avant le petit format');
+    assert.ok(ps.filter((p) => p.under).length <= 1 || ps.every((p) => p.under), 'un seul petit format proposé');
+  }
+  const st = planSteps(t, 22, planInternal(t, 22)[0]);
+  assert.ok(st.some((s) => s.d > 0 && s.plan.teams === 6), 'palier : 6 équipes dès 24 inscrits');
+});

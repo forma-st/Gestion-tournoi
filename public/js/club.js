@@ -109,6 +109,72 @@ export function suggestFormats(t, nTeams) {
   return res.sort((a, b) => (b.fits - a.fits) || (a.fits ? b.minPerTeam - a.minPerTeam || a.spare - b.spare : b.spare - a.spare));
 }
 
+/**
+ * Tournoi interne : à partir du nombre d'inscrits, les meilleures combinaisons « nombre d'équipes + formule »
+ * qui tiennent dans l'horaire. On privilégie : tous les terrains occupés (au plus une équipe au repos, qui
+ * arbitre), puis le plus de matchs par équipe, puis des équipes de même taille.
+ * Renvoie [{ teams, sizes: [petite, grande], nBig, format, label, matches, end, spare, courtsUsed, resting, why }].
+ */
+const planCache = new Map(), fmtCache = new Map();
+export function planInternal(t, nPlayers) {
+  const r = t.registration || {};
+  const minP = Math.max(2, +r.minPlayers || 4), maxP = Math.max(minP, +r.maxPlayers || 6);
+  const nC = t.courts.filter((c) => c.active !== false).length || 1;
+  const base = [nC, t.startTime, t.endTime, t.slotMinutes, (t.breaks || []).map((b) => `${b.afterSlot}-${b.minutes}`).join(','), t.courts.map((c) => `${c.sport}${c.active === false ? '-' : ''}`).join(','), JSON.stringify(t.scoring || {})].join('|');
+  const key = `${base}|${nPlayers}|${minP}|${maxP}`;
+  if (planCache.has(key)) return planCache.get(key);
+  // la formule ne dépend que du nombre d'équipes : calculée une fois par nombre d'équipes
+  const bestFormat = (T) => { const k = `${base}|${T}`; if (!fmtCache.has(k)) fmtCache.set(k, suggestFormats(t, T).find((x) => x.fits) || null); return fmtCache.get(k); };
+  const lowP = Math.max(2, minP - 1); // une taille en dessous de celle prévue : proposée seulement si elle occupe mieux les terrains
+  const out = [];
+  for (let T = 2; T <= Math.min(24, Math.floor(nPlayers / lowP)); T++) {
+    const small = Math.floor(nPlayers / T), nBig = nPlayers % T;
+    const big = small + (nBig ? 1 : 0);
+    if (small < lowP || big > maxP) continue;
+    const under = small < minP;
+    const f = bestFormat(T);
+    if (!f) continue;
+    const courtsUsed = Math.min(nC, Math.floor(T / 2));
+    const resting = T - 2 * courtsUsed;
+    const per = f.minPerTeam;
+    out.push({
+      teams: T, sizes: [small, big], nBig, format: f.format, formatLabel: f.label, matches: per, end: f.end, spare: f.spare, courtsUsed, resting,
+      label: `${T} équipes de ${small}${nBig ? ` (${nBig} de ${big})` : ''}`,
+      why: [
+        courtsUsed === nC ? (resting === 0 ? 'tous les terrains occupés, personne n’attend' : resting === 1 ? 'tous les terrains occupés, une équipe au repos arbitre' : `tous les terrains occupés, ${resting} équipes au repos à chaque rotation`) : `${courtsUsed} terrain${courtsUsed > 1 ? 's' : ''} sur ${nC} utilisé${courtsUsed > 1 ? 's' : ''}`,
+        `au moins ${per} match${per > 1 ? 's' : ''} par équipe`,
+        `fin vers ${f.end}`,
+        ...(under ? [`équipes de ${small}, plus petites que les ${minP} prévus`] : []),
+      ],
+      under,
+      score: (courtsUsed === nC ? 0 : 1000 * (nC - courtsUsed)) + Math.max(0, resting - 1) * 120 - per * 10 + (nBig ? 3 : 0) + (small - minP) + (under ? 1100 : 0),
+    });
+  }
+  out.sort((a, b) => a.score - b.score);
+  // petit format gardé seulement s'il fait mieux que la meilleure proposition à la taille prévue
+  const ok = out.find((x) => !x.under);
+  if (ok) {
+    const alt = out.find((x) => x.under && x.courtsUsed > ok.courtsUsed);
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].under && out[i] !== alt) out.splice(i, 1);
+  }
+  if (fmtCache.size > 400) fmtCache.clear();
+  if (planCache.size > 200) planCache.clear();
+  planCache.set(key, out);
+  return out;
+}
+
+/** Prochains paliers : avec quelques inscrits de plus ou de moins, la proposition change-t-elle ? */
+export function planSteps(t, nPlayers, best) {
+  const steps = [];
+  for (const d of [1, 2, 3, 4, 5, 6, -1, -2, -3]) {
+    const n = nPlayers + d;
+    if (n < 4) continue;
+    const b = planInternal(t, n)[0];
+    if (b && (!best || b.teams !== best.teams || b.formatLabel !== best.formatLabel) && !steps.some((s) => Math.sign(s.d) === Math.sign(d))) steps.push({ d, n, plan: b });
+  }
+  return steps;
+}
+
 export function newPlayer(name, over = {}) {
   return { id: uid(6), name, level: 2, gender: '', present: false, paid: false, source: 'admin', createdAt: new Date().toISOString(), ...over };
 }
