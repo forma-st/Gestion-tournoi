@@ -33,14 +33,14 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 // ------------------------------------------------------------------ toasts & dialogues
-export function toast(msg, kind = '') {
+export function toast(msg, kind = '', ms = 0) {
   let box = $('.toasts');
   if (!box) { box = document.createElement('div'); box.className = 'toasts'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.append(box); }
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
   el.textContent = msg;
   box.append(el);
-  setTimeout(() => el.remove(), kind === 'ann' ? 9000 : 3500);
+  setTimeout(() => el.remove(), ms || (kind === 'ann' ? 9000 : 3500));
 }
 
 /** Ouvre une modale ; renvoie une promesse résolue avec les données du formulaire (ou null). */

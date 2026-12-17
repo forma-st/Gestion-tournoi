@@ -260,8 +260,27 @@ async function keepDraft(t) {
 }
 /** Modifie la répartition enregistrée, à partir de son état à jour (inscriptions arrivées entre-temps comprises). */
 async function draftSave(ctx, fn, msg) {
-  await save(ctx, (d) => { const st = structuredClone(syncDraft(d).stored); fn(st, d); d.draft = syncDraft({ ...d, draft: st }).stored; }, msg);
+  let auto = [];
+  await save(ctx, (d) => {
+    const st = structuredClone(syncDraft(d).stored);
+    fn(st, d);
+    const out = syncDraft({ ...d, draft: st });
+    d.draft = out.stored;
+    // joueurs que l'équilibrage a déplacés en plus de ce qui a été demandé : on le dit
+    auto = [];
+    if (st.teams.length) {
+      const asked = new Map(st.teams.flatMap((x, i) => x.ids.map((id) => [id, i])));
+      out.teams.forEach((x, i) => x.members.forEach((p) => { if (asked.has(p.id) && asked.get(p.id) !== i) auto.push(`${p.name} rejoint ${x.name}`); }));
+    }
+  }, msg);
+  if (auto.length) toast(auto.length > 3 ? `Pour garder des équipes de même taille et de même niveau, ${auto.length} joueurs ont changé d’équipe.` : `Pour garder des équipes de même taille et de même niveau : ${auto.join(', ')}.`, 'ok', 8000);
   if (store.mode === 'local') ctx.rerender();
+}
+/** Avant de refaire toute la répartition : les joueurs placés à la main seraient redistribués. */
+async function confirmRedraw(t, title) {
+  const n = Object.keys(syncDraft(t).stored.pins || {}).length;
+  if (!n) return true;
+  return !!(await confirmBox(title, `${n > 1 ? `Les ${n} joueurs placés` : 'Le joueur placé'} à la main ${n > 1 ? 'seront redistribués' : 'sera redistribué'} comme les autres. Cette action ne peut pas être annulée.`, 'Refaire la répartition'));
 }
 
 // ------------------------------------------------------------------ onglets
@@ -773,10 +792,12 @@ async function onChange(ctx, e) {
   if (el.dataset.act === 'draft-pool' || el.dataset.act === 'draft-n' || el.dataset.act === 'draft-mixed') {
     const a = el.dataset.act;
     draftSel = null;
+    // répartir les femmes : il faut refaire la répartition (on prévient si du travail manuel serait perdu)
+    if (a === 'draft-mixed' && el.checked && !(await confirmRedraw(t, 'Répartir aussi les femmes ?'))) { el.checked = false; return; }
     await draftSave(ctx, (st) => {
       if (a === 'draft-pool') st.pool = el.value;
       if (a === 'draft-n') st.n = +el.value || null;
-      if (a === 'draft-mixed') { st.mixed = el.checked; st.teams = []; st.pins = {}; }
+      if (a === 'draft-mixed') { st.mixed = el.checked; if (el.checked) { st.teams = []; st.pins = {}; } }
     });
     return ctx.rerender();
   }
@@ -1056,6 +1077,7 @@ async function onClick(ctx, e) {
     case 'draft-cancel': draftSel = null; draftPickUi(); return;
     case 'draft-shuffle':
       draftSel = null;
+      if (!(await confirmRedraw(t, 'Refaire toute la répartition ?'))) return;
       await draftSave(ctx, (st) => { st.seed = (st.seed || 1) + 1; st.teams = []; st.pins = {}; }, 'Nouvelle répartition');
       return rr();
     case 'draft-rename': {
