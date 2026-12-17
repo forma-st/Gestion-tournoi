@@ -1,12 +1,14 @@
 import { store } from '../store.js';
 import { netBadge } from './shell.js';
 import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, qrSvg, clubMark, $ } from '../ui.js';
-import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS, rankingSuspense } from '../engine.js';
+import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS, rankingSuspense, isFinalsSlot } from '../engine.js';
 import { courtsInPlay, courtTile, focusSlot, hcap, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
 import { charityOf, charityShown } from './bar.js';
 import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } from '../rules.js';
 import { sportIcon, ruleIcon } from '../icons.js';
+import { meterBar, tracker, reveal } from '../charts.js';
+import { filRougeOn } from '../money.js';
 
 let panelIdx = 0;
 let welcomeIdx = 0;
@@ -41,7 +43,7 @@ export async function view(ctx) {
         ${rotClock(t)}<span class="clock" data-clock></span><span class="tvstatus">${netBadge()}${soundButton('tvsound')}</span></header>
       <div class="tvmain" style="${only ? 'grid-template-columns:1fr' : ''}">
         <section class="tvplay" aria-label="Terrains">
-          ${fs != null && !only ? html`<div class="tvsect ${fsLive ? 'now' : 'soon'}"><b>${fsLive ? 'En cours' : 'Prochaine rotation'}</b><span>${slotTitle(t, fs)}</span><span class="num">${slotTime(t, fs)}</span>${fsLive ? html`<span class="tvsect-n">${fsMatches.filter((m) => m.status === 'done').length}/${fsMatches.length} terminés</span>` : ''}</div>` : ''}
+          ${fs != null && !only ? html`<div class="tvsect ${fsLive ? 'now' : 'soon'}"><b>${fsLive ? 'En cours' : 'Prochaine rotation'}</b><span>${slotTitle(t, fs)}</span><span class="num">${slotTime(t, fs)}</span>${fsLive ? html`<span class="tvsect-n">${fsMatches.filter((m) => m.status === 'done').length}/${fsMatches.length} terminés</span>` : ''}${tvTracker(t, fs)}</div>` : ''}
           <div class="tvcourts">${courts.map((c) => courtTile(ctx, c, { big: true, slot: only ? null : fs, qr: c.token || t.openScoring ? `${store.baseUrl()}#/court/${t.id}/${c.id}${c.token ? `?k=${c.token}` : ''}` : '' }))}</div>
           ${only ? '' : nextBand(ctx, fs, fsLive)}
         </section>
@@ -54,6 +56,7 @@ export async function view(ctx) {
         ${activeSponsors(t).length ? html`<span class="spacer"></span><span class="tvsponsors"><span style="opacity:.7">Merci à</span>${activeSponsors(t).map((s) => (s.logo ? html`<img src="${s.logo}" alt="${s.name}">` : html`<b>${s.name}</b>`))}</span>` : ''}</footer>
     </div>`,
     mount(root) {
+      reveal($('.tvside', root), `tv:${t.id}:${panelIdx}`);
       const stopTimers = startTimers(root);
       const stopHorn = watchHorn(t);
       if (soundWanted()) unlock(); // déjà autorisé sur cet écran : on réarme si le navigateur le permet
@@ -187,6 +190,17 @@ function nextBand(ctx, fs, fsLive) {
     <div class="tvnext-list">${ms.map((m) => { const s = sides(t, m, resolved); const c = t.courts.find((x) => x.id === m.courtId); return html`<div class="tvnext-row" style="--c:${c?.color}"><span class="tvnext-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportIcon(c)}</span><span class="tvnext-teams"><b>${s.nameA}</b> – <b>${s.nameB}</b></span>${s.referee ? html`<span class="tvnext-ref">Arb. ${teamName(t, s.referee)}</span>` : ''}</div>`; })}</div></div>`;
 }
 
+/** Les rotations du tournoi en petits blocs (jouées, en cours, à venir) : on voit où on en est de la soirée. */
+function tvTracker(t, fs) {
+  const slots = [...new Set(t.matches.filter((m) => m.status !== 'bye' && m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
+  if (slots.length < 3) return '';
+  return html`<span class="tvtrk">${tracker(slots.map((k) => {
+    const ms = t.matches.filter((m) => m.slot === k && m.status !== 'bye');
+    const st = ms.every((m) => m.status === 'done') ? 'done' : k === fs ? 'live' : 'todo';
+    return { state: isFinalsSlot(t, k) ? `final ${st}` : st, label: '', title: slotTitle(t, k) };
+  }), { label: 'Rotations du tournoi' })}</span>`;
+}
+
 function buildPanels(ctx) {
   const { t, resolved, standings } = ctx;
   const out = [];
@@ -204,7 +218,8 @@ function buildPanels(ctx) {
   for (const [L, rows] of Object.entries(secret ? {} : standings)) {
     if (!rows.some((r) => r.played)) continue;
     const top = rows.slice(0, 10);
-    out.push({ title: t.format.type === 'roundrobin' ? 'Classement' : `Classement · poule ${L}`, body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">Diff</th></tr></thead><tbody>${top.map((r) => html`<tr><td class="num">${r.rank}</td><td>${teamName(t, r.team)}</td><td class="n num" style="color:var(--ball)">${r.rankPts}${hcap(t, r)}</td><td class="n">${r.played}</td><td class="n">${r.won}</td><td class="n">${r.ptsFor - r.ptsAgainst > 0 ? '+' : ''}${r.ptsFor - r.ptsAgainst}</td></tr>`)}</tbody></table>` });
+    const lead = Math.max(0, ...top.map((r) => +r.rankPts || 0));
+    out.push({ title: t.format.type === 'roundrobin' ? 'Classement' : `Classement · poule ${L}`, body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">Diff</th></tr></thead><tbody>${top.map((r, i) => html`<tr style="--i:${i}"><td class="num">${r.rank}</td><td class="tvrk"><span class="tvrk-bar grow" style="--w:${lead > 0 ? Math.round((100 * Math.max(0, r.rankPts)) / lead) : 0}%"></span><span class="tvrk-n">${teamName(t, r.team)}</span></td><td class="n num" style="color:var(--ball)">${r.rankPts}${hcap(t, r)}</td><td class="n">${r.played}</td><td class="n">${r.won}</td><td class="n">${r.ptsFor - r.ptsAgainst > 0 ? '+' : ''}${r.ptsFor - r.ptsAgainst}</td></tr>`)}</tbody></table>` });
   }
 
   const br = t.matches.filter((m) => m.phase === 'bracket' && m.status !== 'bye' && !resolved[m.id]?.skip).sort((a, b) => a.slot - b.slot);
@@ -212,12 +227,15 @@ function buildPanels(ctx) {
 
   const ch = charityShown(t) ? charityOf(t) : null;
   if (ch) {
-    out.push({ title: `Cagnotte ${t.charity.label || ''}`, body: html`<div class="num" style="font-size:8vh;color:var(--ball);line-height:1">${euros(ch.total)}</div>
+    const miles = (filRougeOn(t.charity) ? t.charity.milestones || [] : []).filter((m) => m.amount);
+    const cmax = Math.max(ch.goal || 0, ...miles.map((m) => +m.amount), ch.total, 1);
+    out.push({ title: `Cagnotte ${t.charity.label || ''}`, body: html`<div class="num" style="font-size:${ch.goal || miles.length ? 6.5 : 8}vh;color:var(--ball);line-height:1"><span data-count="tvch" data-to="${ch.total}" data-fmt="eur">${euros(ch.total)}</span></div>
+      ${ch.goal || miles.length ? html`<div class="tvmeter">${meterBar(ch.total, cmax, { big: true, marks: miles.map((m) => ({ at: +m.amount, label: m.label })), label: 'Progression de la cagnotte' })}${ch.goal ? html`<span>${Math.round(ch.pct)} % de ${euros(ch.goal)}</span>` : ''}</div>` : ''}
       ${ch.next ? html`<p style="font-size:2.3vh;margin:1vh 0">Prochain défi à <b style="color:var(--ball)">${euros(ch.next.amount)}</b> : ${ch.next.label}</p>` : ''}
       ${ch.reached.length ? html`<p style="font-size:1.9vh;opacity:.8;margin:0 0 1vh">✓ ${ch.reached.map((m) => m.label).join(' · ')}</p>` : ''}
       ${ch.pledgeOn ? html`<p style="font-size:2.1vh;margin:0 0 1vh">Chaque point = ${euros(t.charity.pointPledge)}${t.charity.pledgeSponsor ? ` (${t.charity.pledgeSponsor})` : ''} : ${ch.points} points, ${euros(ch.pledge)}</p>` : ''}
-      <div class="tvdon">${ch.feed.slice(0, 5).map((d) => html`<div><span>${d.name}${d.message ? html` <i style="opacity:.7">« ${d.message} »</i>` : ''}</span><b>${euros(d.amount)}</b></div>`)}</div>
-      <div class="row" style="gap:1.2vw;margin-top:1.5vh;align-items:center;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1vh 1vw"><div style="width:16vh;flex:none">${qrSvg(`${store.baseUrl()}#/don/${t.id}`)}</div><div style="font-size:2.2vh"><b style="font-family:var(--display);font-size:2.8vh">Scannez pour donner</b><br>Paiement au club, qui reverse au ${t.charity.label || 'profit de la cause'}</div></div>` });
+      <div class="row" style="gap:1.2vw;margin:1.2vh 0;align-items:center;flex-wrap:nowrap;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1vh 1vw"><div style="width:13vh;flex:none">${qrSvg(`${store.baseUrl()}#/don/${t.id}`)}</div><div style="font-size:2.2vh;flex:1;min-width:0"><b style="font-family:var(--display);font-size:2.8vh">Scannez pour donner</b><br>Paiement au club, qui reverse au ${t.charity.label || 'profit de la cause'}</div></div>
+      <div class="tvdon">${ch.feed.slice(0, ch.goal || miles.length ? 3 : 5).map((d) => html`<div><span>${d.name}${d.message ? html` <i style="opacity:.7">« ${d.message} »</i>` : ''}</span><b>${euros(d.amount)}</b></div>`)}</div>` });
   }
   const steps = appSteps(t);
   out.push({ title: 'Comment ça marche ?', body: html`<ol class="wsteps" style="font-size:2.1vh">${steps.map((s) => html`<li><b>${s.title}</b><span>${s.text}</span></li>`)}</ol>` });

@@ -7,6 +7,7 @@ import { sides, teamName, sportOf } from '../ui.js';
 import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, MONEY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn, formulaById, formulaPoints, activeFormulas, productById, consumed } from '../money.js';
 import { sportIcon } from '../icons.js';
 import { glyph } from '../icons.js';
+import { stat, stats, meterBar, barList, donut, areaChart, salesByHalfHour, reveal } from '../charts.js';
 
 const CATS = ['Boissons', 'Snacks', 'Sucré', 'Salé', 'Autre'];
 const CAT_COLORS = { Boissons: '#00A6D6', Snacks: '#F2545B', Sucré: '#8E6CEF', Salé: '#FF8C42', Autre: '#3BB273' };
@@ -657,6 +658,33 @@ export async function carteView(ctx) {
   };
 }
 
+const PAY_COLORS = { cash: 'var(--court)', card: 'var(--court-deep)', lydia: 'var(--pink)', check: '#8FA6DE' };
+/** Chiffres clés de la buvette : la tendance du chiffre d'affaires dans la soirée, le bénéfice, la caisse. */
+function buvetteKpis(t, st) {
+  const curve = salesByHalfHour(t.sales || []);
+  let acc = 0;
+  const cumul = curve.map((p) => (acc += p.v));
+  return stats([
+    stat({ key: 'bar-rev', value: st.revenue, fmt: 'eur', label: `chiffre d’affaires, ${plural(st.sales, 'vente')}`, spark: cumul }),
+    stat({ key: 'bar-margin', value: st.margin, fmt: 'eur', label: 'bénéfice, prix d’achat déduit', meter: st.revenue > 0 ? [Math.max(0, st.margin), st.revenue] : null, tone: 'win', sub: st.revenue > 0 ? `${Math.round((100 * st.margin) / st.revenue)} % du chiffre d’affaires` : '' }),
+    stat({ key: 'bar-cash', value: st.cash, fmt: 'eur', label: `attendus dans la caisse (fond ${euros(t.cashFund || 0)} + espèces)` }),
+    stat({ key: 'bar-items', value: st.count, label: 'articles vendus', sub: st.offered ? `${euros(st.offered)} offerts aux bénévoles` : '' }),
+  ]);
+}
+/** Ventes dans la soirée, moyens de paiement, meilleures ventes. */
+function buvetteCharts(t, st) {
+  const curve = salesByHalfHour(t.sales || []);
+  const pay = MONEY_METHODS.filter((k) => k !== 'free').map((k) => ({ label: PAY_METHODS[k], value: st.byMethod[k] || 0, display: euros(st.byMethod[k] || 0), color: PAY_COLORS[k] }));
+  const money = pay.reduce((a, x) => a + x.value, 0);
+  const top = st.top.slice(0, 6);
+  return html`<div class="card stack"><div class="row between"><h3 style="margin:0">Ventes dans la soirée</h3><span class="muted small">par demi-heure, en euros encaissés</span></div>${areaChart(curve, { fmt: euros, label: 'Chiffre d’affaires par demi-heure' })}</div>
+    <div class="grid2">
+      <div class="card stack"><h3 style="margin:0">Moyens de paiement</h3>${money ? donut(pay, { center: euros(money), centerSub: 'encaissés' }) : html`<p class="muted" style="margin:0">Pas encore d’encaissement.</p>`}
+</div>
+      <div class="card stack"><h3 style="margin:0">Meilleures ventes</h3>${top.length ? barList(top.map((p, i) => ({ label: p.name, value: p.qty, display: p.qty, sub: euros(p.revenue), hl: i === 0 }))) : html`<p class="muted" style="margin:0">Pas encore de vente.</p>`}</div>
+    </div>`;
+}
+
 // ------------------------------------------------------------------ admin : buvette
 export function adminBuvette(ctx) {
   const { t } = ctx;
@@ -664,12 +692,8 @@ export function adminBuvette(ctx) {
   const base = store.baseUrl();
   return html`<div class="stack">
     <div class="row between"><h2 style="margin:0">Buvette</h2><div class="row"><a class="btn ball" href="#/caisse/${t.id}" target="_blank">Ouvrir la caisse</a><button class="btn ghost" data-act="export-sales">Exporter les ventes</button></div></div>
-    <div class="kpis">
-      <div class="kpi"><div class="v">${euros(st.revenue)}</div><div class="l">chiffre d’affaires · ${plural(st.sales, 'vente')}</div></div>
-      <div class="kpi"><div class="v">${euros(st.margin)}</div><div class="l">bénéfice (prix d’achat déduit)</div></div>
-      <div class="kpi"><div class="v">${euros(st.cash)}</div><div class="l">attendus dans la caisse (fond ${euros(t.cashFund || 0)} + espèces)</div></div>
-      <div class="kpi"><div class="v">${st.count}</div><div class="l">articles vendus${st.offered ? ` · ${euros(st.offered)} offerts` : ''}</div></div>
-    </div>
+    ${buvetteKpis(t, st)}
+    ${buvetteCharts(t, st)}
     ${st.stock.some((p) => p.low) ? html`<div class="next-step"><b>Stock bas :</b> ${st.stock.filter((p) => p.low).map((p) => `${p.name} (${p.left})`).join(', ')}</div>` : ''}
     <div class="card tscroll"><div class="row between"><h3 style="margin:0">Carte et stock</h3><button class="btn ghost sm" data-act="add-buvette">Ajouter un produit</button></div>
       <table class="t" style="margin-top:.5rem"><thead><tr><th>Produit</th><th>Catégorie</th><th class="n">Prix de vente</th>${t.pointsCards !== false ? html`<th class="n">Points</th>` : ''}<th class="n">Prix d’achat</th><th class="n">Stock de départ</th><th class="n">Vendus</th><th class="n">Reste</th><th class="n">CA</th>${t.lastYear ? html`<th class="n" title="Vendus la dernière fois">${t.lastYear.label}</th>` : ''}<th>En vente</th><th></th></tr></thead>
@@ -686,10 +710,6 @@ export function adminBuvette(ctx) {
     ${formulasCard(t, st)}
     ${cardsCard(t)}
     ${ingredientsCard(t)}
-    <div class="grid2">
-      <div class="card"><h3>Par moyen de paiement</h3><table class="t"><tbody>${Object.entries(PAY_METHODS).map(([k, l]) => html`<tr><td>${l}</td><td class="n">${euros(st.byMethod[k] || 0)}</td></tr>`)}</tbody></table></div>
-      <div class="card"><h3>Meilleures ventes</h3>${st.top.length ? html`<ol style="margin:0;padding-left:1.2rem">${st.top.slice(0, 6).map((p) => html`<li>${p.name} <span class="muted">· ${p.qty} vendus · ${euros(p.revenue)}</span></li>`)}</ol>` : html`<p class="muted">Pas encore de vente.</p>`}</div>
-    </div>
     <div class="grid2">
       <form class="card stack" data-nosubmit><h3>Caisse</h3>
         <label class="f">Fond de caisse au départ (€)<input type="number" step="0.5" min="0" data-type="num" data-path="cashFund" value="${t.cashFund || 0}"></label>
@@ -758,6 +778,28 @@ export function salesCsv(t) {
 }
 
 // ------------------------------------------------------------------ admin : cagnotte
+/** Cagnotte : le montant, la jauge vers l'objectif avec ses paliers, et d'où vient l'argent. */
+function charityHero(t, x) {
+  const c = t.charity || {};
+  const miles = (filRougeOn(c) ? c.milestones || [] : []).filter((m) => m.amount);
+  const max = Math.max(x.goal || 0, ...miles.map((m) => +m.amount), x.total, 1);
+  const src = [
+    { label: 'Déjà collecté avant', value: x.base, color: '#8FA6DE' },
+    { label: 'Dons validés', value: x.don, color: 'var(--pink)' },
+    c.includeFees ? { label: 'Inscriptions', value: x.fees, color: 'var(--court)' } : null,
+    c.includeBuvette ? { label: `Buvette (${c.buvetteMode === 'revenue' ? 'recette' : 'bénéfice'})`, value: Math.max(0, x.bar), color: 'var(--court-deep)' } : null,
+    x.pledgeOn ? { label: `${x.points} points × ${euros(c.pointPledge)}`, value: x.pledge, color: 'var(--win)' } : null,
+  ].filter(Boolean).map((v) => ({ ...v, display: euros(v.value) }));
+  return html`<div class="chero">
+      <div class="chero-main"><div class="st-v"><span class="num" data-count="charity-${t.id}" data-to="${x.total}" data-fmt="eur">${euros(x.total)}</span></div>
+        <p class="chero-l">${x.goal ? html`<b>${Math.round(x.pct)} %</b> de l’objectif de ${euros(x.goal)}${x.total < x.goal ? `, encore ${euros(x.goal - x.total)}` : ', objectif atteint'}` : 'collectés pour la cause'}${x.pending ? html`. <b>${plural(x.pending, 'don', 'dons')} à vérifier</b> ci-dessous.` : ''}</p>
+        ${meterBar(x.total, max, { big: true, tone: 'pink', marks: [...miles.map((m) => ({ at: +m.amount, label: `${euros(m.amount)} : ${m.label}` })), ...(x.goal && x.goal < max ? [{ at: x.goal, label: 'Objectif' }] : [])], label: 'Progression de la cagnotte' })}
+        ${miles.length ? html`<p class="small" style="margin:.5rem 0 0;opacity:.85">${x.next ? html`Prochain palier à <b>${euros(x.next.amount)}</b> : ${x.next.label}` : 'Tous les paliers sont atteints.'}</p>` : ''}
+      </div>
+      ${src.some((v) => v.value > 0) ? html`<div class="chero-src">${donut(src, { size: 112 })}</div>` : ''}
+    </div>`;
+}
+
 export function adminCagnotte(ctx) {
   const { t } = ctx;
   const c = t.charity || {};
@@ -768,13 +810,7 @@ export function adminCagnotte(ctx) {
   return html`<div class="stack">
     <div class="row between"><h2 style="margin:0">Cagnotte ${c.label}</h2>${c.hidden ? '' : html`<a class="btn ghost" href="#/live/${t.id}" target="_blank">Voir sur le grand écran</a>`}</div>
     <label class="check card flat" style="padding:.6rem .8rem"><input type="checkbox" data-path="charity.hidden" ${c.hidden ? raw('checked') : ''}> <span><b>Masquer la cagnotte au public</b> <span class="hint">Plus de montant ni de panneau sur le grand écran, le portail et les affiches. Les dons et le suivi restent ici.</span></span></label>
-    <div class="kpis">
-      <div class="kpi" style="background:var(--ink);color:#fff"><div class="v" style="color:var(--ball)">${euros(x.total)}</div><div class="l" style="color:#fff;opacity:.8">${x.goal ? `${Math.round(x.pct)} % de l’objectif (${euros(x.goal)})` : 'collectés'}</div></div>
-      <div class="kpi"><div class="v">${euros(x.don)}</div><div class="l">dons validés${x.pending ? ` · ${x.pending} à vérifier` : ''}</div></div>
-      ${c.includeFees ? html`<div class="kpi"><div class="v">${euros(x.fees)}</div><div class="l">inscriptions encaissées</div></div>` : ''}
-      ${c.includeBuvette ? html`<div class="kpi"><div class="v">${euros(x.bar)}</div><div class="l">buvette (${c.buvetteMode === 'revenue' ? 'recette' : 'bénéfice'})</div></div>` : ''}
-      ${x.pledgeOn ? html`<div class="kpi"><div class="v">${euros(x.pledge)}</div><div class="l">${x.points} points × ${euros(c.pointPledge)}</div></div>` : ''}
-    </div>
+    ${charityHero(t, x)}
     ${pending.length ? html`<div class="card stack"><h3 style="margin:0">Dons à vérifier</h3>${pending.map((d) => html`<div class="row between" data-don="${d.id}"><span><b>${d.name}</b> · ${euros(d.amount)} · ${({ online: 'en ligne', cash: 'espèces', card: 'carte', lydia: 'Lydia' })[d.method] || ''}${d.message ? html` · <i>« ${d.message} »</i>` : ''}</span><span class="row"><button class="btn sm" data-act="don-ok">Valider</button><button class="btn danger sm" data-act="don-no">Refuser</button></span></div>`)}</div>` : ''}
     <div class="grid2">
       <form class="card stack" data-nosubmit><h3>Sources de la cagnotte</h3>

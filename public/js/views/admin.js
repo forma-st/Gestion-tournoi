@@ -13,6 +13,7 @@ import { feesSummary, teamDue, barOption, issueTeamCard, findCard, charityTotals
 import { GAME_RULES, gameRulesFor, playedSports } from '../rules.js';
 import { LEVELS, applyTeams, suggestFormats, newPlayer, planInternal, planSteps, syncDraft } from '../club.js';
 import { sportIcon, glyph } from '../icons.js';
+import { stat, stats as statRow, tracker, reveal } from '../charts.js';
 
 const TABS = [
   ['apercu', 'Aperçu'],
@@ -100,6 +101,7 @@ export async function view(ctx) {
       root.addEventListener('change', (e) => onChange(ctx, e));
       root.addEventListener('click', (e) => onClick(ctx, e));
       root.addEventListener('submit', (e) => onSubmit(ctx, e));
+      reveal(root.querySelector('#admin'), `admin:${t.id}:${tab}`);
       if (tab === 'joueurs' && t.entry === 'players') {
         keepDraft(t);
         root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && draftSel) { const id = draftSel; draftSel = null; draftPickUi(); $(`.dchip[data-pid="${CSS.escape(id)}"]`)?.focus(); } });
@@ -283,6 +285,24 @@ async function confirmRedraw(t, title) {
   return !!(await confirmBox(title, `${n > 1 ? `Les ${n} joueurs placés` : 'Le joueur placé'} à la main ${n > 1 ? 'seront redistribués' : 'sera redistribué'} comme les autres. Cette action ne peut pas être annulée.`, 'Refaire la répartition'));
 }
 
+/** Suivi des rotations : un bloc par rotation, jouée, en cours ou à venir (les phases finales en pointillés). */
+function rotationsTracker(t) {
+  const slots = [...new Set(t.matches.filter((m) => m.status !== 'bye' && m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
+  if (slots.length < 2) return '';
+  const cur = currentSlot(t);
+  const items = slots.map((k) => {
+    const ms = t.matches.filter((m) => m.slot === k && m.status !== 'bye');
+    const done = ms.every((m) => m.status === 'done');
+    const state = done ? 'done' : ms.some((m) => m.status === 'live') || k === cur ? 'live' : 'todo';
+    const fin = isFinalsSlot(t, k);
+    return { state: fin ? `final ${state}` : state, label: k + 1, title: `${slotTitle(t, k)} · ${slotTime(t, k)}${done ? ', terminée' : state === 'live' ? ', en cours' : ''}` };
+  });
+  const nDone = items.filter((x) => x.state.endsWith('done')).length;
+  return html`<div class="card stack" style="margin-top:1rem"><div class="row between"><h3 style="margin:0">Rotations</h3><span class="muted small">${nDone} sur ${items.length} terminées${t.endTime ? `, fin prévue vers ${slotTime(t, slots.at(-1) + 1)}` : ''}</span></div>
+    ${tracker(items)}
+    <ul class="trk-legend"><li><i style="background:var(--court)"></i>Terminée</li><li><i style="background:var(--pink)"></i>En cours</li><li><i style="background:var(--soft)"></i>À venir</li>${items.some((x) => x.state.startsWith('final')) ? html`<li><i style="border:2px dashed var(--court)"></i>Phases finales</li>` : ''}</ul></div>`;
+}
+
 // ------------------------------------------------------------------ onglets
 const PANELS = {
   apercu(ctx) {
@@ -301,13 +321,14 @@ const PANELS = {
       <div class="next-step"><div style="flex:1;min-width:220px"><h3>${next.title}</h3><p>${next.text}</p></div>${next.action || ''}</div>
       ${rotationPanel(ctx)}
       ${store.reach() !== 'internet' && t.status !== 'done' ? html`<div class="card row between" style="margin-top:1rem;border-left:6px solid var(--ball)"><span><b>Pas de Wi-Fi au gymnase ?</b> Passez en ligne pour que les joueurs utilisent leur 4G.</span><a class="btn ghost sm" href="#/admin/${t.id}/terrains">Voir comment</a></div>` : ''}
-      <div class="kpis section" style="margin-top:1rem">
-        <div class="kpi"><div class="v">${conf.length}<span class="muted" style="font-size:1.2rem">/${t.registration.maxTeams}</span></div><div class="l">équipes confirmées</div></div>
-        <div class="kpi"><div class="v">${arrived}</div><div class="l">équipes arrivées</div></div>
-        <div class="kpi"><div class="v">${done}<span class="muted" style="font-size:1.2rem">/${playable.length}</span></div><div class="l">matchs joués${live ? ` · ${live} en cours` : ''}</div></div>
-        ${fee ? html`<div class="kpi"><div class="v">${euros(fs.paid)}</div><div class="l">inscriptions encaissées sur ${euros(fs.due)}</div></div>` : ''}
-        ${ch ? html`<a class="kpi" href="#/admin/${t.id}/cagnotte" style="text-decoration:none;color:inherit"><div class="v">${euros(ch.total)}</div><div class="l">cagnotte ${t.charity.label || ''}${ch.goal ? ` (objectif ${euros(ch.goal)})` : ''}</div></a>` : ''}
-      </div>
+      <div class="section reveal-scope" style="margin-top:1rem">${statRow([
+        stat({ key: 'teams', value: conf.length, of: t.registration.maxTeams, label: 'équipes confirmées', meter: [conf.length, t.registration.maxTeams] }),
+        stat({ key: 'arrived', value: arrived, of: conf.length, label: 'équipes arrivées', meter: [arrived, conf.length], tone: 'win' }),
+        stat({ key: 'played', value: done, of: playable.length, label: live ? `matchs joués, ${live} en cours` : 'matchs joués', meter: [done, playable.length] }),
+        fee ? stat({ key: 'fees', value: fs.paid, fmt: 'eur', label: `inscriptions encaissées sur ${euros(fs.due)}`, meter: [fs.paid, fs.due], tone: 'win' }) : null,
+        ch ? stat({ key: 'charity', value: ch.total, fmt: 'eur', label: `cagnotte ${t.charity.label || ''}${ch.goal ? `, objectif ${euros(ch.goal)}` : ''}`, meter: ch.goal ? [ch.total, ch.goal] : null, tone: 'dark', href: `#/admin/${t.id}/cagnotte` }) : null,
+      ])}
+      ${rotationsTracker(t)}</div>
       ${t.matches.length ? html`<section class="section"><div class="row between"><h2>Terrains</h2><a class="btn ghost sm" href="#/admin/${t.id}/matchs">Tous les matchs</a></div>
         <div class="courts-grid">${courtsInPlay(ctx).map((c) => courtTile(ctx, c, { link: `#/court/${t.id}/${c.id}` }))}</div></section>` : ''}
       <div class="grid2 section">
