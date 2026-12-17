@@ -889,37 +889,64 @@ details.slotbox.done > summary.slot-h .slot-time { font-size: 1.15rem; }
 .lvpick input:checked + span .num { background: var(--court); color: #fff; }
 .lvpick input:focus-visible + span { outline: 3px solid var(--court); outline-offset: 2px; }
 
-/* Équipes provisoires (tournoi interne) */
-.draft { margin-top: 1rem; }
-.draft-ctl { align-items: center; gap: .8rem 1.2rem; }
+
+/* Équipes provisoires (tournoi interne) : l'outil du jour J, au téléphone. Cibles de 44 px. */
+.draft-ctl { align-items: center; gap: .6rem 1.2rem; }
 .draft .seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 99px; padding: 3px; margin: 0; gap: 2px; background: var(--soft-2); }
 .draft .seg label { position: relative; cursor: pointer; }
 .draft .seg input { position: absolute; opacity: 0; inset: 0; }
-.draft .seg span { display: block; padding: .35rem .85rem; border-radius: 99px; font-weight: 600; font-size: .9rem; color: var(--ink-2); }
+.draft .seg span { display: flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 .9rem; border-radius: 99px; font-weight: 600; font-size: .92rem; color: var(--ink-2); white-space: nowrap; }
+.draft .seg span b { font-weight: 600; color: var(--muted); }
 .draft .seg input:checked + span { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(27, 29, 58, .18); }
+.draft .seg input:checked + span b { color: var(--court); }
 .draft .seg input:focus-visible + span { outline: 3px solid var(--court); outline-offset: 1px; }
 .draft label.f.inline { display: inline-flex; align-items: center; gap: .5rem; margin: 0; font-weight: 600; }
-.draft label.f.inline select { width: auto; }
-.dteams { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .7rem; }
-.dteam { position: relative; display: grid; align-content: start; gap: .45rem; padding: .7rem; border: 1.5px solid var(--line); border-radius: var(--r-sm); background: #fff; }
-.dhead { display: grid; gap: .05rem; }
-.dhead b { font-family: var(--display); font-size: 1.15rem; letter-spacing: .01em; }
-.dchips { display: flex; flex-wrap: wrap; gap: .35rem; }
-.dchip { display: inline-flex; align-items: center; gap: .35rem; min-height: 36px; padding: .2rem .6rem; border: 1.5px solid var(--line); border-radius: 99px; background: var(--paper); color: var(--ink); font: inherit; font-size: .92rem; cursor: pointer; }
-.dchip small { color: var(--muted); font-size: .75rem; }
-.dchip.pin { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-color: var(--court); }
+.draft label.f.inline select { width: auto; min-height: 44px; }
+.dcheck { min-height: 44px; display: inline-flex; align-items: center; }
+.dhow { margin: 0; color: var(--ink-2); max-width: 70ch; }
+.dhow .pill { margin-left: .3rem; }
+.dempty { margin: 0; padding: 1rem; border: 1.5px dashed var(--line); border-radius: var(--r-sm); color: var(--ink-2); }
+.dteams { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .7rem; }
+.dteam { display: grid; align-content: start; gap: .6rem; padding: .75rem; border: 1.5px solid var(--line); border-radius: var(--r-sm); background: #fff; }
+.dhead { display: grid; gap: .3rem; }
+.dname { display: flex; align-items: center; justify-content: space-between; gap: .4rem; margin: -.4rem -.4rem 0 0; }
+.dname b { font-family: var(--display); font-size: 1.2rem; line-height: 1.1; letter-spacing: .01em; }
+.dren { min-height: 44px; padding: 0 .5rem; border: 0; background: none; color: var(--court); font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; border-radius: var(--r-sm); flex: none; }
+.dren:hover { background: var(--tint); }
+.dren:focus-visible, .dplace:focus-visible { outline: 3px solid var(--court); outline-offset: 1px; }
+/* jauge de niveau : 1 à gauche, 4 à droite ; le trait vertical est la moyenne de tous les joueurs, pour voir l'équilibre d'un coup d'œil */
+.dgauge { display: flex; align-items: center; gap: .55rem; }
+.dtrack { position: relative; flex: 1; height: 6px; border-radius: 99px; background: linear-gradient(90deg, #CFD5E6, var(--court-deep)); }
+.dtrack::before { content: ''; position: absolute; left: var(--mean); top: -9px; bottom: -9px; width: 2px; margin-left: -1px; background: var(--ink); opacity: .4; }
+.dtrack i { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fff; border: 3px solid var(--court); }
+.dgauge b { font-size: 1.05rem; min-width: 2.2ch; text-align: right; }
+.dchips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.dchip { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; padding: .2rem .75rem; border: 1.5px solid var(--line); border-radius: 99px; background: var(--paper); color: var(--ink); font: inherit; font-size: .95rem; cursor: pointer; }
+.dchip small { color: var(--muted); font-size: .78rem; }
+.dchip:hover { border-color: var(--tint-line); }
 .dchip.sel { border-color: var(--court); background: var(--court); color: #fff; }
-.dchip.sel small { color: #fff; }
+.dchip.sel small, .dchip.sel .dpin-ic { color: #fff; }
 .dchip:focus-visible { outline: 3px solid var(--court); outline-offset: 2px; }
-.lvdot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--soft); }
+.dpin-ic { color: var(--court); font-size: 1rem; vertical-align: -.15em; }
+.lvdot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .lvdot.l1 { background: #CFD5E6; }
 .lvdot.l2 { background: #8FA6DE; }
 .lvdot.l3 { background: var(--court); }
-.lvdot.l4 { background: var(--court-deep); box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--court-deep); }
-.dhere { display: none; color: var(--court); font-weight: 600; }
-.dteams.picking .dteam { cursor: pointer; border-style: dashed; border-color: var(--tint-line); }
-.dteams.picking .dteam:hover { border-color: var(--court); background: var(--tint); }
-.dteams.picking .dteam:has(.dchip.sel) { border-style: solid; border-color: var(--court); }
-.dteams.picking .dteam:not(:has(.dchip.sel)) .dhere { display: block; }
-.dname { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
-.dname .linkbtn { font-size: .82rem; }
+.lvdot.l4 { background: var(--court-deep); width: 11px; height: 11px; }
+.dplace { display: none; min-height: 44px; border: 1.5px dashed var(--court); border-radius: var(--r-sm); background: var(--tint); color: var(--court-deep); font: inherit; font-weight: 600; cursor: pointer; }
+.dteams.picking .dplace { display: block; }
+.dteams.picking .dteam:has(.dchip.sel) { border-color: var(--court); }
+.dteams.picking .dteam:has(.dchip.sel) .dplace { display: none; }
+.dteams.picking .dteam:not(:has(.dchip.sel)) { cursor: pointer; }
+.dlink { min-height: 44px; }
+.dselbar { position: fixed; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 40; width: min(640px, calc(100% - 1.5rem)); display: flex; align-items: center; gap: .8rem; padding: .6rem .6rem .6rem 1rem; border-radius: var(--r); background: var(--ink); color: #fff; box-shadow: 0 10px 30px -10px rgba(27, 29, 58, .6); animation: dsel-in .18s ease-out; }
+.dselbar[hidden] { display: none; }
+.dselbar span { flex: 1; line-height: 1.3; font-size: .95rem; }
+.dselbar .btn { flex: none; min-height: 44px; color: #fff; border-color: rgba(255, 255, 255, .45); background: transparent; }
+@keyframes dsel-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+@media (max-width: 520px) {
+  .draft-ctl { gap: .6rem; }
+  .draft .seg { width: 100%; }
+  .draft .seg label { flex: 1; }
+  .draft .seg span { justify-content: center; padding: 0 .5rem; }
+}

@@ -12,7 +12,7 @@ import { adminBuvette, adminCagnotte, barActions, showCard, accueilQrCard } from
 import { feesSummary, teamDue, barOption, issueTeamCard, findCard, charityTotals } from '../money.js';
 import { GAME_RULES, gameRulesFor, playedSports } from '../rules.js';
 import { LEVELS, applyTeams, suggestFormats, newPlayer, planInternal, planSteps, syncDraft } from '../club.js';
-import { sportIcon } from '../icons.js';
+import { sportIcon, glyph } from '../icons.js';
 
 const TABS = [
   ['apercu', 'Aperçu'],
@@ -100,7 +100,10 @@ export async function view(ctx) {
       root.addEventListener('change', (e) => onChange(ctx, e));
       root.addEventListener('click', (e) => onClick(ctx, e));
       root.addEventListener('submit', (e) => onSubmit(ctx, e));
-      if (tab === 'joueurs' && t.entry === 'players') keepDraft(t);
+      if (tab === 'joueurs' && t.entry === 'players') {
+        keepDraft(t);
+        root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && draftSel) { const id = draftSel; draftSel = null; draftPickUi(); $(`.dchip[data-pid="${CSS.escape(id)}"]`)?.focus(); } });
+      }
       this.cleanup = () => { stop(); stopHorn(); };
     },
     cleanup: null,
@@ -195,34 +198,53 @@ function draftSection(t) {
   const max = Math.min(24, Math.floor(d.players.length / 2));
   const live = sameTeams(t, d);
   const small = d.teams.length ? Math.min(...d.teams.map((x) => x.members.length)) : 0;
-  const avgs = d.teams.map((x) => x.avg);
   const f1 = (v) => v.toFixed(1).replace('.', ',');
+  const avgs = d.teams.map((x) => x.avg);
+  const mean = d.players.length ? d.players.reduce((s, p) => s + (+p.level || 2), 0) / d.players.length : 2.5;
+  const pos = (v) => `${Math.round(((Math.min(4, Math.max(1, v)) - 1) / 3) * 1000) / 10}%`;
   if (draftSel && !d.teams.some((x) => x.ids.includes(draftSel))) draftSel = null;
+  const selName = draftSel ? d.players.find((p) => p.id === draftSel)?.name : '';
   return html`<section class="card stack section draft" id="draft">
-    <div class="row between" style="align-items:flex-start"><div style="flex:1;min-width:240px"><h3 style="margin:0">Équipes provisoires</h3>
-      <p class="hint" style="margin:.2rem 0 0">Elles se forment toutes seules au fil des inscriptions, équilibrées par niveau${d.mixed ? ' et en répartissant les femmes' : ''}. Un joueur déjà placé ne change pas d’équipe quand quelqu’un s’inscrit. Le jour J, passez sur « Présents seulement », pointez les arrivées, ajustez, puis validez.</p></div>
+    <div class="row between" style="align-items:flex-start"><div style="flex:1;min-width:220px"><h3 style="margin:0">Équipes provisoires</h3>
+      <p class="hint" style="margin:.2rem 0 0">Elles se forment au fil des inscriptions, équilibrées par niveau. Le jour J, gardez les présents, ajustez, puis validez.</p></div>
       ${live ? html`<span class="pill ok">Équipes du tournoi</span>` : t.draft?.appliedAt && t.teams.length ? html`<span class="pill warn">Modifiées depuis la validation</span>` : ''}</div>
     <div class="row draft-ctl">
       <fieldset class="seg"><legend class="sr">Joueurs pris en compte</legend>
-        <label><input type="radio" name="dpool" value="all" data-act="draft-pool" ${d.pool === 'all' ? raw('checked') : ''}><span>Tous les inscrits (${ps.length})</span></label>
-        <label><input type="radio" name="dpool" value="present" data-act="draft-pool" ${d.pool === 'present' ? raw('checked') : ''}><span>Présents seulement (${nPresent})</span></label></fieldset>
+        <label><input type="radio" name="dpool" value="all" data-act="draft-pool" ${d.pool === 'all' ? raw('checked') : ''}><span>Tous les inscrits <b class="num">${ps.length}</b></span></label>
+        <label><input type="radio" name="dpool" value="present" data-act="draft-pool" ${d.pool === 'present' ? raw('checked') : ''}><span>Présents <b class="num">${nPresent}</b></span></label></fieldset>
       ${max >= 2 ? html`<label class="f inline">Équipes<select data-act="draft-n">
-        <option value="" ${!d.stored.n ? raw('selected') : ''}>Auto : ${d.nAuto}${t.plan?.teams ? ' (formule validée)' : ''}</option>
-        ${Array.from({ length: max - 1 }, (_, i) => i + 2).map((k) => html`<option value="${k}" ${+d.stored.n === k ? raw('selected') : ''}>${k} équipes</option>`)}</select></label>` : ''}
-      <label class="check"><input type="checkbox" data-act="draft-mixed" ${d.mixed ? raw('checked') : ''}> Répartir les femmes</label>
+        <option value="" ${!d.stored.n ? raw('selected') : ''}>${d.nAuto} (auto${t.plan?.teams ? ', formule validée' : ''})</option>
+        ${Array.from({ length: max - 1 }, (_, i) => i + 2).map((k) => html`<option value="${k}" ${+d.stored.n === k ? raw('selected') : ''}>${k}</option>`)}</select></label>` : ''}
+      <label class="check dcheck"><input type="checkbox" data-act="draft-mixed" ${d.mixed ? raw('checked') : ''}> Répartir les femmes</label>
     </div>
-    ${!d.teams.length ? html`<p class="muted" style="margin:0">${d.pool === 'present' ? 'Pointez au moins 4 joueurs présents' : 'Il faut au moins 4 inscrits'} pour former des équipes.</p>` : html`
-      <div class="dteams ${draftSel ? 'picking' : ''}">${d.teams.map((x, i) => html`<div class="dteam" data-act="dt" data-ti="${i}">
-        <div class="dhead"><div class="dname"><b>${x.name}</b><button type="button" class="linkbtn small" data-act="draft-rename" data-ti="${i}" aria-label="Renommer ${x.name}">Renommer</button></div><span class="small muted">${plural(x.members.length, 'joueur', 'joueurs')} · niveau ${x.avg.toFixed(1).replace('.', ',')}${d.mixed ? ` · ${x.women} F` : ''}</span></div>
-        <div class="dchips">${x.members.map((p) => html`<button type="button" class="dchip ${draftSel === p.id ? 'sel' : ''} ${pinned[p.id] ? 'pin' : ''}" data-act="dp" data-pid="${p.id}" aria-pressed="${draftSel === p.id}" title="${LEVELS[+p.level || 2]}${pinned[p.id] ? ' · placé à la main' : ''}"><i class="lvdot l${+p.level || 2}" aria-hidden="true"></i>${p.name}<small>${+p.level || 2}${p.gender ? ` ${p.gender}` : ''}</small></button>`)}</div>
-        <span class="dhere small">Placer ici</span></div>`)}</div>
-      <p class="small muted" style="margin:0">Niveau moyen des équipes : ${avgs.length && f1(Math.min(...avgs)) !== f1(Math.max(...avgs)) ? `de ${f1(Math.min(...avgs))} à ${f1(Math.max(...avgs))}` : f1(avgs[0] || 0)} (1 débutant, 4 compétition). Touchez un joueur, puis une autre équipe pour l’y déplacer, ou un autre joueur pour les échanger. Un joueur placé à la main (souligné) reste où vous l’avez mis.${small < minP ? ` Attention : équipes de ${small}, moins que les ${minP} prévus.` : ''}</p>
+    ${!d.teams.length ? html`<p class="dempty">${d.pool === 'present' ? (nPresent ? `${plural(nPresent, 'présent pointé', 'présents pointés')} : il en faut au moins 4. Pointez les arrivées dans la liste des joueurs.` : 'Pointez les arrivées dans la liste des joueurs : les équipes se forment dès 4 présents.') : 'Les équipes se forment dès 4 inscrits.'}</p>` : html`
+      <p class="dhow">Touchez un joueur, puis « Placer ici » dans une autre équipe, ou un autre joueur pour les échanger. Un joueur déplacé à la main garde sa place ${glyph('pin', 'dpin-ic')}.${small < minP ? html` <span class="pill warn">Équipes de ${small}, moins que les ${minP} prévus</span>` : ''}</p>
+      <div class="dteams ${draftSel ? 'picking' : ''}" style="--mean:${pos(mean)}">${d.teams.map((x, i) => html`<div class="dteam" data-act="dt" data-ti="${i}">
+        <div class="dhead">
+          <div class="dname"><b>${x.name}</b><button type="button" class="dren" data-act="draft-rename" data-ti="${i}" aria-label="Renommer ${x.name}">Renommer</button></div>
+          <div class="dgauge" role="img" aria-label="Niveau moyen ${f1(x.avg)} sur 4"><span class="dtrack"><i style="left:${pos(x.avg)}"></i></span><b class="num">${f1(x.avg)}</b></div>
+          <span class="small muted">${plural(x.members.length, 'joueur', 'joueurs')}${d.mixed ? `, dont ${plural(x.women, 'femme', 'femmes')}` : ''}</span>
+        </div>
+        <div class="dchips">${x.members.map((p) => html`<button type="button" class="dchip ${draftSel === p.id ? 'sel' : ''}" data-act="dp" data-pid="${p.id}" aria-pressed="${draftSel === p.id}" title="${LEVELS[+p.level || 2]}"><i class="lvdot l${+p.level || 2}" aria-hidden="true"></i>${p.name}<small>${+p.level || 2}${p.gender ? ` ${p.gender}` : ''}</small>${pinned[p.id] ? html`${glyph('pin', 'dpin-ic')}<span class="sr">, placé à la main</span>` : ''}</button>`)}</div>
+        <button type="button" class="dplace" data-act="dt" data-ti="${i}">Placer ici</button></div>`)}</div>
+      <p class="small muted" style="margin:0">Niveau moyen des équipes : ${f1(Math.min(...avgs)) === f1(Math.max(...avgs)) ? f1(avgs[0]) : `de ${f1(Math.min(...avgs))} à ${f1(Math.max(...avgs))}`}, sur une échelle de 1 (débutant) à 4 (compétition). Le trait vertical marque la moyenne de tous les joueurs.</p>
       <div class="row">
-        ${live ? '' : html`<button class="btn ball" data-act="draft-apply">${t.teams.length ? 'Remplacer les équipes du tournoi par celles-ci' : 'Valider ces équipes'}</button>`}
+        ${live ? '' : html`<button class="btn ball" data-act="draft-apply">${t.teams.length ? 'Remplacer les équipes du tournoi' : 'Valider ces équipes'}</button>`}
         <button class="btn ghost" data-act="draft-shuffle">Refaire la répartition</button>
-        ${nPinned ? html`<button class="linkbtn small" data-act="draft-unpin">Libérer ${nPinned > 1 ? `les ${nPinned} joueurs placés` : 'le joueur placé'} à la main</button>` : ''}
-      </div>`}
+        ${nPinned ? html`<button class="linkbtn dlink" data-act="draft-unpin">Libérer ${nPinned > 1 ? `les ${nPinned} joueurs placés` : 'le joueur placé'} à la main</button>` : ''}
+      </div>
+      <div class="dselbar" role="status" ${draftSel ? '' : raw('hidden')}><span><b class="dsel-name">${selName}</b> : touchez « Placer ici » dans une équipe, ou un autre joueur pour échanger.</span><button type="button" class="btn ghost sm" data-act="draft-cancel">Annuler</button></div>`}
   </section>`;
+}
+/** Sélection d'un joueur : mise à jour sur place (sans rechargement de la page) et bandeau en bas de l'écran. */
+function draftPickUi() {
+  $$('.dchip').forEach((c) => { c.classList.toggle('sel', c.dataset.pid === draftSel); c.setAttribute('aria-pressed', String(c.dataset.pid === draftSel)); });
+  $('.dteams')?.classList.toggle('picking', !!draftSel);
+  const bar = $('.dselbar');
+  if (!bar) return;
+  bar.hidden = !draftSel;
+  const chip = draftSel && $(`.dchip[data-pid="${CSS.escape(draftSel)}"]`);
+  bar.querySelector('.dsel-name').textContent = chip ? chip.childNodes[1]?.textContent || '' : '';
 }
 /**
  * Enregistre les équipes provisoires affichées si elles ont changé (inscriptions ajoutées ici, joueurs
@@ -1009,7 +1031,7 @@ async function onClick(ctx, e) {
       if (act === 'dp' && (!draftSel || draftSel === pid)) {
         draftSel = draftSel === pid ? null : pid;
         $$('.dchip').forEach((c) => { c.classList.toggle('sel', c.dataset.pid === draftSel); c.setAttribute('aria-pressed', String(c.dataset.pid === draftSel)); });
-        $('.dteams')?.classList.toggle('picking', !!draftSel);
+        draftPickUi();
         return;
       }
       if (!draftSel) return;
@@ -1031,6 +1053,7 @@ async function onClick(ctx, e) {
       });
       return rr();
     }
+    case 'draft-cancel': draftSel = null; draftPickUi(); return;
     case 'draft-shuffle':
       draftSel = null;
       await draftSave(ctx, (st) => { st.seed = (st.seed || 1) + 1; st.teams = []; st.pins = {}; }, 'Nouvelle répartition');
