@@ -14,6 +14,17 @@ import { filRougeOn } from '../money.js';
 let panelIdx = 0;
 let welcomeIdx = 0;
 let rotTimer = null;
+// Le dernier contexte affiché : la rotation des panneaux redessine avec les données les plus fraîches.
+// Le minuteur n'est PAS relancé à chaque mise à jour (sinon, un point marqué toutes les quelques
+// secondes empêchait le panneau de changer : le classement n'apparaissait presque jamais).
+let rotCtx = null, rotKind = null;
+function keepRotating(ctx, kind, ms, step) {
+  rotCtx = ctx;
+  if (rotTimer && rotKind === kind) return;
+  clearInterval(rotTimer);
+  rotKind = kind;
+  rotTimer = setInterval(() => { step(); rotCtx?.repaint(); }, ms);
+}
 
 export async function view(ctx) {
   const { t } = ctx;
@@ -76,9 +87,8 @@ export async function view(ctx) {
         box.querySelectorAll('.upblock').forEach((b, i) => { if (i && b.getBoundingClientRect().bottom > lim + 1) b.style.display = 'none'; });
       });
       const h = setInterval(clock, 10000);
-      clearInterval(rotTimer);
       // rotation des panneaux : on redessine avec les données déjà là (aucune requête réseau)
-      rotTimer = setInterval(() => { panelIdx++; ctx.repaint(); }, 12000);
+      keepRotating(ctx, 'tv', 12000, () => { panelIdx++; });
       // Sans serveur (mode autonome), on relit régulièrement le stockage local
       const poll = store.mode === 'local' ? setInterval(() => ctx.rerender(), 5000) : null;
       this.cleanup = () => { stopTimers(); stopHorn(); clearInterval(h); clearInterval(poll); };
@@ -88,7 +98,7 @@ export async function view(ctx) {
 }
 
 // Quitter l'écran TV arrête la rotation des panneaux
-addEventListener('hashchange', () => { if (!location.hash.includes('/live/')) clearInterval(rotTimer); });
+addEventListener('hashchange', () => { if (!location.hash.includes('/live/')) { clearInterval(rotTimer); rotTimer = null; rotCtx = null; } });
 
 /** Grand écran : les règles du jeu de chaque sport joué, côte à côte. */
 function rulesScreen(ctx) {
@@ -157,8 +167,8 @@ function welcome(ctx, portal) {
       const h = setInterval(clock, 10000);
       const poll = store.mode === 'local' ? setInterval(() => ctx.rerender(), 5000) : null;
       // alternance premiers matchs / règles, avec les données déjà là (aucune requête réseau)
-      clearInterval(rotTimer);
-      rotTimer = panels.length > 1 ? setInterval(() => { welcomeIdx++; ctx.repaint(); }, 15000) : null;
+      if (panels.length > 1) keepRotating(ctx, 'welcome', 15000, () => { welcomeIdx++; });
+      else { clearInterval(rotTimer); rotTimer = null; }
       this.cleanup = () => { clearInterval(h); clearInterval(poll); };
       root.addEventListener('dblclick', () => document.documentElement.requestFullscreen?.().catch(() => {}));
     },
@@ -281,11 +291,18 @@ function buildPanels(ctx) {
   const upBody = isAutonomous(t) ? autonomousUpBody(ctx) : upcomingBody(ctx, 2, shown);
   const upPanel = upBody ? { title: 'Ensuite', body: upBody, up: true } : null;
 
-  for (const [L, rows] of Object.entries(secret ? {} : standings)) {
-    if (!rows.some((r) => r.played)) continue;
+  // Brassage puis niveaux : dès que les poules de niveau sont formées, ce sont elles qu'on affiche
+  // (le classement du brassage n'est plus d'actualité)
+  const { standings2 = {}, poolDone = {} } = ctx;
+  const phase1Over = Object.keys(t.pools || {}).length && Object.keys(t.pools).every((L) => poolDone[L]);
+  const lvl = phase1Over && Object.keys(standings2).length;
+  const tables = lvl ? Object.entries(standings2).map(([P, rows]) => [`Classement · niveau ${P.slice(1)}`, rows, true])
+    : Object.entries(standings).map(([L, rows]) => [t.format.type === 'roundrobin' ? 'Classement' : `Classement · poule ${L}`, rows, false]);
+  for (const [title, rows, always] of secret ? [] : tables) {
+    if (!always && !rows.some((r) => r.played)) continue;
     const top = rows.slice(0, 10);
     const lead = Math.max(0, ...top.map((r) => +r.rankPts || 0));
-    out.push({ title: t.format.type === 'roundrobin' ? 'Classement' : `Classement · poule ${L}`, body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">Diff</th></tr></thead><tbody>${top.map((r, i) => html`<tr style="--i:${i}"><td class="num">${r.rank}</td><td class="tvrk"><span class="tvrk-bar grow" style="--w:${lead > 0 ? Math.round((100 * Math.max(0, r.rankPts)) / lead) : 0}%"></span><span class="tvrk-n">${teamName(t, r.team)}</span></td><td class="n num" style="color:var(--ball)">${r.rankPts}${hcap(t, r)}</td><td class="n">${r.played}</td><td class="n">${r.won}</td><td class="n">${r.ptsFor - r.ptsAgainst > 0 ? '+' : ''}${r.ptsFor - r.ptsAgainst}</td></tr>`)}</tbody></table>` });
+    out.push({ title, body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts</th><th class="n">J</th><th class="n">V</th><th class="n">Diff</th></tr></thead><tbody>${top.map((r, i) => html`<tr style="--i:${i}"><td class="num">${r.rank}</td><td class="tvrk"><span class="tvrk-bar grow" style="--w:${lead > 0 ? Math.round((100 * Math.max(0, r.rankPts)) / lead) : 0}%"></span><span class="tvrk-n">${teamName(t, r.team)}</span></td><td class="n num" style="color:var(--ball)">${r.rankPts}${hcap(t, r)}</td><td class="n">${r.played}</td><td class="n">${r.won}</td><td class="n">${r.ptsFor - r.ptsAgainst > 0 ? '+' : ''}${r.ptsFor - r.ptsAgainst}</td></tr>`)}</tbody></table>` });
   }
 
   const br = t.matches.filter((m) => m.phase === 'bracket' && m.status !== 'bye' && !resolved[m.id]?.skip).sort((a, b) => a.slot - b.slot);
