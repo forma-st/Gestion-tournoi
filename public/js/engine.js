@@ -915,6 +915,18 @@ function compareRows(x, y) {
     ratio(y.ptsFor, y.ptsAgainst) - ratio(x.ptsFor, x.ptsAgainst);
 }
 
+/** Malus par set d'une équipe (ex. équipe sans fille : chaque set démarre à −3), borné de 0 à 20. */
+export function setMalusOf(t, id) {
+  const v = Math.round(Number(t.teams?.find((x) => x.id === id)?.setMalus) || 0);
+  return Math.max(0, Math.min(20, v));
+}
+
+/** Score de départ d'un set : 0, ou le malus en négatif pour une équipe pénalisée. */
+export function setStart(t, a, b) {
+  const ma = setMalusOf(t, a), mb = setMalusOf(t, b);
+  return [ma ? -ma : 0, mb ? -mb : 0];
+}
+
 /** Points de handicap (négatif) ou de bonus (positif) d'une équipe, bornés à ±999. */
 export function handicapOf(t, id) {
   const v = Math.round(Number(t.teams?.find((x) => x.id === id)?.handicap) || 0);
@@ -1389,7 +1401,7 @@ export function startRotation(t, slot, now) {
     if (!r.a || !r.b || r.a === BYE || r.b === BYE) continue;
     m.status = 'live';
     m.startedAt ||= new Date(now).toISOString();
-    if (!m.sets?.length) m.sets = [[0, 0]];
+    if (!m.sets?.length) m.sets = [setStart(t, r.a, r.b)];
     if (scoringFor(t, m).mode === 'time') m.timer = { running: true, elapsed: 0, since: now };
     started.push(m.id);
   }

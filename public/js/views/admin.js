@@ -1,7 +1,7 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, download, $, $$ } from '../ui.js';
 import { qrSvg } from '../qr.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot, seededIds, proposedPools, swapTeams, teamStrength, formatKey } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot, seededIds, proposedPools, swapTeams, teamStrength, formatKey, setStart, setMalusOf } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -425,7 +425,7 @@ const PANELS = {
               ${paid ? html`<span class="pill ok">${x.payment === 'free' ? 'Offert' : `Payé${x.payMethod ? ` (${({ cash: 'espèces', card: 'carte', lydia: 'Lydia', check: 'chèque', online: 'en ligne' })[x.payMethod] || x.payMethod})` : ''}`}</span>${x.extraPaid ? html`<span class="pill ok">+ ${euros(x.extraPaid)} de don</span>` : ''}<button class="linkbtn small" data-act="unpay">Annuler</button>`
               : html`<button class="btn sm" data-act="pay" data-m="cash">Espèces</button><button class="btn sm" data-act="pay" data-m="card">Carte</button><button class="btn ghost sm" data-act="pay" data-m="lydia">Lydia</button>`}` : ''}
               ${paid && x.barOption && !x.barCard ? html`<button class="btn sm" data-act="team-card-issue">Créer sa carte buvette</button>` : ''}</div>
-            <div class="row">${!x.checkedIn ? html`<button class="btn ${x.late ? 'ball' : 'ghost'} sm" data-act="late">${x.late ? 'Décaler encore ses matchs' : 'En retard : décaler ses matchs'}</button>` : ''}</div>
+            <div class="row"><button class="btn ${setMalusOf(t, x.id) ? 'danger' : 'ghost'} sm" data-act="malus" aria-pressed="${!!setMalusOf(t, x.id)}" title="Équipe sans fille : chaque set démarre avec un malus">${setMalusOf(t, x.id) ? `Sans fille : −${setMalusOf(t, x.id)} par set ✓` : 'Sans fille (−3 par set)'}</button>${!x.checkedIn ? html`<button class="btn ${x.late ? 'ball' : 'ghost'} sm" data-act="late">${x.late ? 'Décaler encore ses matchs' : 'En retard : décaler ses matchs'}</button>` : ''}</div>
           </div></div>`;
       })}${!teams.length ? html`<p class="muted">Aucune équipe${q ? ' ne correspond' : ''}.</p>` : ''}</div>`;
   },
@@ -444,7 +444,7 @@ const PANELS = {
       <table class="t">
         <thead><tr><th>Équipe</th><th>Capitaine</th><th>Niveau</th><th>Statut</th>${fee ? html`<th>Paiement</th>` : ''}<th>Arrivée</th><th>PIN</th><th></th></tr></thead>
         <tbody>${teams.map((x) => html`<tr data-team="${x.id}" style="${x.status === 'withdrawn' ? 'opacity:.5' : ''}">
-          <td><span class="teamname">${x.name}</span>${x.source === 'online' ? html` <span class="pill small">en ligne</span>` : ''}${+x.handicap ? html` <span class="pill small ${x.handicap < 0 ? 'loss' : 'win'}" title="${x.handicapReason || 'Ajustement au classement'}">${x.handicap > 0 ? '+' : ''}${x.handicap} pt${Math.abs(x.handicap) > 1 ? 's' : ''} au classement</span>` : ''}<br><span class="hint">${plural(x.players?.length || 0, 'joueur')}${x.ref ? ` · réf. ${x.ref}` : ''}</span></td>
+          <td><span class="teamname">${x.name}</span>${x.source === 'online' ? html` <span class="pill small">en ligne</span>` : ''}${+x.handicap ? html` <span class="pill small ${x.handicap < 0 ? 'loss' : 'win'}" title="${x.handicapReason || 'Ajustement au classement'}">${x.handicap > 0 ? '+' : ''}${x.handicap} pt${Math.abs(x.handicap) > 1 ? 's' : ''} au classement</span>` : ''}${setMalusOf(t, x.id) ? html` <span class="pill small loss" title="Chaque set démarre avec ce malus">−${setMalusOf(t, x.id)} par set</span>` : ''}<br><span class="hint">${plural(x.players?.length || 0, 'joueur')}${x.ref ? ` · réf. ${x.ref}` : ''}</span></td>
           <td>${x.captain}<br><span class="hint">${x.phone || x.email || ''}</span></td>
           <td>${x.playerIds?.length && teamStrength(t, x) != null ? html`<span class="num" title="Moyenne des niveaux de ses joueurs (1 débutant à 4 compétition)">${teamStrength(t, x).toFixed(1).replace('.', ',')}</span><br><span class="hint">moy. joueurs</span>` : html`<select data-team-field="level" style="min-width:70px" aria-label="Niveau de ${x.name}">${[1, 2, 3].map((l) => html`<option value="${l}" ${+x.level === l ? raw('selected') : ''}>${l}</option>`)}</select>`}</td>
           <td><select data-team-field="status" aria-label="Statut de ${x.name}">${Object.entries({ confirmed: 'Confirmée', pending: 'À valider', waitlist: 'Liste d’attente', withdrawn: 'Désistée' }).map(([k, l]) => html`<option value="${k}" ${x.status === k ? raw('selected') : ''}>${l}</option>`)}</select></td>
@@ -948,7 +948,7 @@ async function onClick(ctx, e) {
       if (card) await showCard(t, card, `Carte buvette de ${x.name}`);
       return rr();
     }
-    case 'present': case 'add-player': case 'pay': case 'unpay': case 'late': case 'force-in': case 'arrive': {
+    case 'present': case 'add-player': case 'pay': case 'unpay': case 'late': case 'force-in': case 'arrive': case 'malus': {
       const x = t.teams.find((y) => y.id === tid);
       if (act === 'add-player') {
         const r = await modal({ title: `Ajouter un joueur à ${x.name}`, body: html`<label class="f">Prénom et nom<input type="text" name="p" required maxlength="60"></label>`, ok: 'Ajouter et pointer' });
@@ -978,6 +978,8 @@ async function onClick(ctx, e) {
         if (act === 'present') { const p = b.dataset.p; y.present = (y.present || []).includes(p) ? y.present.filter((z) => z !== p) : [...(y.present || []), p]; }
         if (act === 'unpay') { y.payment = 'unpaid'; y.extraPaid = 0; delete y.payMethod; }
         if (act === 'force-in') y.forceIn = true;
+        // Équipe sans fille : chaque set démarre à −3 (les sets déjà commencés ne changent pas)
+        if (act === 'malus') { y.setMalus = setMalusOf(d, y.id) ? 0 : 3; return; }
         if (act === 'arrive') { y.forceIn = !y.checkedIn; if (!y.forceIn) y.present = []; }
         // arrivée pointée d'un geste, ou automatiquement quand assez de joueurs sont pointés
         y.checkedIn = !!y.forceIn || (y.present || []).length >= (d.registration.minPlayers || 1);
@@ -1222,7 +1224,7 @@ async function onClick(ctx, e) {
       await save(ctx, (d) => { for (const n of names) if (!d.teams.some((x) => x.name.toLowerCase() === n.toLowerCase())) d.teams.push(makeTeam(n, { payment: d.registration.fee ? 'unpaid' : 'free' })); }, `${plural(names.length, 'équipe ajoutée', 'équipes ajoutées')}`);
       rr(); break;
     }
-    case 'm-start': await store.submitScore(t.id, { matchId: mid, status: 'live', sets: [[0, 0]] }); rr(); break;
+    case 'm-start': await store.submitScore(t.id, { matchId: mid, status: 'live', sets: [setStart(t, ctx.resolved?.[mid]?.a, ctx.resolved?.[mid]?.b)] }); rr(); break;
     case 'm-validate': await save(ctx, (d) => { d.matches.find((m) => m.id === mid).validated = true; }, 'Score validé'); rr(); break;
     case 'm-score': return editScore(ctx, t.matches.find((m) => m.id === mid));
 
@@ -1282,11 +1284,12 @@ async function editTeam(ctx, x) {
       <fieldset class="hcapset"><legend>Handicap au classement</legend>
         <div class="grid2"><label class="f">Points <span class="hint">−3 retire 3 points, +2 en ajoute 2</span><input type="number" name="handicap" step="1" min="-999" max="999" inputmode="numeric" value="${+x?.handicap || 0}"></label>
         <label class="f">Motif <span class="hint">Affiché sous le classement</span><input type="text" name="handicapReason" maxlength="60" placeholder="Ex. retard, carton, fair-play" value="${x?.handicapReason || ''}"></label></div>
-        <p class="hint" style="margin:0">S’ajoute aux points gagnés en match : le total peut devenir négatif. 0 pour aucun handicap.</p></fieldset>`,
+        <p class="hint" style="margin:0">S’ajoute aux points gagnés en match : le total peut devenir négatif. 0 pour aucun handicap.</p></fieldset>
+      <label class="f">Malus de départ par set <span class="hint">Ex. 3 pour une équipe sans fille : chaque set démarre à −3. 0 pour aucun.</span><input type="number" name="setMalus" step="1" min="0" max="20" inputmode="numeric" value="${setMalusOf(ctx.t, x?.id) || 0}"></label>`,
     ok: x ? 'Enregistrer' : 'Ajouter l’équipe',
   });
   if (!r) return;
-  const data = { name: r.name.trim(), captain: r.captain, phone: r.phone, email: r.email, level: +r.level, players: r.players.split('\n').map((s) => s.trim()).filter(Boolean), handicap: Math.max(-999, Math.min(999, Math.round(+r.handicap || 0))), handicapReason: (r.handicapReason || '').trim().slice(0, 60) };
+  const data = { name: r.name.trim(), captain: r.captain, phone: r.phone, email: r.email, level: +r.level, players: r.players.split('\n').map((s) => s.trim()).filter(Boolean), handicap: Math.max(-999, Math.min(999, Math.round(+r.handicap || 0))), handicapReason: (r.handicapReason || '').trim().slice(0, 60), setMalus: Math.max(0, Math.min(20, Math.round(+r.setMalus || 0))) };
   await save(ctx, (d) => {
     if (d.teams.some((y) => y.id !== x?.id && y.name.toLowerCase() === data.name.toLowerCase())) throw new Error('Ce nom d’équipe existe déjà');
     if (x) {
@@ -1324,7 +1327,7 @@ async function quickScores(ctx, slot) {
         const s = sides(t, m, resolved), c = t.courts.find((x) => x.id === m.courtId), n = nSetsOf(m);
         return html`<div class="qs-row" style="--c:${c?.color}"><span class="qs-court">${c?.name.replace(/^Terrain\s*/i, 'T')} ${sportIcon(c)}</span>
           <span class="qs-a">${s.nameA}</span>
-          <span class="qs-sets">${Array.from({ length: n }, (_, i) => html`<span class="qs-set"><input type="number" min="0" max="999" inputmode="numeric" name="${m.id}|${i}|0" value="${m.status === 'done' ? m.sets?.[i]?.[0] ?? '' : ''}" placeholder="${m.status === 'live' ? m.sets?.[i]?.[0] ?? '' : ''}" aria-label="${s.nameA}${n > 1 ? ` set ${i + 1}` : ''}"><i>–</i><input type="number" min="0" max="999" inputmode="numeric" name="${m.id}|${i}|1" value="${m.status === 'done' ? m.sets?.[i]?.[1] ?? '' : ''}" placeholder="${m.status === 'live' ? m.sets?.[i]?.[1] ?? '' : ''}" aria-label="${s.nameB}${n > 1 ? ` set ${i + 1}` : ''}"></span>`)}</span>
+          <span class="qs-sets">${Array.from({ length: n }, (_, i) => html`<span class="qs-set"><input type="number" min="-99" max="999" inputmode="numeric" name="${m.id}|${i}|0" value="${m.status === 'done' ? m.sets?.[i]?.[0] ?? '' : ''}" placeholder="${m.status === 'live' ? m.sets?.[i]?.[0] ?? '' : ''}" aria-label="${s.nameA}${n > 1 ? ` set ${i + 1}` : ''}"><i>–</i><input type="number" min="-99" max="999" inputmode="numeric" name="${m.id}|${i}|1" value="${m.status === 'done' ? m.sets?.[i]?.[1] ?? '' : ''}" placeholder="${m.status === 'live' ? m.sets?.[i]?.[1] ?? '' : ''}" aria-label="${s.nameB}${n > 1 ? ` set ${i + 1}` : ''}"></span>`)}</span>
           <span class="qs-b">${s.nameB}</span>${m.status === 'done' ? html`<span class="pill ok small">déjà saisi</span>` : m.status === 'live' ? html`<span class="pill live small">en cours</span>` : ''}</div>`;
       })}</div>`,
     onOpen(d) {
@@ -1344,7 +1347,7 @@ async function quickScores(ctx, slot) {
     for (let i = 0; i < nSetsOf(m); i++) {
       const a = r[`${m.id}|${i}|0`], b = r[`${m.id}|${i}|1`];
       if (a === '' && b === '') continue;
-      sets.push([Math.max(0, +a || 0), Math.max(0, +b || 0)]);
+      sets.push([Math.max(-99, +a || 0), Math.max(-99, +b || 0)]);
     }
     if (sets.length) updates[m.id] = sets;
   }
@@ -1373,7 +1376,7 @@ async function editScore(ctx, m) {
   const r = await modal({
     title: `${s.nameA} – ${s.nameB}`,
     body: html`<p class="hint" style="margin:0">${sc.mode === 'time' ? `Match au temps (${sc.durationMin} min)` : `${sc.setsToWin} set${sc.setsToWin > 1 ? 's' : ''} gagnant${sc.setsToWin > 1 ? 's' : ''} de ${sc.pointsPerSet}${sc.setsToWin > 1 ? `, set décisif à ${sc.tiebreakPoints}` : ''}`}</p>
-      ${sets.map((st, i) => html`<div class="setinput"><span class="small muted" style="width:52px">${sc.mode === 'time' ? 'Score' : `Set ${i + 1}`}</span><input type="number" min="0" name="a${i}" value="${st[0]}" aria-label="${s.nameA} set ${i + 1}"><span>–</span><input type="number" min="0" name="b${i}" value="${st[1]}" aria-label="${s.nameB} set ${i + 1}"><span></span></div>`)}
+      ${sets.map((st, i) => html`<div class="setinput"><span class="small muted" style="width:52px">${sc.mode === 'time' ? 'Score' : `Set ${i + 1}`}</span><input type="number" min="-99" name="a${i}" value="${st[0]}" aria-label="${s.nameA} set ${i + 1}"><span>–</span><input type="number" min="-99" name="b${i}" value="${st[1]}" aria-label="${s.nameB} set ${i + 1}"><span></span></div>`)}
       ${m.phase === 'bracket' ? html`<label class="f">En cas d’égalité, vainqueur<select name="tie"><option value="">—</option><option value="A" ${m.tieWinner === 'A' ? raw('selected') : ''}>${s.nameA}</option><option value="B" ${m.tieWinner === 'B' ? raw('selected') : ''}>${s.nameB}</option></select></label>` : ''}
       <label class="f">Forfait<select name="forfeit"><option value="">Aucun</option><option value="A" ${m.forfeit === 'A' ? raw('selected') : ''}>${s.nameA} déclare forfait</option><option value="B" ${m.forfeit === 'B' ? raw('selected') : ''}>${s.nameB} déclare forfait</option></select></label>
       <label class="f">État<select name="status"><option value="done" ${m.status !== 'live' ? raw('selected') : ''}>Terminé</option><option value="live" ${m.status === 'live' ? raw('selected') : ''}>En cours</option><option value="scheduled">À venir (effacer)</option></select></label>`,

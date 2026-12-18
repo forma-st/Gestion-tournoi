@@ -1,7 +1,7 @@
 // Feuille de match sur téléphone : ouverte par le QR code d'un terrain ou depuis le portail.
 import { store } from '../store.js';
 import { html, raw, toast, modal, sides, matchTime, teamName, sportOf, phaseLabel, $, contrastInk, esc } from '../ui.js';
-import { scoringFor, setFinished, setTarget, matchResult, liveResult, BYE } from '../engine.js';
+import { scoringFor, setFinished, setTarget, matchResult, liveResult, BYE, setStart } from '../engine.js';
 import { fmtClock, gameRulesBox } from './components.js';
 import { netBadge } from './shell.js';
 import { clock, elapsedOf } from '../time.js';
@@ -81,9 +81,10 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
   const role = store.role(t.id);
   const canTimer = store.isAdmin(t) || t.timerControl === 'players';
   const allowed = !!token || t.openScoring === true || store.isAdmin(t) || role?.role === 'volunteer' || (role?.role === 'team' && [s.a, s.b, s.referee].includes(role.teamId));
-  if (!local || local.id !== m.id) local = { id: m.id, sets: structuredClone(m.sets?.length ? m.sets : [[0, 0]]), swapped: false, dirty: false, timer: m.timer || null };
+  const start = setStart(t, s.a, s.b); // malus de départ de chaque set (0 en général)
+  if (!local || local.id !== m.id) local = { id: m.id, sets: structuredClone(m.sets?.length ? m.sets : [start]), swapped: false, dirty: false, timer: m.timer || null };
   // Rien en cours sur ce téléphone : on reprend l'état du serveur (qui inclut les points marqués ailleurs)
-  if (!local.dirty) { local.sets = structuredClone(m.sets?.length ? m.sets : [[0, 0]]); local.sent = structuredClone(local.sets); local.timer = m.timer || null; }
+  if (!local.dirty) { local.sets = structuredClone(m.sets?.length ? m.sets : [start]); local.sent = structuredClone(local.sets); local.timer = m.timer || null; }
   const sets = local.sets;
   const cur = sets.length - 1;
   const [pa, pb] = sets[cur];
@@ -96,17 +97,18 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
   const L = local.swapped ? 'B' : 'A', R = local.swapped ? 'A' : 'B';
   const name = (k) => (k === 'A' ? s.nameA : s.nameB);
   const pts = (k) => (k === 'A' ? pa : pb);
+  const floor = (k) => (k === 'A' ? start[0] : start[1]);
   const setsWon = (k) => (k === 'A' ? res.setsA : res.setsB);
   const sendTo = { matchId: m.id, ...(token ? { token } : {}), ...(role?.pin ? { pin: role.pin } : {}) };
 
   const side = (k, cls) => html`<div class="side ${cls}">
-    <div class="nm">${name(k)}</div>
+    <div class="nm">${name(k)}${floor(k) ? html` <span class="malus" title="Malus de départ à chaque set">−${-floor(k)} par set</span>` : ''}</div>
     <button class="plus" data-act="plus" data-k="${k}" ${!allowed || m.status === 'done' || matchOver || finishedSet ? raw('disabled style="opacity:.55"') : ''} aria-label="Point pour ${name(k)}, score ${pts(k)}">${sc.mode === 'points' && sc.setsToWin > 1 ? html`<small>Sets ${setsWon(k)}</small>` : ''}${pts(k)}<span class="plus1">+1</span></button>
-    <button class="minus" data-act="minus" data-k="${k}" ${!allowed || m.status === 'done' || !pts(k) ? raw('disabled') : ''} aria-label="Retirer un point à ${name(k)}">−1</button>
+    <button class="minus" data-act="minus" data-k="${k}" ${!allowed || m.status === 'done' || pts(k) <= floor(k) ? raw('disabled') : ''} aria-label="Retirer un point à ${name(k)}">−1</button>
   </div>`;
 
   let banner = '';
-  const fresh = m.status === 'scheduled' && !(pa + pb) && sets.length <= 1;
+  const fresh = m.status === 'scheduled' && pa === start[0] && pb === start[1] && sets.length <= 1;
   if (fresh && court) banner = html`<div class="callbar" role="status"><span class="cstate next">À venir</span><span>Appelez <b>${s.nameA}</b> et <b>${s.nameB}</b>${s.referee ? html` · arbitre <b>${teamName(t, s.referee)}</b>` : ''}</span></div>`;
   if (m.status === 'done') banner = html`<div class="card" style="text-align:center;background:var(--win-bg)"><b>Match terminé et envoyé ✓</b><br><span class="small">${m.submittedBy ? `Saisi par ${m.submittedBy}` : ''}</span>${!court && m.courtId ? html`<p style="margin:.6rem 0 0"><a class="btn" href="#/court/${t.id}/${m.courtId}">Match suivant sur ce terrain</a></p>` : ''}</div>`;
   else if (matchOver) banner = html`<div class="next-step" style="justify-content:center;text-align:center"><b>${res.winner === 'A' ? s.nameA : s.nameB} remporte le match ${res.setsA}-${res.setsB}</b></div>`;
@@ -208,8 +210,8 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
             c[k]++; navigator.vibrate?.(15);
             if (m.status === 'scheduled') m.status = 'live';
             ctx.repaint(); push(); break;
-          case 'minus': if (c[k] > 0) { c[k]--; ctx.repaint(); push(); } break;
-          case 'next-set': local.sets.push([0, 0]); ctx.repaint(); push(); break;
+          case 'minus': if (c[k] > start[k]) { c[k]--; ctx.repaint(); push(); } break;
+          case 'next-set': local.sets.push([...start]); ctx.repaint(); push(); break;
           case 'swap': local.swapped = !local.swapped; local.dirty = wasDirty; ctx.repaint(); break;
           case 'start':
             m.status = 'live';

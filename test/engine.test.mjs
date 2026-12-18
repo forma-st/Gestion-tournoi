@@ -647,3 +647,19 @@ test('feuille de match aux points : mener 1-0 dans un set unique ne termine pas 
   const two = { ...E.SCORING_PRESETS['volley-2x21'] };
   assert.deepEqual([E.liveResult(two, [[21, 15], [3, 1]]).setsA, E.liveResult(two, [[21, 15], [3, 1]]).setsB], [1, 0]);
 });
+
+test('malus par set : une équipe sans fille démarre chaque set à −3', () => {
+  const t = E.newTournament({ teams: ['A', 'B', 'C', 'D'].map((n, i) => E.makeTeam(n, { seed: i + 1 })), courts: [{ id: 'c1', name: 'T1', sport: 'volley', color: '#000' }, { id: 'c2', name: 'T2', sport: 'volley', color: '#000' }], format: { type: 'roundrobin', legs: 1 } });
+  Object.assign(t, E.buildSchedule(t));
+  const a = t.teams[0];
+  a.setMalus = 3;
+  assert.deepEqual(E.setStart(t, a.id, t.teams[1].id), [-3, 0]);
+  assert.deepEqual(E.setStart(t, t.teams[1].id, a.id), [0, -3]);
+  assert.deepEqual(E.setStart(t, t.teams[1].id, t.teams[2].id), [0, 0]);
+  const slot = t.matches.find((m) => [m.teamA, m.teamB].includes(a.id)).slot;
+  E.startRotation(t, slot, Date.now());
+  const m = t.matches.find((x) => x.slot === slot && [x.teamA, x.teamB].includes(a.id));
+  assert.equal(Math.min(...m.sets[0]), -3);
+  a.setMalus = 99; // borné
+  assert.equal(E.setMalusOf(t, a.id), 20);
+});

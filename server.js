@@ -70,7 +70,8 @@ async function extractMedia(t) {
   return changed;
 }
 
-const cleanSets = (a) => (Array.isArray(a) ? a : []).slice(0, 7).map((x) => [Math.max(0, Math.min(999, +x?.[0] || 0)), Math.max(0, Math.min(999, +x?.[1] || 0))]);
+// Un score peut être négatif : malus de départ (ex. −3 par set pour une équipe sans fille)
+const cleanSets = (a) => (Array.isArray(a) ? a : []).slice(0, 7).map((x) => [Math.max(-99, Math.min(999, Math.round(+x?.[0] || 0))), Math.max(-99, Math.min(999, Math.round(+x?.[1] || 0)))]);
 /**
  * Deux téléphones comptent le même match : chacun envoie ses sets et la version de départ (base).
  * Si quelqu'un a marqué entre-temps, on additionne les écarts au lieu d'écraser : aucun point perdu.
@@ -81,8 +82,9 @@ export function mergeSets(cur, base, mine) {
   const n = Math.max(cur.length, mine.length);
   const out = [];
   for (let i = 0; i < n; i++) {
-    const c = cur[i] || [0, 0], b = base[i] || [0, 0], m = mine[i] || b;
-    out.push([Math.max(0, Math.min(999, c[0] + m[0] - b[0])), Math.max(0, Math.min(999, c[1] + m[1] - b[1]))]);
+    // un set encore absent côté serveur part du même départ que l'envoyeur (malus éventuel compris)
+    const b = base[i] || [0, 0], c = cur[i] || b, m = mine[i] || b;
+    out.push([Math.max(-99, Math.min(999, c[0] + m[0] - b[0])), Math.max(-99, Math.min(999, c[1] + m[1] - b[1]))]);
   }
   return out;
 }
@@ -140,7 +142,7 @@ function publicView(t) {
     buvette: (t.buvette || []).map((p) => ({ id: p.id, name: p.name, price: p.price, points: p.points, category: p.category, active: p.active, soldOut: p.stock != null && p.stock !== '' && (+p.stock - (t.sales || []).filter((x) => !x.cancelled).reduce((a, x) => a + consumed(x.items).filter((i) => i.pid === p.id).reduce((b, i) => b + i.qty, 0), 0)) <= 0 })),
     charity: t.charity ? { ...t.charity, donations: (t.charity.donations || []).filter((d) => d.validated).map((d) => ({ id: d.id, name: d.anonymous ? 'Anonyme' : d.name, amount: d.amount, message: d.message, at: d.at, validated: true })) } : t.charity,
     _charity: t.charity?.enabled ? charityTotals(t) : null,
-    teams: t.teams.map((x) => ({ id: x.id, name: x.name, status: x.status, color: x.color, players: x.players, captain: x.captain ? x.captain.split(' ')[0] : '', checkedIn: x.checkedIn, seed: x.seed, ...(x.handicap ? { handicap: x.handicap, handicapReason: x.handicapReason || '' } : {}) })),
+    teams: t.teams.map((x) => ({ id: x.id, name: x.name, status: x.status, color: x.color, players: x.players, captain: x.captain ? x.captain.split(' ')[0] : '', checkedIn: x.checkedIn, seed: x.seed, ...(x.handicap ? { handicap: x.handicap, handicapReason: x.handicapReason || '' } : {}), ...(x.setMalus ? { setMalus: x.setMalus } : {}) })),
   };
 }
 
