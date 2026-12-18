@@ -1104,3 +1104,110 @@ table.t .fcol { white-space: nowrap; }
   .form { gap: 2px; }
   .form i { width: 8px; height: 8px; }
 }
+
+/* ==================================================================
+   Verre (inspiré de Liquid Glass et du thème UDPilot) :
+   un fond à halos aux couleurs du club ; le verre flou est réservé à ce qui
+   flotte au-dessus du contenu (barres, onglets, filtres, toasts, fenêtres) ;
+   les cartes de contenu sont translucides sans flou, pour rester lisibles et légères.
+   ================================================================== */
+:root {
+  --glass: rgba(255, 255, 255, .62);
+  --glass-strong: rgba(255, 255, 255, .84);
+  --glass-card: rgba(255, 255, 255, .78);
+  --glass-line: rgba(255, 255, 255, .75);
+  --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 0 0 1px rgba(255, 255, 255, .35);
+  --glass-drop: 0 10px 32px -6px rgba(30, 63, 148, .16), 0 2px 6px -2px rgba(27, 29, 58, .08);
+  --glass-blur: blur(22px) saturate(180%) brightness(1.06);
+  --glass-dark: rgba(22, 24, 52, .9);
+  --r: 18px;
+  --r-lg: 26px;
+}
+body:not(.tv):not(.kiosk) { background: var(--paper); }
+body:not(.tv):not(.kiosk)::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(900px 620px at 6% -6%, rgba(44, 91, 201, .26), transparent 62%),
+    radial-gradient(720px 520px at 100% 6%, rgba(194, 24, 91, .13), transparent 60%),
+    radial-gradient(980px 700px at 55% 110%, rgba(44, 91, 201, .18), transparent 62%),
+    var(--paper);
+}
+
+/* Contenu : translucide, reflet en haut, liseré clair (pas de flou : léger sur les vieux téléphones) */
+.card, .tile, .mrow, .tlist > *, .empty {
+  background-color: var(--glass-card);
+  border-color: var(--glass-line);
+  box-shadow: var(--glass-drop), var(--glass-edge);
+}
+.card { border: 1px solid var(--glass-line); border-radius: var(--r); }
+.card.flat { border: 1px solid var(--glass-line); box-shadow: var(--glass-edge); background-color: rgba(255, 255, 255, .55); }
+.card .card, .card .tile, .card .mrow { background-color: rgba(255, 255, 255, .7); box-shadow: 0 2px 10px -6px rgba(30, 63, 148, .18), var(--glass-edge); }
+.mrow { border-radius: 16px; }
+.empty { border-style: dashed; border-color: rgba(44, 91, 201, .28); }
+.tile:has(input:checked), .tile.on { background-color: rgba(235, 239, 250, .9); }
+.mrow.mine { background-color: rgba(235, 239, 250, .88); }
+.mrow.live { border-color: rgba(199, 59, 59, .45); box-shadow: inset 4px 0 0 var(--loss), 0 10px 28px -10px rgba(199, 59, 59, .28), var(--glass-edge); }
+@media (max-width: 640px) { .mrow { border-color: var(--glass-line); } .mrow.live { border-color: rgba(199, 59, 59, .45); } }
+
+/* Couche flottante : verre flou + reflet spéculaire */
+.glassy, .bottomnav, .topbar, .adminbar, .filters button, .seg, .toast, dialog, .dselbar {
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.topbar { background: var(--glass-dark); border-bottom: 1px solid rgba(255, 255, 255, .1); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .06), 0 8px 24px -14px rgba(17, 19, 42, .6); }
+.adminbar { position: sticky; top: 60px; z-index: 19; background: var(--glass); border-bottom: 1px solid var(--glass-line); box-shadow: 0 8px 22px -16px rgba(30, 63, 148, .35); }
+
+/* Onglets du portail : capsule de verre qui flotte au-dessus du contenu */
+.bottomnav {
+  left: 50%; right: auto; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  width: min(calc(100% - 20px), 520px); padding: 6px; gap: 2px; border-radius: 30px;
+  background: var(--glass); border: 1px solid var(--glass-line);
+  box-shadow: 0 18px 40px -12px rgba(27, 29, 58, .35), 0 2px 8px -2px rgba(27, 29, 58, .12), var(--glass-edge);
+}
+.bottomnav::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 46%); }
+.bottomnav a { position: relative; border-radius: 24px; padding: .45rem 0 .5rem; color: var(--ink-2); transition: background-color .25s, color .25s; }
+.bottomnav a.on { color: var(--court-deep); background: rgba(44, 91, 201, .13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 0 0 1px rgba(44, 91, 201, .12); }
+.portal { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+.toasts { bottom: calc(100px + env(safe-area-inset-bottom)); }
+
+/* Filtres et sélecteurs : capsules de verre */
+.filters { padding: 2px; }
+.filters button { min-height: 44px; }
+.filters button { background: var(--glass); border: 1px solid var(--glass-line); box-shadow: 0 4px 14px -8px rgba(30, 63, 148, .3), var(--glass-edge); }
+.filters button.on { background: var(--ink); color: #fff; border-color: var(--ink); box-shadow: 0 8px 18px -8px rgba(27, 29, 58, .6), inset 0 1px 0 rgba(255, 255, 255, .18); }
+.seg { background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--glass-edge); }
+
+/* En-têtes colorés : profondeur et reflet */
+.phead, .hero { background-image: radial-gradient(120% 140% at 0% 0%, rgba(255, 255, 255, .16), transparent 55%), linear-gradient(160deg, var(--court) 0%, var(--court-deep) 100%); }
+.phead { position: relative; }
+.phead .btn.ghost, .hero .btn.ghost { background: rgba(255, 255, 255, .14); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+@media (min-width: 800px) {
+  .phead { margin: 16px 0 0; border-radius: var(--r-lg); padding: 26px 24px 26px; box-shadow: 0 20px 50px -24px rgba(30, 63, 148, .7), inset 0 1px 0 rgba(255, 255, 255, .3); }
+}
+.slot-h { background: var(--glass-dark); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-radius: 14px; box-shadow: 0 10px 24px -14px rgba(17, 19, 42, .7), inset 0 1px 0 rgba(255, 255, 255, .14); }
+
+/* Messages et fenêtres */
+.toast { background: rgba(27, 29, 58, .82); border-radius: 18px; box-shadow: 0 16px 36px -12px rgba(17, 19, 42, .55), inset 0 1px 0 rgba(255, 255, 255, .16); }
+.toast.err { background: rgba(199, 59, 59, .9); }
+.toast.ok { background: rgba(31, 157, 91, .9); }
+.toast.ann { background: var(--glass-strong); }
+dialog { background: var(--glass-strong); border: 1px solid var(--glass-line); box-shadow: 0 30px 80px -20px rgba(17, 19, 42, .5), var(--glass-edge); }
+dialog::backdrop { background: rgba(17, 19, 42, .38); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+dialog .df { border-top-color: rgba(27, 29, 58, .08); }
+
+/* Champs : verre clair */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]), select, textarea { background-color: rgba(255, 255, 255, .86); }
+
+/* Sans flou disponible, ou transparence réduite demandée : surfaces pleines */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bottomnav, .adminbar, .filters button, .seg, dialog, .toast.ann { background: #fff; }
+  .topbar, .slot-h { background: var(--ink); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .card, .tile, .mrow, .tlist > *, .bottomnav, .adminbar, .filters button, .seg, dialog, .toast.ann { background-color: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .topbar, .slot-h, .toast { background: var(--ink); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  body:not(.tv):not(.kiosk)::before { background: var(--paper); }
+}
+@media print { body::before { display: none; } .card, .mrow { box-shadow: none; background: #fff; } }
+details.slotbox.done > summary.slot-h { background: rgba(255, 255, 255, .6); -webkit-backdrop-filter: none; backdrop-filter: none; border: 1px solid var(--glass-line); box-shadow: 0 4px 14px -8px rgba(30, 63, 148, .25), var(--glass-edge); }
+details.slotbox.done > summary.slot-h .pill:not(.ok) { background: var(--soft); color: var(--ink-2); }
+details.slotbox.done > summary.slot-h .btn.ghost { color: var(--ink); border-color: var(--line); }
