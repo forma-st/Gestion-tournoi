@@ -16,7 +16,7 @@ const placesLeft = (t) => Math.max(0, (t.registration.maxTeams || 0) - t.teams.f
 function formatLine(t) {
   const f = t.format;
   if (f.type === 'roundrobin') return `Tout le monde se rencontre${f.legs > 1 ? ` ${f.legs} fois` : ''}${f.finalsTop ? ', puis phase finale' : ''}`;
-  if (f.type === 'pools') return `Poules puis ${f.finals === 'double' ? 'double élimination' : 'phases finales'}${f.consolation ? ' et consolante' : ''}`;
+  if (f.type === 'pools') return `Poules puis ${f.finals === 'double' ? 'double élimination' : 'phases finales'}${+f.tiers === 3 ? ', consolante et super-consolante' : (+f.tiers || (f.consolation ? 2 : 1)) === 2 ? ' et consolante' : ''}`;
   return FORMATS[f.type]?.label;
 }
 

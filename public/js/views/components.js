@@ -139,7 +139,7 @@ export function bracketView(ctx, bracketId, { me } = {}) {
   const { t } = ctx;
   const ms = t.matches.filter((m) => m.phase === 'bracket' && m.bracketId === bracketId);
   if (!ms.length) return '';
-  const groups = [['W', 'Tableau principal'], ['C', ''], ['L', 'Tableau de repêchage'], ['GF', 'Grande finale']];
+  const groups = [['W', 'Tableau principal'], ['C', ''], ['S', ''], ['L', 'Tableau de repêchage'], ['GF', 'Grande finale']];
   return html`${groups.map(([side, title]) => {
     const list = ms.filter((m) => m.side === side);
     if (!list.length) return '';

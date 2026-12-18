@@ -143,13 +143,14 @@ export function sectionFormat(t) {
     </div>
     <div class="row">
       <label class="check"><input type="checkbox" data-path="format.thirdPlace" ${f.thirdPlace ? raw('checked') : ''}> Petite finale</label>
-      <label class="check"><input type="checkbox" data-path="format.consolation" ${f.consolation ? raw('checked') : ''}> Consolante pour les non-qualifiés</label>
-      <label class="check"><input type="checkbox" data-path="format.pinPoolsToCourts" ${f.pinPoolsToCourts ? raw('checked') : ''}> Une poule par terrain</label>
-    </div>` : ''}
+      <label class="check"><input type="checkbox" data-path="format.pinPoolsToCourts" ${f.pinPoolsToCourts ? raw('checked') : ''}> Une poule par terrain (poules autonomes)</label>
+    </div>
+    <label class="f">Tableaux après les poules <select data-path="format.tiers" data-type="num">${Object.entries({ 1: 'Principale seule (les non-qualifiés s’arrêtent)', 2: 'Principale + consolante', 3: 'Principale + consolante + super-consolante' }).map(([k, l]) => html`<option value="${k}" ${String(+f.tiers || (f.consolation ? 2 : 1)) === k ? raw('selected') : ''}>${l}</option>`)}</select></label>
+    <p class="hint" style="margin:0">${(+f.tiers || (f.consolation ? 2 : 1)) === 3 ? `Les ${f.qualifiers || 2} premiers de chaque poule jouent la principale, les suivants la consolante, les derniers la super-consolante : tout le monde rejoue.` : (+f.tiers || (f.consolation ? 2 : 1)) === 2 ? 'Les non-qualifiés jouent la consolante : tout le monde rejoue.' : 'Avec une consolante, personne ne rentre chez soi après les poules.'}${f.pinPoolsToCourts ? '' : ' Astuce : « Une poule par terrain » laisse chaque poule enchaîner ses matchs à son rythme.'}</p>` : ''}
     ${f.type === 'levels' ? html`<div class="grid3">
       <label class="f">Taille des poules ${sel('format.poolSize', f.poolSize || 3, { 3: 'Poules de 3 (l’équipe au repos arbitre)', 4: 'Poules de 4' })}</label>
       <label class="check" style="align-self:end"><input type="checkbox" data-path="format.placement" ${f.placement !== false ? raw('checked') : ''}> Matchs de classement à la fin</label></div>
-      <p class="hint" style="margin:0">Phase 1 : poules équilibrées par niveau (serpentin). Phase 2 : les 6 meilleures équipes en 2 poules, les 6 suivantes en 2 poules… Phase 3 : 1er contre 1er pour les places 1-2, 2e contre 2e pour 3-4, etc. Chaque équipe obtient une place de 1 à N.</p>` : ''}
+      <p class="hint" style="margin:0">Phase 1 : poules équilibrées par niveau (serpentin). Phase 2 : les 6 meilleures équipes en 2 poules, les 6 suivantes en 2 poules… en évitant au maximum de refaire les affiches de la phase 1. Phase 3 : 1er contre 1er pour les places 1-2, 2e contre 2e pour 3-4, etc. Chaque équipe obtient une place de 1 à N.</p>` : ''}
     ${f.type === 'single' ? html`<label class="check"><input type="checkbox" data-path="format.thirdPlace" ${f.thirdPlace ? raw('checked') : ''}> Petite finale (3e place)</label>` : ''}
     ${f.type === 'double' || (f.type === 'pools' && f.finals === 'double') ? html`<label class="check"><input type="checkbox" data-path="format.grandFinalReset" ${f.grandFinalReset ? raw('checked') : ''}> Grande finale avec revanche si le vainqueur du repêchage gagne</label>` : ''}
   </div>`;

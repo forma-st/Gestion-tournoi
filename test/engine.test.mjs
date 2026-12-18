@@ -540,3 +540,63 @@ test('tournoi interne : équipes provisoires formées au fil des inscriptions, s
   assert.equal(t.teams.length, y.teams.length);
   assert.ok(t.teams.every((z) => z.playerIds.length >= 2));
 });
+
+const courts3 = () => [1, 2, 3].map((i) => ({ id: `c${i}`, name: `T${i}`, sport: 'volley', color: '#000' }));
+
+test('composition des poules : échange avant puis après génération, refusé une fois joué', () => {
+  let t = E.newTournament({ teams: teams(12), courts: courts3(), format: { type: 'pools', pools: 3, qualifiers: 2 } });
+  const before = E.proposedPools(t);
+  assert.equal(before.manual, false);
+  const [a] = before.pools.A, [b] = before.pools.B;
+  assert.ok(E.swapTeams(t, a, b).ok);
+  const after = E.proposedPools(t);
+  assert.equal(after.manual, true);
+  assert.ok(after.pools.A.includes(b) && after.pools.B.includes(a));
+  t = E.buildSchedule(t);
+  assert.deepEqual(t.pools, after.pools);
+  // après génération : simple permutation des identifiants, chaque équipe garde le même nombre de matchs
+  const count = (id) => t.matches.filter((m) => m.teamA === id || m.teamB === id).length;
+  const [c] = t.pools.A.slice(-1), [d] = t.pools.C.slice(-1);
+  const nc = count(c), nd = count(d);
+  assert.ok(E.swapTeams(t, c, d).ok);
+  assert.ok(t.pools.A.includes(d) && t.pools.C.includes(c));
+  assert.equal(count(c), nd); assert.equal(count(d), nc);
+  for (const m of t.matches.filter((x) => x.phase === 'pool')) assert.ok(t.pools[m.pool].includes(m.teamA) && t.pools[m.pool].includes(m.teamB));
+  // une équipe qui a joué ne bouge plus
+  const m0 = t.matches.find((m) => m.teamA === c || m.teamB === c);
+  m0.sets = [[25, 20]]; m0.status = 'done';
+  assert.equal(E.swapTeams(t, c, t.pools.B[0]).ok, false);
+});
+
+test('brassage puis niveaux : on évite au maximum de retrouver un adversaire du brassage', () => {
+  let t = E.newTournament({ teams: teams(12), courts: courts3(), format: { type: 'levels', poolSize: 3 } });
+  t = E.buildSchedule(t);
+  // résultats où le 1er de chaque poule de brassage est l'équipe la plus forte de la poule
+  const strength = Object.fromEntries(t.teams.map((x, i) => [x.id, i]));
+  for (const m of t.matches.filter((x) => x.phase === 'pool')) { m.sets = strength[m.teamA] < strength[m.teamB] ? [[21, 10]] : [[10, 21]]; m.status = 'done'; }
+  const met = new Set(t.matches.filter((m) => m.phase === 'pool').flatMap((m) => [`${m.teamA}|${m.teamB}`, `${m.teamB}|${m.teamA}`]));
+  const rematches = (mem) => Object.values(mem).reduce((s, l) => s + l.reduce((k, x, i) => k + l.slice(i + 1).filter((y) => met.has(`${x}|${y}`)).length, 0), 0);
+  const { members2 } = E.resolve(t);
+  // brut (sans échange) : on recalcule à partir des sources transversales
+  const all = Object.values(members2).flat();
+  assert.equal(new Set(all).size, 12);
+  assert.ok(rematches(members2) <= rematches(E.resolve(t, { rawLevels: true }).members2));
+  assert.equal(rematches(members2), 0);
+  // et c'est stable : même résultat à chaque calcul
+  assert.deepEqual(E.resolve(t).members2, members2);
+});
+
+test('tableaux de niveau : principale (1er-2e), consolante (3e), super-consolante (4e)', () => {
+  let t = E.newTournament({ teams: teams(16), courts: courts3(), format: { type: 'pools', pools: 4, qualifiers: 2, tiers: 3 } });
+  t = E.buildSchedule(t);
+  const firstRound = (b) => t.matches.filter((m) => m.bracketId === b && m.round === 1 && m.side !== undefined && !m.id.endsWith('3P'));
+  assert.equal(firstRound('main').length, 4);
+  assert.equal(firstRound('cons').length, 2);
+  assert.equal(firstRound('scons').length, 2);
+  const ranks = (b) => [...new Set(firstRound(b).flatMap((m) => [m.srcA.rank, m.srcB.rank]))].sort();
+  assert.deepEqual(ranks('main'), [1, 2]);
+  assert.deepEqual(ranks('cons'), [3]);
+  assert.deepEqual(ranks('scons'), [4]);
+  assert.deepEqual(E.tierRanks({ tiers: 3 }, 1, 3), [[2, 2], [3, 3]]);
+  assert.deepEqual(E.tierRanks({ consolation: true }, 2, 4), [[3, 4]]);
+});

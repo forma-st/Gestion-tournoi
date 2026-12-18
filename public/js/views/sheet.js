@@ -19,7 +19,14 @@ export async function courtView(ctx) {
   if (!court) return { html: html`<main class="sheet"><div class="empty">Terrain introuvable.</div></main>` };
   const ms = t.matches.filter((m) => m.courtId === court.id && m.status !== 'bye').sort((a, b) => a.slot - b.slot);
   const ready = (m) => { const s = sides(t, m, resolved); return s.a && s.b && s.a !== BYE && s.b !== BYE; };
-  const m = ms.find((x) => x.status === 'live') || ms.find((x) => x.status === 'scheduled' && ready(x));
+  // Poules autonomes (jeu aux points) : dès qu'un score est validé, le terrain enchaîne sur son prochain match
+  // dont les deux équipes sont libres, sans attendre la rotation des autres terrains.
+  const busy = new Set(t.matches.filter((x) => x.status === 'live' && x.courtId !== court.id).flatMap((x) => { const s = sides(t, x, resolved); return [s.a, s.b]; }));
+  const free = (x) => { const s = sides(t, x, resolved); return !busy.has(s.a) && !busy.has(s.b); };
+  const firstReady = ms.find((x) => x.status === 'scheduled' && ready(x));
+  const m = ms.find((x) => x.status === 'live')
+    || (firstReady && scoringFor(t, firstReady).mode === 'points' && !free(firstReady) ? ms.find((x) => x.status === 'scheduled' && ready(x) && free(x) && scoringFor(t, x).mode === 'points' && x.phase === firstReady.phase) : null)
+    || firstReady;
   if (!m) {
     const waiting = ms.find((x) => x.status === 'scheduled');
     const ws = waiting && sides(t, waiting, resolved);
@@ -87,7 +94,7 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
   </div>`;
 
   let banner = '';
-  if (m.status === 'done') banner = html`<div class="card" style="text-align:center;background:var(--win-bg)"><b>Match terminé et envoyé ✓</b><br><span class="small">${m.submittedBy ? `Saisi par ${m.submittedBy}` : ''}</span></div>`;
+  if (m.status === 'done') banner = html`<div class="card" style="text-align:center;background:var(--win-bg)"><b>Match terminé et envoyé ✓</b><br><span class="small">${m.submittedBy ? `Saisi par ${m.submittedBy}` : ''}</span>${!court && m.courtId ? html`<p style="margin:.6rem 0 0"><a class="btn" href="#/court/${t.id}/${m.courtId}">Match suivant sur ce terrain</a></p>` : ''}</div>`;
   else if (matchOver) banner = html`<div class="next-step" style="justify-content:center;text-align:center"><b>${res.winner === 'A' ? s.nameA : s.nameB} remporte le match ${res.setsA}-${res.setsB}</b></div>`;
   else if (finishedSet) banner = html`<div class="next-step" style="justify-content:space-between"><b>Set gagné par ${pa > pb ? s.nameA : s.nameB}</b><button class="btn" data-act="next-set">Set suivant</button></div>`;
 
@@ -219,7 +226,7 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
             local.busy = true;
             try {
               const r2 = await sendNow({ status: 'done', tieWinner: ok.tie || null, signatures: { A: ok.sigA, B: ok.sigB }, submittedBy: [ok.sigA, ok.sigB].filter(Boolean).join(' & ') || (role?.role === 'team' ? teamName(t, role.teamId) : 'Feuille du terrain'), timer: local.timer ? { ...local.timer, running: false } : null });
-              toast(r2?.queued ? 'Score enregistré sur le téléphone, envoi dès le retour du réseau' : 'Score envoyé ✓', r2?.queued ? '' : 'ok');
+              toast(r2?.queued ? 'Score enregistré sur le téléphone, envoi dès le retour du réseau' : court ? 'Score envoyé ✓ Le match suivant s’affiche' : 'Score envoyé ✓', r2?.queued ? '' : 'ok');
               m.status = 'done';
               local = null;
             } catch (err) { toast(err.message, 'err'); local.busy = false; }

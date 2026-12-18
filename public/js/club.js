@@ -147,7 +147,9 @@ export function planInternal(t, nPlayers) {
         ...(under ? [`équipes de ${small}, plus petites que les ${minP} prévus`] : []),
       ],
       under,
-      score: (courtsUsed === nC ? 0 : 1000 * (nC - courtsUsed)) + Math.max(0, resting - 1) * 120 - per * 10 + (nBig ? 3 : 0) + (small - minP) + (under ? 1100 : 0),
+      // Moins d'attente d'abord : personne au repos, ou une seule équipe (elle arbitre) ; chaque équipe de plus
+      // sur la touche coûte cher. À attente égale, on préfère moins d'équipes (des équipes plus étoffées).
+      score: (courtsUsed === nC ? 0 : 1000 * (nC - courtsUsed)) + (resting === 0 ? 0 : resting === 1 ? 30 : 30 + (resting - 1) * 400) + T * 6 - per * 10 + (nBig ? 3 : 0) + (small - minP) + (under ? 1100 : 0),
     });
   }
   out.sort((a, b) => a.score - b.score);

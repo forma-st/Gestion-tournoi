@@ -140,6 +140,55 @@ export function roundRobin(ids) {
   return rounds;
 }
 
+/** Nombre de poules de phase 1 pour un format donné (poules ou brassage). */
+export function poolCount(f, n) {
+  if (f.type === 'pools') return Math.max(1, Math.min(f.pools || 2, Math.floor(n / 2)));
+  if (f.type === 'levels') return Math.max(1, Math.ceil(n / Math.max(3, f.poolSize || 3)));
+  return 0;
+}
+
+/** Équipes confirmées dans l'ordre des têtes de série (niveau, puis rang). */
+export function seededIds(t) {
+  return t.teams.filter((x) => x.status === 'confirmed').sort((a, b) => (a.level || 9) - (b.level || 9) || (a.seed ?? 999) - (b.seed ?? 999)).map((x) => x.id);
+}
+
+/**
+ * Poules de phase 1 : la composition choisie à la main (t.poolPlan) si elle couvre exactement
+ * les équipes confirmées avec le bon nombre de poules, sinon la répartition en serpentin.
+ */
+export function proposedPools(t, ids = seededIds(t)) {
+  const n = poolCount(t.format, ids.length);
+  if (!n) return null;
+  const plan = t.poolPlan && Object.values(t.poolPlan);
+  const set = new Set(ids);
+  const flat = plan ? plan.flat() : [];
+  const ok = plan && plan.length === n && flat.length === ids.length && new Set(flat).size === flat.length && flat.every((id) => set.has(id)) && plan.every((p) => p.length >= 2);
+  const pools = {};
+  (ok ? plan : snakePools(ids, n)).forEach((p, i) => { pools[POOL_LETTERS[i]] = [...p]; });
+  return { pools, manual: !!ok };
+}
+
+/**
+ * Échange deux équipes entre poules. Si le planning existe déjà, on permute simplement leurs
+ * identifiants dans tous les matchs (horaires, terrains, sports et arbitrages restent cohérents).
+ * Refusé si l'une des deux a déjà un score.
+ */
+export function swapTeams(t, a, b) {
+  if (!a || !b || a === b) return { ok: false, why: 'Choisissez deux équipes différentes.' };
+  const played = (id) => t.matches.some((m) => m.status === 'done' && (m.teamA === id || m.teamB === id));
+  if (played(a) || played(b)) return { ok: false, why: 'Une de ces équipes a déjà joué : la composition ne peut plus changer.' };
+  const cur = t.matches.length && t.pools && Object.keys(t.pools).length ? t.pools : proposedPools(t)?.pools;
+  if (!cur) return { ok: false, why: 'Ce format n’a pas de poules.' };
+  const sw = (id) => (id === a ? b : id === b ? a : id);
+  const pools = Object.fromEntries(Object.entries(cur).map(([L, p]) => [L, p.map(sw)]));
+  t.poolPlan = pools;
+  if (t.matches.length) {
+    t.pools = pools;
+    for (const m of t.matches) { m.teamA = sw(m.teamA); m.teamB = sw(m.teamB); if (m.referee) m.referee = sw(m.referee); }
+  }
+  return { ok: true };
+}
+
 /** Répartition en serpentin (têtes de série réparties). */
 export function snakePools(teamIds, nPools) {
   const pools = Array.from({ length: nPools }, () => []);
@@ -259,8 +308,8 @@ export function buildDoubleElim(seeds, { bracketId = 'de', name = 'Double élimi
  */
 export function generateMatches(t) {
   const f = t.format;
-  const teams = t.teams.filter((x) => x.status === 'confirmed').sort((a, b) => (a.level || 9) - (b.level || 9) || (a.seed ?? 999) - (b.seed ?? 999));
-  const ids = teams.map((x) => x.id);
+  const ids = seededIds(t);
+  const phase1 = proposedPools(t, ids);
   let matches = [];
   const pools = {};
   const extra = {};
@@ -280,8 +329,7 @@ export function generateMatches(t) {
       matches.push(...buildSingleElim(seeds, { bracketId: 'main', name: 'Phase finale', thirdPlace: !!f.thirdPlace }));
     }
   } else if (f.type === 'pools') {
-    const n = Math.max(1, Math.min(f.pools || 2, Math.floor(ids.length / 2)));
-    snakePools(ids, n).forEach((p, i) => { pools[POOL_LETTERS[i]] = p; });
+    Object.assign(pools, phase1.pools);
     for (const [L, p] of Object.entries(pools)) {
       roundRobin(p).forEach((pairs, r) => pairs.forEach(([a, b], i) => matches.push({ id: `${L}-${r + 1}-${i + 1}`, phase: 'pool', pool: L, round: r + 1, teamA: a, teamB: b })));
     }
@@ -298,20 +346,23 @@ export function generateMatches(t) {
         ? buildDoubleElim(valid, { bracketId: 'main', name: 'Phase finale', grandFinalReset: !!f.grandFinalReset })
         : buildSingleElim(valid, { bracketId: 'main', name: 'Phase finale', thirdPlace: !!f.thirdPlace })));
     }
-    if (f.consolation) {
-      const cons = [];
-      const maxSize = Math.max(...Object.values(pools).map((p) => p.length));
-      for (let rank = q + 1; rank <= maxSize; rank++) {
+    // Non-qualifiés : consolante, et si demandé super-consolante (les derniers de poule)
+    const maxSize = Math.max(...Object.values(pools).map((p) => p.length));
+    const tiers = tierRanks(f, q, maxSize);
+    for (const [k, [from, to]] of tiers.entries()) {
+      const seedsT = [];
+      for (let rank = from; rank <= to; rank++) {
         const row = letters.filter((L) => pools[L].length >= rank).map((L) => ({ type: 'pool', pool: L, rank }));
-        cons.push(...(rank % 2 ? row : row.reverse()));
+        seedsT.push(...(rank % 2 ? row : row.reverse()));
       }
-      if (cons.length >= 2) matches.push(...buildSingleElim(cons, { bracketId: 'cons', prefix: 'C', name: 'Consolante', thirdPlace: false }));
+      if (seedsT.length >= 2) matches.push(...buildSingleElim(seedsT, k === 0
+        ? { bracketId: 'cons', prefix: 'C', name: 'Consolante', thirdPlace: !!f.thirdPlace && seedsT.length >= 4 }
+        : { bracketId: 'scons', prefix: 'S', name: 'Super-consolante', thirdPlace: !!f.thirdPlace && seedsT.length >= 4 }));
     }
   } else if (f.type === 'levels') {
     // Phase 1 : brassage en petites poules ; phase 2 : poules de niveau ; phase 3 : matchs de classement
     const size = Math.max(3, f.poolSize || 3);
-    const nP = Math.max(1, Math.ceil(ids.length / size));
-    snakePools(ids, nP).forEach((p, i) => { pools[POOL_LETTERS[i]] = p; });
+    Object.assign(pools, phase1.pools);
     for (const [L, p] of Object.entries(pools)) {
       roundRobin(p).forEach((pairs, r) => pairs.forEach(([a, b], i) => matches.push({ id: `${L}-${r + 1}-${i + 1}`, phase: 'pool', pool: L, round: r + 1, teamA: a, teamB: b })));
     }
@@ -366,6 +417,20 @@ export function generateMatches(t) {
     m.status = m.bye ? 'bye' : 'scheduled';
   }
   return { matches, pools, ...extra };
+}
+
+/**
+ * Rangs de poule envoyés en consolante / super-consolante.
+ * f.tiers : 1 = tableau principal seul, 2 = + consolante, 3 = + super-consolante.
+ * Avec 3 tableaux, les non-qualifiés sont coupés en deux : les mieux classés en consolante.
+ */
+export function tierRanks(f, q, maxSize) {
+  const tiers = +f.tiers || (f.consolation ? 2 : 1);
+  const rest = maxSize - q;
+  if (tiers < 2 || rest < 1) return [];
+  if (tiers === 2 || rest < 2) return [[q + 1, maxSize]];
+  const c = Math.ceil(rest / 2);
+  return [[q + 1, q + c], [q + c + 1, maxSize]];
 }
 
 function markStaticByes(matches) {
@@ -689,7 +754,7 @@ export function retimeAt(t, slot, now) {
 // ---------------------------------------------------------------- Résolution & classements
 
 /** Calcule les classements de poules et résout équipes / vainqueurs de chaque match. */
-export function resolve(t) {
+export function resolve(t, { rawLevels = false } = {}) {
   const byId = Object.fromEntries(t.matches.map((m) => [m.id, m]));
   const standings = {};
   for (const [L, ids] of Object.entries(t.pools || {})) standings[L] = poolStandings(t, L, ids);
@@ -710,6 +775,7 @@ export function resolve(t) {
   }
   const members2 = {};
   for (const [P, srcs] of Object.entries(t.pools2 || {})) members2[P] = srcs.map((src) => cross[`${src.rank}:${src.nth}`] || null);
+  if (phase1Done && !rawLevels) avoidRematches(t, members2);
   const standings2 = {};
   const pool2Done = {};
   for (const [P, mem] of Object.entries(members2)) {
@@ -765,6 +831,38 @@ export function resolve(t) {
     if (t.directPlaces && pool2Done[t.directPlaces.pool]) standings2[t.directPlaces.pool].forEach((row, i) => { places[t.directPlaces.from - 1 + i] = row.team; });
   }
   return { standings, standings2, members2, resolved, poolDone, pool2Done, places };
+}
+
+/**
+ * Poules de niveau : deux poules « jumelles » (N1/N2, N3/N4…) réunissent des équipes de niveau voisin,
+ * placées en serpentin. On échange des équipes de même ligne entre les deux jumelles (niveau inchangé)
+ * pour que le moins possible d'équipes retrouvent un adversaire déjà joué en brassage.
+ * Déterministe : à résultats de brassage égaux, même composition.
+ */
+export function avoidRematches(t, members2) {
+  const met = new Set();
+  for (const m of t.matches) if (m.phase === 'pool' && m.teamA && m.teamB) { met.add(`${m.teamA}|${m.teamB}`); met.add(`${m.teamB}|${m.teamA}`); }
+  const cost = (list) => { let c = 0; for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (met.has(`${list[i]}|${list[j]}`)) c++; return c; };
+  const keys = Object.keys(members2);
+  const twin = (P) => { const i = keys.indexOf(P); return i % 2 === 0 ? keys[i + 1] : null; };
+  for (const P1 of keys) {
+    const P2 = twin(P1);
+    if (!P2 || !t.pools2?.[P2]) continue;
+    const A = members2[P1], B = members2[P2];
+    if (!A.every(Boolean) || !B.every(Boolean)) continue;
+    // Lignes du serpentin : position i de la poule 1 ↔ position i de la poule 2 (même rang transversal)
+    const n = Math.min(A.length, B.length);
+    let best = null;
+    for (let mask = 0; mask < 1 << n; mask++) {
+      const a = A.slice(), b = B.slice();
+      let swaps = 0;
+      for (let i = 0; i < n; i++) if (mask & (1 << i)) { [a[i], b[i]] = [b[i], a[i]]; swaps++; }
+      const c = cost(a) + cost(b);
+      if (!best || c < best.c || (c === best.c && swaps < best.swaps)) best = { c, swaps, a, b };
+    }
+    members2[P1] = best.a; members2[P2] = best.b;
+  }
+  return members2;
 }
 
 const ratio = (a, b) => (b === 0 ? (a > 0 ? Infinity : 0) : a / b);

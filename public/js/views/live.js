@@ -17,7 +17,10 @@ let rotTimer = null;
 export async function view(ctx) {
   const { t } = ctx;
   const only = ctx.route.query.terrain;
-  const fs = focusSlot(t);
+  // Poules autonomes (une poule par terrain, jeu aux points) : chaque terrain avance à son rythme,
+  // l'écran montre donc le match en cours ou le prochain de chaque terrain, sans notion de rotation commune.
+  const autonomous = !!t.format?.pinPoolsToCourts && t.matches.some((m) => m.phase === 'pool' && m.status !== 'done' && m.status !== 'bye' && scoringFor(t, m).mode === 'points');
+  const fs = autonomous ? null : focusSlot(t);
   const fsMatches = fs == null ? [] : t.matches.filter((m) => m.slot === fs && m.status !== 'bye' && !ctx.resolved?.[m.id]?.skip);
   const fsLive = fsMatches.some((m) => m.status === 'live' || m.status === 'done');
   const used = new Set(fsMatches.map((m) => m.courtId));

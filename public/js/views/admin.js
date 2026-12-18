@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, qrSvg, download, $, $$ } from '../ui.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot, seededIds, proposedPools, swapTeams } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -464,6 +464,7 @@ const PANELS = {
           ${sugg.map((x) => { const on = fmtKey(x.format) === fmtKey(t.format); return html`<tr class="${on ? 'chosen-row' : x.fits ? '' : 'muted'}"><td><b>${x.label}</b></td><td class="n">${x.matches}</td><td class="n">${x.minPerTeam}</td><td class="n"><b style="${x.fits ? '' : 'color:var(--loss)'}">${x.end}</b>${x.fits ? '' : ' (trop tard)'}</td>
             <td>${on ? html`<span class="pill chosen">✓ Choisie</span>` : html`<button class="btn ${x.fits ? '' : 'ghost'} sm" data-act="use-format" data-f="${JSON.stringify(x.format)}">Choisir</button>`}</td></tr>`; })}</tbody></table></div></div>` : ''}
         <form class="card stack" data-nosubmit><h2>Format</h2>${sectionFormat(t)}${compare && !sugg ? compareTable(compare, t) : ''}</form>
+        ${poolsCard(ctx)}
         <form class="card stack" data-nosubmit><h2>Règles et horaires</h2>${sectionRules(t)}</form>
         <div class="card stack">
           <div class="row between"><h2 style="margin:0">Planning</h2>
@@ -720,6 +721,29 @@ function adminActions(m, s) {
     ${m.status === 'scheduled' ? html`<button class="btn ghost sm" data-act="m-start" aria-label="Lancer ${s.nameA} contre ${s.nameB}">Lancer</button>` : ''}
     <button class="btn ${m.status === 'done' ? 'ghost' : ''} sm" data-act="m-score" aria-label="${m.status === 'done' ? 'Corriger' : 'Score'} : ${s.nameA} contre ${s.nameB}">${m.status === 'done' ? 'Corriger' : 'Score'}</button>
     ${m.status === 'done' && !m.validated ? html`<button class="btn ghost sm" data-act="m-validate" aria-label="Valider ${s.nameA} contre ${s.nameB}">Valider</button>` : ''}
+  </div>`;
+}
+
+/** Composition des poules proposée (ou en place) : toucher deux équipes les échange. */
+let poolPick = null;
+function poolsCard(ctx) {
+  const { t, members2 } = ctx;
+  if (!['pools', 'levels'].includes(t.format.type)) return '';
+  const ids = seededIds(t);
+  if (ids.length < 4) return '';
+  const gen = t.matches.length && t.pools && Object.keys(t.pools).length;
+  const { pools, manual } = gen ? { pools: t.pools, manual: !!t.poolPlan } : proposedPools(t, ids);
+  const played = new Set(t.matches.filter((m) => m.status === 'done').flatMap((m) => [m.teamA, m.teamB]));
+  const team = (id) => t.teams.find((x) => x.id === id);
+  const avg = (list) => (list.reduce((a, id) => a + (+team(id)?.level || 0), 0) / (list.length || 1)).toFixed(1);
+  const chip = (id, on = true) => html`<button type="button" class="dchip ${poolPick === id ? 'sel' : ''}" ${on && !played.has(id) ? raw(`data-act="pool-pick" data-pick="${id}"`) : raw('disabled')} aria-pressed="${poolPick === id}">${team(id)?.name || '?'} <small>${LEVELS[team(id)?.level] || ''}</small></button>`;
+  const m2 = t.format.type === 'levels' && members2 && Object.values(members2).some((l) => l.some(Boolean)) ? members2 : null;
+  return html`<div class="card stack"><div class="row between"><h2 style="margin:0">Composition des poules</h2>
+      ${manual ? html`<button class="btn ghost sm" data-act="pool-auto" ${played.size ? raw('disabled') : ''}>Revenir à la répartition automatique</button>` : html`<span class="pill">Répartition automatique par niveau</span>`}</div>
+    <p class="hint" style="margin:0">${poolPick ? `« ${team(poolPick)?.name} » sélectionnée : touchez l’équipe avec laquelle l’échanger.` : `Touchez une équipe puis une autre pour les échanger${gen ? ' : le planning garde ses horaires, seules les équipes changent de place' : ''}. Une équipe qui a déjà joué ne bouge plus.`}</p>
+    <div class="dteams">${Object.entries(pools).map(([k, list]) => html`<div class="dteam"><div class="row between"><b>Poule ${k}</b><span class="hint">${plural(list.length, 'équipe')} · niveau ${avg(list)}</span></div><div class="dchips">${list.map((id) => chip(id))}</div></div>`)}</div>
+    ${m2 ? html`<h3 style="margin:.5rem 0 0">Phase 2 : poules de niveau</h3><p class="hint" style="margin:0">Calculées d’après la phase 1, en évitant au maximum les affiches déjà jouées.</p>
+      <div class="dteams">${Object.entries(m2).map(([k, list]) => html`<div class="dteam"><b>Poule ${k}</b><div class="dchips">${list.map((id) => id ? chip(id, false) : html`<span class="dchip" style="opacity:.6">à venir</span>`)}</div></div>`)}</div>` : ''}
   </div>`;
 }
 
@@ -1149,6 +1173,23 @@ async function onClick(ctx, e) {
     case 'rules-reset': await save(ctx, (d) => { if (d.gameRules?.[b.dataset.sport]) d.gameRules[b.dataset.sport].text = ''; }, 'Règles du modèle rétablies'); return ctx.rerender();
     case 'copy': try { await navigator.clipboard.writeText(b.dataset.text); toast('Lien copié', 'ok'); } catch { toast(b.dataset.text); } break;
 
+    case 'pool-pick': {
+      const id = b.dataset.pick;
+      if (!poolPick || poolPick === id) { poolPick = poolPick === id ? null : id; return rr(); }
+      const a = poolPick; poolPick = null;
+      let why = null;
+      await save(ctx, (d) => { const r = swapTeams(d, a, id); if (!r.ok) why = r.why; }, 'Équipes échangées');
+      if (why) toast(why, 'err');
+      rr(); break;
+    }
+    case 'pool-auto': {
+      poolPick = null;
+      await save(ctx, (d) => {
+        delete d.poolPlan;
+        if (d.matches.length && !d.matches.some((m) => m.status === 'done')) return { ...buildSchedule(d), status: d.status };
+      }, 'Répartition automatique rétablie');
+      rr(); break;
+    }
     case 'generate': {
       const conf = t.teams.filter((x) => x.status === 'confirmed').length;
       if (conf < 2) return toast('Il faut au moins 2 équipes confirmées', 'err');
