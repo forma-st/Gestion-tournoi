@@ -30,6 +30,14 @@ function formatText(t) {
   }
 }
 
+/** Règle de score en quelques mots, pour les tuiles et les bandeaux : « 1 set de 11 pts · 2 pts d’écart », « 8 min · nul possible ». */
+export function ruleShort(sc, { bracket = false } = {}) {
+  if (!sc) return '';
+  if (sc.mode === 'time') return `${sc.durationMin} min${bracket ? ' · un vainqueur' : sc.allowDraw !== false ? ' · nul possible' : ''}`;
+  const sets = sc.setsToWin > 1 ? `${sc.setsToWin} sets gagnants de ${sc.pointsPerSet} pts${sc.tiebreakPoints ? ` (décisif ${sc.tiebreakPoints})` : ''}` : `1 set de ${sc.pointsPerSet} pts`;
+  return `${sets}${sc.winBy2 !== false ? ' · 2 pts d’écart' : ''}${sc.cap ? ` · plafond ${sc.cap}` : ''}`;
+}
+
 function scoreText(t, sc) {
   if (sc.mode === 'time') return `${sc.durationMin} minutes, le plus de points (ou de buts) l’emporte${sc.allowDraw !== false ? ' ; match nul possible en championnat' : ''}`;
   const sets = sc.setsToWin > 1 ? `${sc.setsToWin} sets gagnants de ${sc.pointsPerSet} points${sc.tiebreakPoints ? `, set décisif à ${sc.tiebreakPoints}` : ''}` : `1 set de ${sc.pointsPerSet} points`;

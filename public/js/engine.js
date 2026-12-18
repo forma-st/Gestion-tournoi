@@ -68,6 +68,12 @@ export function setTarget(sc, setIndex) {
   return deciding ? sc.tiebreakPoints || 15 : sc.pointsPerSet || 25;
 }
 
+/** Score d'un match en cours : seuls les sets terminés comptent (mener 1-0 en « 1 set de 25 » ne gagne pas le match). */
+export function liveResult(sc, sets) {
+  const list = sets || [];
+  return matchResult({ sets: list.filter((x, i) => i < list.length - 1 || setFinished(sc, i, +x[0] || 0, +x[1] || 0)) }, sc);
+}
+
 /** Un set est-il terminé selon les règles ? */
 export function setFinished(sc, setIndex, a, b) {
   if (sc.mode === 'time') return false;

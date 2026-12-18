@@ -743,13 +743,15 @@ function poolsCard(ctx) {
   const st = (id) => teamStrength(t, team(id));
   const fmt = (v) => v == null ? '–' : v.toFixed(1).replace('.', ',');
   const avg = (list) => { const v = list.map(st).filter((x) => x != null); return v.length ? fmt(v.reduce((a, b) => a + b, 0) / v.length) : '–'; };
-  const chip = (id, on = true) => html`<button type="button" class="dchip ${poolPick === id ? 'sel' : ''}" ${on && !played.has(id) ? raw(`data-act="pool-pick" data-pick="${id}"`) : raw('disabled')} aria-pressed="${poolPick === id}" title="Niveau ${fmt(st(id))} sur 4${team(id)?.playerIds?.length ? ', moyenne de ses joueurs' : ', niveau déclaré'}">${team(id)?.name || '?'} <small>${fmt(st(id))}</small></button>`;
+  const chip = (id, on = true) => html`<button type="button" class="dchip ${poolPick === id ? 'sel' : ''}" ${on && !played.has(id) ? raw(`data-act="pool-pick" data-pick="${id}"`) : raw('disabled')} aria-pressed="${poolPick === id}" title="Niveau ${fmt(st(id))} sur 4${team(id)?.playerIds?.length ? ', moyenne de ses joueurs' : ', niveau déclaré'}">${team(id)?.name || '?'} ${gauge(st(id))}<small>${fmt(st(id))}</small></button>`;
+  const gauge = (v) => v == null ? '' : html`<i class="lvg" style="--v:${Math.round(((v - 1) / 3) * 100)}%" aria-hidden="true"></i>`;
+  const avgNum = (list) => { const v = list.map(st).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const m2 = t.format.type === 'levels' && members2 && Object.values(members2).some((l) => l.some(Boolean)) ? members2 : null;
   return html`<div class="card stack"><div class="row between"><h2 style="margin:0">Composition des poules</h2>
       ${manual ? html`<button class="btn ghost sm" data-act="pool-auto" ${played.size ? raw('disabled') : ''}>Revenir à la répartition automatique</button>` : html`<span class="pill">Répartition automatique par niveau</span>`}</div>
     <p class="hint" style="margin:0">Niveau sur 4 : la moyenne des joueurs de l’équipe quand on les connaît, sinon le niveau déclaré. Les poules sont équilibrées en serpentin sur ce niveau.</p>
     <p class="hint" style="margin:0">${poolPick ? `« ${team(poolPick)?.name} » sélectionnée : touchez l’équipe avec laquelle l’échanger.` : `Touchez une équipe puis une autre pour les échanger${gen ? ' : le planning garde ses horaires, seules les équipes changent de place' : ''}. Une équipe qui a déjà joué ne bouge plus.`}</p>
-    <div class="dteams">${Object.entries(pools).map(([k, list]) => html`<div class="dteam"><div class="row between"><b>Poule ${k}</b><span class="hint">${plural(list.length, 'équipe')} · niveau moyen ${avg(list)}</span></div><div class="dchips">${list.map((id) => chip(id))}</div></div>`)}</div>
+    <div class="dteams">${Object.entries(pools).map(([k, list]) => html`<div class="dteam"><div class="row between"><b>Poule ${k}</b><span class="hint pool-avg">${plural(list.length, 'équipe')} · niveau moyen ${avg(list)} ${gauge(avgNum(list))}</span></div><div class="dchips">${list.map((id) => chip(id))}</div></div>`)}</div>
     ${m2 ? html`<h3 style="margin:.5rem 0 0">Phase 2 : poules de niveau</h3><p class="hint" style="margin:0">Calculées d’après la phase 1, en évitant au maximum les affiches déjà jouées.</p>
       <div class="dteams">${Object.entries(m2).map(([k, list]) => html`<div class="dteam"><b>Poule ${k}</b><div class="dchips">${list.map((id) => id ? chip(id, false) : html`<span class="dchip" style="opacity:.6">à venir</span>`)}</div></div>`)}</div>` : ''}
   </div>`;

@@ -1,7 +1,7 @@
 // Feuille de match sur téléphone : ouverte par le QR code d'un terrain ou depuis le portail.
 import { store } from '../store.js';
-import { html, raw, toast, modal, sides, matchTime, teamName, sportOf, phaseLabel, $, contrastInk } from '../ui.js';
-import { scoringFor, setFinished, setTarget, matchResult, BYE } from '../engine.js';
+import { html, raw, toast, modal, sides, matchTime, teamName, sportOf, phaseLabel, $, contrastInk, esc } from '../ui.js';
+import { scoringFor, setFinished, setTarget, matchResult, liveResult, BYE } from '../engine.js';
 import { fmtClock, gameRulesBox } from './components.js';
 import { netBadge } from './shell.js';
 import { clock, elapsedOf } from '../time.js';
@@ -57,6 +57,18 @@ const releaseLater = () => setTimeout(() => { if (!document.body.classList.conta
 function kioskMount() { keepAwake(); this.cleanup = releaseLater; }
 const kioskFoot = (t, court) => html`<p class="kioskfoot small">Tablette du terrain ${court.name} · l’écran reste allumé · <a href="#/court/${t.id}/${court.id}?kiosque=0">Quitter le mode tablette</a></p>`;
 
+/** Écran de victoire bref (2,5 s) après l'envoi du score, avant d'enchaîner sur le match suivant du terrain. */
+function winFlash(winner, score) {
+  const el = document.createElement('div');
+  el.className = 'winflash';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<div><small>Score envoyé</small><b>${winner ? esc(winner) : 'Match nul'}</b>${winner ? '<span>remporte le match</span>' : ''}<em class="num">${esc(score)}</em><small>Le match suivant arrive…</small></div>`;
+  document.body.append(el);
+  const close = () => el.remove();
+  el.addEventListener('click', close);
+  setTimeout(close, 2600);
+}
+
 // État local de la feuille (survit aux mises à jour en direct)
 let local = null;
 let sendChain = Promise.resolve(); // envois de score faits l’un après l’autre
@@ -75,7 +87,7 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
   const sets = local.sets;
   const cur = sets.length - 1;
   const [pa, pb] = sets[cur];
-  const res = matchResult({ sets }, sc);
+  const res = liveResult(sc, sets);
   const finishedSet = sc.mode === 'points' && setFinished(sc, cur, pa, pb);
   const matchOver = sc.mode === 'points' && (res.setsA >= sc.setsToWin || res.setsB >= sc.setsToWin);
   const rules = sc.mode === 'time'
@@ -94,6 +106,8 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
   </div>`;
 
   let banner = '';
+  const fresh = m.status === 'scheduled' && !(pa + pb) && sets.length <= 1;
+  if (fresh && court) banner = html`<div class="callbar" role="status"><span class="cstate next">À venir</span><span>Appelez <b>${s.nameA}</b> et <b>${s.nameB}</b>${s.referee ? html` · arbitre <b>${teamName(t, s.referee)}</b>` : ''}</span></div>`;
   if (m.status === 'done') banner = html`<div class="card" style="text-align:center;background:var(--win-bg)"><b>Match terminé et envoyé ✓</b><br><span class="small">${m.submittedBy ? `Saisi par ${m.submittedBy}` : ''}</span>${!court && m.courtId ? html`<p style="margin:.6rem 0 0"><a class="btn" href="#/court/${t.id}/${m.courtId}">Match suivant sur ce terrain</a></p>` : ''}</div>`;
   else if (matchOver) banner = html`<div class="next-step" style="justify-content:center;text-align:center"><b>${res.winner === 'A' ? s.nameA : s.nameB} remporte le match ${res.setsA}-${res.setsB}</b></div>`;
   else if (finishedSet) banner = html`<div class="next-step" style="justify-content:space-between"><b>Set gagné par ${pa > pb ? s.nameA : s.nameB}</b><button class="btn" data-act="next-set">Set suivant</button></div>`;
@@ -210,6 +224,7 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
           case 'timer-reset': local.timer = null; ctx.rerender(); push({}, true); break;
           case 'finish': {
             const r = matchResult({ sets: local.sets }, sc);
+            const finalSets = local.sets.map((x) => [...x]);
             const needTie = r.winner === 'D' && m.phase === 'bracket';
             const ok = await modal({
               title: 'Valider le score final ?',
@@ -229,6 +244,7 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
               toast(r2?.queued ? 'Score enregistré sur le téléphone, envoi dès le retour du réseau' : court ? 'Score envoyé ✓ Le match suivant s’affiche' : 'Score envoyé ✓', r2?.queued ? '' : 'ok');
               m.status = 'done';
               local = null;
+              if (court) winFlash(r.winner === 'A' ? s.nameA : r.winner === 'B' ? s.nameB : ok.tie === 'A' ? s.nameA : ok.tie === 'B' ? s.nameB : null, finalSets.length === 1 ? `${finalSets[0][0]} - ${finalSets[0][1]}` : `${r.setsA} sets à ${r.setsB}`);
             } catch (err) { toast(err.message, 'err'); local.busy = false; }
             ctx.rerender();
             break;

@@ -2,7 +2,7 @@ import { store } from '../store.js';
 import { netBadge } from './shell.js';
 import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, qrSvg, clubMark, $ } from '../ui.js';
 import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS, rankingSuspense, isFinalsSlot } from '../engine.js';
-import { courtsInPlay, courtTile, focusSlot, hcap, startTimers, watchHorn, soundButton, onSoundClick } from './components.js';
+import { courtsInPlay, courtTile, focusSlot, hcap, startTimers, watchHorn, soundButton, onSoundClick, rulesStrip } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
 import { charityOf, charityShown } from './bar.js';
 import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } from '../rules.js';
@@ -59,6 +59,7 @@ export async function view(ctx) {
         ${activeSponsors(t).length ? html`<span class="spacer"></span><span class="tvsponsors"><span style="opacity:.7">Merci à</span>${activeSponsors(t).map((s) => (s.logo ? html`<img src="${s.logo}" alt="${s.name}">` : html`<b>${s.name}</b>`))}</span>` : ''}</footer>
     </div>`,
     mount(root) {
+      flagFreshCourts(root, t.id);
       reveal($('.tvside', root), `tv:${t.id}:${panelIdx}`);
       const stopTimers = startTimers(root);
       const stopHorn = watchHorn(t);
@@ -175,6 +176,28 @@ function autonomousUpBody(ctx) {
   if (!rows.length) return '';
   return html`${rows.map(({ c, list }) => html`<div class="upblock"><div class="uprot"><b>${c.name}</b><span class="num">ensuite</span></div>
     ${list.map((m) => { const s = sides(t, m, resolved); return html`<div class="up2"><span class="ccourt" style="--c:${c.color}">${c.name.replace(/^Terrain\s*/i, 'T')} ${sportIcon(c)}</span><span><b>${s.nameA}</b> – <b>${s.nameB}</b>${s.referee ? html`<br><small style="opacity:.65">Arbitre : ${teamName(t, s.referee)}</small>` : ''}</span></div>`; })}</div>`)}`;
+}
+
+/**
+ * Un terrain qui passe au match suivant est mis en avant quelques secondes : les équipes appelées
+ * le repèrent de loin. Rien au premier affichage (on ne sait pas encore ce qui est nouveau).
+ */
+const shownOnCourt = new Map();
+let shownFor = null;
+function flagFreshCourts(root, tid) {
+  const first = shownFor !== tid;
+  if (first) { shownOnCourt.clear(); shownFor = tid; }
+  for (const el of root.querySelectorAll('.tvcourts .court[data-court]')) {
+    const cid = el.dataset.court, mid = el.dataset.mid || '';
+    const prev = shownOnCourt.get(cid);
+    if (!first && prev && prev.mid !== mid && el.classList.contains('is-next')) shownOnCourt.set(cid, { mid, until: Date.now() + 12000 });
+    else if (!prev || prev.mid !== mid) shownOnCourt.set(cid, { mid, until: 0 });
+    const cur = shownOnCourt.get(cid);
+    if (cur.until > Date.now()) {
+      el.classList.add('fresh');
+      setTimeout(() => el.classList.remove('fresh'), cur.until - Date.now());
+    }
+  }
 }
 
 function rotClock(t) {

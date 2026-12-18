@@ -1,7 +1,7 @@
 import { store } from '../store.js';
 import { activeSponsors, sponsorBadge, clubMark, html, raw, toast, modal, fmtDate, euros, plural, sides, matchTime, teamName, sportOf, icon } from '../ui.js';
 import { BYE, slotTime, slotTitle } from '../engine.js';
-import { matchRow, rankingsView, startTimers, standingsTable, gameRulesBox, portalSecret, secretCard } from './components.js';
+import { matchRow, rankingsView, startTimers, standingsTable, gameRulesBox, portalSecret, secretCard, rulesStrip } from './components.js';
 import { playedSports } from '../rules.js';
 import { charityCard, charityShown, declareDonation } from './bar.js';
 import { tournamentRules, appSteps } from '../rules.js';
@@ -124,13 +124,15 @@ function matches(ctx, role) {
   return html`
     ${help}
     ${me ? html`<div class="stack" style="margin-bottom:1rem">${play ? card(play, false) : html`<div class="mycard"><b>Plus de match prévu pour l’instant.</b><span class="muted">Consultez le classement ou le tableau final.</span></div>`}${ref ? card(ref, true) : ''}${myPool(ctx, me)}</div>` : ''}
+    ${t.matches.length ? rulesStrip(t) : ''}
     <div class="filters" role="group" aria-label="Filtrer les matchs">${Object.entries({ ...(me ? { mine: 'Mes matchs' } : {}), all: 'Tous', live: 'En cours', next: 'À venir', done: 'Terminés' }).map(([k, l]) => html`<button class="${f === k ? 'on' : ''}" data-act="filter" data-f="${k}" aria-pressed="${f === k ? 'true' : 'false'}">${l}</button>`)}</div>
     ${Object.keys(bySlot).length ? (() => {
       const entries = Object.entries(bySlot);
       // Rotation déjà jouée alors que le tournoi continue : repliée, pour arriver tout de suite sur ce qui se passe
       const isPlayed = ([, ms]) => ongoing && ms.every((m) => m.status === 'done' || m.status === 'bye');
       const one = ([s, ms]) => {
-        const head = html`<h3>${slotTitle(t, +s)}</h3><span class="slot-time">${slotTime(t, +s)}</span>`;
+        const st = ms.some((m) => m.status === 'live') ? 'live' : ms.every((m) => m.status === 'done' || m.status === 'bye') ? 'done' : 'next';
+        const head = html`<h3>${slotTitle(t, +s)}</h3><span class="slot-time">${slotTime(t, +s)}</span>${st === 'live' ? html`<span class="slot-st live"><i aria-hidden="true"></i>En cours</span>` : st === 'next' ? html`<span class="slot-st next">À venir</span>` : ''}`;
         const rows = ms.map((m) => matchRow(ctx, m, { me, action }));
         return isPlayed([s, ms])
           ? html`<details class="slotbox done"><summary class="slot-h"><span class="chev" aria-hidden="true">▸</span>${head}<span class="pill ok">✓ ${plural(ms.length, 'match joué', 'matchs joués')}</span></summary>${rows}</details>`

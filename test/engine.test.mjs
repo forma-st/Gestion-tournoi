@@ -637,3 +637,13 @@ test('niveau d’équipe : moyenne réelle de ses joueurs, sinon niveau déclar�
   t.teams = [{ id: 'a', status: 'confirmed', level: 2, playerIds: ['p3'], seed: 1 }, { id: 'b', status: 'confirmed', level: 2, playerIds: ['p1'], seed: 2 }];
   assert.deepEqual(E.seededIds(t), ['b', 'a']);
 });
+
+test('feuille de match aux points : mener 1-0 dans un set unique ne termine pas le match', () => {
+  const sc = { ...E.SCORING_PRESETS['volley-1x25'] };
+  assert.equal(E.liveResult(sc, [[1, 0]]).setsA, 0);
+  assert.equal(E.liveResult(sc, [[24, 20]]).setsA, 0);
+  assert.equal(E.liveResult(sc, [[25, 20]]).setsA, 1);
+  assert.equal(E.liveResult(sc, [[25, 24]]).setsA, 0, '2 points d’écart');
+  const two = { ...E.SCORING_PRESETS['volley-2x21'] };
+  assert.deepEqual([E.liveResult(two, [[21, 15], [3, 1]]).setsA, E.liveResult(two, [[21, 15], [3, 1]]).setsB], [1, 0]);
+});

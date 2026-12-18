@@ -2,8 +2,8 @@ import { qrSvg } from '../ui.js';
 import { elapsedOf } from '../time.js';
 import { hornOnce, soundReady, soundBlocked, unlock, horn, useSound } from '../sound.js';
 import { html, raw, sides, scoreText, matchTime, phaseLabel, teamName, sportOf, contrastInk, esc } from '../ui.js';
-import { scoringFor, matchResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS, rankingSuspense } from '../engine.js';
-import { gameRulesFor, playedSports } from '../rules.js';
+import { scoringFor, matchResult, liveResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS, rankingSuspense } from '../engine.js';
+import { gameRulesFor, playedSports, ruleShort } from '../rules.js';
 import { glyph, sportIcon } from '../icons.js';
 
 export const STATUS = { scheduled: 'À venir', live: 'En cours', done: 'Terminé', bye: 'Exempt' };
@@ -21,7 +21,7 @@ export function matchRow(ctx, m, opts = {}) {
   const on = m.status === 'done' || m.status === 'live';
   const [pa = '0', pb = '0'] = (sc.main || '0-0').split('-');
   const res = mine && m.status === 'done' ? (s.winner === opts.me ? 'win' : s.winner ? 'loss' : '') : '';
-  return html`<div class="mrow ${m.status === 'live' ? 'live' : ''} ${mine || refMine ? 'mine' : ''}" data-mid="${m.id}">
+  return html`<div class="mrow st-${m.status} ${m.status === 'live' ? 'live' : ''} ${mine || refMine ? 'mine' : ''}" data-mid="${m.id}">
     <div class="time">${court ? html`<span class="ccourt" style="--c:${court.color}">${court.name.replace(/^Terrain\s*/i, 'T')}</span>` : ''}<small>${matchTime(t, m)}</small></div>
     <div class="ta ${winA ? 'w' : winB ? 'l' : ''} ${s.tbdA ? 'tbd' : ''}"><span class="nm">${s.nameA}</span>${on ? html`<b class="ps" aria-hidden="true">${pa}</b>` : ''}</div>
     <div class="sc ${res} ${on ? '' : 'vs'}"><span class="scm">${on ? (sc.main || '0-0') : 'vs'}</span>${sc.detail ? html`<small>${sc.detail}</small>` : ''}</div>
@@ -30,7 +30,7 @@ export function matchRow(ctx, m, opts = {}) {
     <div class="meta">
       ${court ? html`<span class="pill cc" style="--c:${court.color}">${sportIcon(court)} ${sportOf(court).label}</span>` : ''}
       <span class="pill">${phaseLabel(t, m)}</span>
-      ${m.status === 'live' ? html`<span class="pill live">En cours</span>` : m.status === 'done' ? html`<span class="pill ${res || 'st-done'}">${res === 'win' ? 'Victoire' : res === 'loss' ? 'Défaite' : 'Terminé'}</span>` : ''}
+      ${m.status === 'live' ? html`<span class="pill live">En cours</span>` : m.status === 'scheduled' ? html`<span class="pill st-next">À venir</span>` : m.status === 'done' ? html`<span class="pill ${res || 'st-done'}">${res === 'win' ? 'Victoire' : res === 'loss' ? 'Défaite' : 'Terminé'}</span>` : ''}
       ${m.status === 'done' && t.scoreValidation && !m.validated ? html`<span class="pill warn">À valider</span>` : ''}
       ${m.queued ? html`<span class="pill warn">Envoi en attente</span>` : ''}
       ${s.referee ? html`<span class="pill ${refMine ? 'warn' : ''}">Arbitre : ${teamName(t, s.referee)}</span>` : ''}
@@ -83,26 +83,29 @@ export function courtTile(ctx, court, { big = false, link = '', qr = '', slot = 
   const m = live || done || next;
   const sp = sportOf(court);
   const light = contrastInk(court.color);
-  let inner, meta = '';
+  let inner, meta = '', rule = '';
   if (!m) inner = html`<div class="idle">${slot != null ? 'Pas de match sur ce terrain pour cette rotation' : 'Terrain libre'}</div>`;
   else {
     const s = sides(t, m, resolved);
     const sc = scoringFor(t, m);
     const sets = m.sets || [];
     const cur = sets.at(-1) || [0, 0];
-    const r = matchResult(m, sc);
+    const r = live ? liveResult(sc, sets) : matchResult(m, sc);
     inner = html`<div class="halves">
-      <div class="half ${done && r.winner === 'A' ? 'won' : ''}"><div class="tn">${s.nameA}</div><div class="pts">${live ? cur[0] : done ? (sc.mode === 'points' && sc.setsToWin > 1 ? r.setsA : cur[0]) : '–'}</div>${(live || done) && sc.mode === 'points' && sc.setsToWin > 1 ? html`<div class="sets">${done ? 'sets' : `Sets ${r.setsA}`}</div>` : ''}</div>
-      <div class="half ${done && r.winner === 'B' ? 'won' : ''}"><div class="tn">${s.nameB}</div><div class="pts">${live ? cur[1] : done ? (sc.mode === 'points' && sc.setsToWin > 1 ? r.setsB : cur[1]) : '–'}</div>${(live || done) && sc.mode === 'points' && sc.setsToWin > 1 ? html`<div class="sets">${done ? 'sets' : `Sets ${r.setsB}`}</div>` : ''}</div>
+      <div class="half ${done && r.winner === 'A' ? 'won' : ''}"><div class="tn">${s.nameA}</div>${live || done ? html`<div class="pts">${live ? cur[0] : sc.mode === 'points' && sc.setsToWin > 1 ? r.setsA : cur[0]}</div>` : ''}${(live || done) && sc.mode === 'points' && sc.setsToWin > 1 ? html`<div class="sets">${done ? 'sets' : `Sets ${r.setsA}`}</div>` : ''}</div>
+      <div class="half ${done && r.winner === 'B' ? 'won' : ''}"><div class="tn">${s.nameB}</div>${live || done ? html`<div class="pts">${live ? cur[1] : sc.mode === 'points' && sc.setsToWin > 1 ? r.setsB : cur[1]}</div>` : ''}${(live || done) && sc.mode === 'points' && sc.setsToWin > 1 ? html`<div class="sets">${done ? 'sets' : `Sets ${r.setsB}`}</div>` : ''}</div>
     </div>
 `;
-    meta = done ? html`<span class="donebadge">✓ Terminé</span>` : html`${live ? (sc.mode === 'time' ? html`<span data-timer="${JSON.stringify(m.timer || null)}" data-dur="${sc.durationMin}">--:--</span>` : html`<span>Set ${sets.length || 1}</span>`) : html`<span>À suivre · ${matchTime(t, m)}</span>`}${s.referee ? html`<span>Arb. ${teamName(t, s.referee)}</span>` : ''}`;
+    meta = done ? html`<span class="donebadge">✓ Terminé</span>` : html`${live ? (sc.mode === 'time' ? html`<span data-timer="${JSON.stringify(m.timer || null)}" data-dur="${sc.durationMin}">--:--</span>` : sc.setsToWin > 1 ? html`<span>Set ${sets.length || 1}</span>` : '') : ''}${s.referee ? html`<span>Arb. ${teamName(t, s.referee)}</span>` : ''}`;
+    rule = ruleShort(sc, { bracket: m.phase === 'bracket' });
   }
+  const state = !m ? '' : live ? 'live' : done ? 'done' : 'next';
   const tag = link ? 'a' : 'div';
-  return html`${raw(`<${tag} ${link ? `href="${esc(link)}" style="text-decoration:none;--c:${esc(court.color)}"` : `style="--c:${esc(court.color)}"`} class="court ${light}${done ? ' is-done' : ''}">`)}
+  return html`${raw(`<${tag} ${link ? `href="${esc(link)}" style="text-decoration:none;--c:${esc(court.color)}"` : `style="--c:${esc(court.color)}"`} class="court ${light}${state ? ` is-${state}` : ''}" data-court="${esc(court.id)}"${m ? ` data-mid="${esc(m.id)}"` : ''}>`)}
     ${qr ? html`<div class="cqr">${qrSvg(qr)}<small>Score en direct</small></div>` : ''}
-    <div class="ch"><span>${court.name} · ${sportIcon(court)} ${sp.label}</span><span class="spacer"></span><span class="cmeta">${meta}</span>${live ? html`<span class="pill live" style="background:rgba(0,0,0,.25)">Direct</span>` : ''}</div>
+    <div class="ch">${state === 'live' ? html`<span class="cstate live"><i aria-hidden="true"></i>En cours</span>` : state === 'next' ? html`<span class="cstate next">À venir · ${matchTime(t, m)}</span>` : ''}<span>${court.name} · ${sportIcon(court)} ${sp.label}</span><span class="spacer"></span><span class="cmeta">${meta}</span></div>
     ${inner}
+    ${rule && !done ? html`<div class="crule">${rule}</div>` : ''}
   ${raw(`</${tag}>`)}`;
 }
 
@@ -294,6 +297,22 @@ export async function onSoundClick(e, rerender) {
   if (!b) return false;
   if (await unlock()) { horn(); b.textContent = 'Son activé'; b.classList.remove('sound-blocked'); } else b.textContent = 'Son indisponible';
   return true;
+}
+
+/** Bandeau des règles de score choisies (une ligne par règle différente, et les phases finales si elles changent). */
+export function rulesStrip(t, { cls = '' } = {}) {
+  const courts = t.courts.filter((c) => c.active !== false);
+  const groups = new Map();
+  for (const c of courts) {
+    const txt = ruleShort(scoringFor(t, { courtId: c.id }));
+    if (!groups.has(txt)) groups.set(txt, []);
+    groups.get(txt).push(c);
+  }
+  const hasFinals = t.matches.some((m) => m.phase === 'bracket') && t.finalsScoring;
+  const multi = groups.size > 1;
+  return html`<div class="rulestrip ${cls}" aria-label="Règles de score">${glyph('clipboard')}
+    ${[...groups].map(([txt, cs]) => html`<span class="rs-item">${multi ? html`<b>${[...new Set(cs.map((c) => sportOf(c).label))].join(', ')}</b> ` : ''}${txt}</span>`)}
+    ${hasFinals ? html`<span class="rs-item"><b>Phases finales</b> ${ruleShort(scoringFor(t, { courtId: courts[0]?.id, phase: 'bracket' }), { bracket: true })}</span>` : ''}</div>`;
 }
 
 /** Rappel des règles du jeu d'un sport (feuille de match, portail). */
