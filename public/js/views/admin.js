@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, qrSvg, download, $, $$ } from '../ui.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot, seededIds, proposedPools, swapTeams, teamStrength } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot, seededIds, proposedPools, swapTeams, teamStrength, formatKey } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -78,7 +78,7 @@ export async function view(ctx) {
   const render = PANELS[tab] || PANELS.apercu;
   const tabs = TABS.filter(([k]) => k !== 'joueurs' || t.entry === 'players');
   const body = await render(ctx);
-  let focusKeep = false;
+  let focusKeep = false, skipped = false;
   return {
     title: t.name,
     html: html`${shell({ title: t.name, right: html`<a class="btn ghost sm" href="#/t/${t.id}" target="_blank" rel="noopener">Portail</a><a class="btn ghost sm" href="#/live/${t.id}" target="_blank" rel="noopener">Grand écran</a>` })}
@@ -97,7 +97,11 @@ export async function view(ctx) {
       const cv = $('#poster', root);
       if (cv) drawPoster(cv, t, 'post', store.baseUrl());
       root.addEventListener('focusin', (e) => { if (e.target.matches('input:not([type=checkbox]):not([type=radio]),textarea,select')) focusKeep = true; });
-      root.addEventListener('focusout', () => { focusKeep = false; });
+      // une mise à jour retenue pendant la saisie est faite en quittant le champ (sauf si l'on passe à un autre champ ou bouton)
+      root.addEventListener('focusout', () => {
+        focusKeep = false;
+        setTimeout(() => { if (!focusKeep && skipped && !document.activeElement?.closest?.('button,a,input,select,textarea,summary')) { skipped = false; ctx.rerender(); } }, 350);
+      });
       root.addEventListener('change', (e) => onChange(ctx, e));
       root.addEventListener('click', (e) => onClick(ctx, e));
       root.addEventListener('submit', (e) => onSubmit(ctx, e));
@@ -109,7 +113,7 @@ export async function view(ctx) {
       this.cleanup = () => { stop(); stopHorn(); };
     },
     cleanup: null,
-    keep: () => focusKeep,
+    keep: () => (focusKeep ? (skipped = true) : false),
   };
 }
 
@@ -463,7 +467,8 @@ const PANELS = {
           ${sugg.some((x) => fmtKey(x.format) === fmtKey(t.format)) ? '' : html`<tr class="chosen-row"><td><b>Formule actuelle : ${FORMAT_LABEL(t)}</b></td><td class="n">${t.matches.filter((m) => m.status !== 'bye').length}</td><td class="n">—</td><td class="n"><b>${lastEnd(t)}</b></td><td><span class="pill chosen">✓ Choisie</span></td></tr>`}
           ${sugg.map((x) => { const on = fmtKey(x.format) === fmtKey(t.format); return html`<tr class="${on ? 'chosen-row' : x.fits ? '' : 'muted'}"><td><b>${x.label}</b></td><td class="n">${x.matches}</td><td class="n">${x.minPerTeam}</td><td class="n"><b style="${x.fits ? '' : 'color:var(--loss)'}">${x.end}</b>${x.fits ? '' : ' (trop tard)'}</td>
             <td>${on ? html`<span class="pill chosen">✓ Choisie</span>` : html`<button class="btn ${x.fits ? '' : 'ghost'} sm" data-act="use-format" data-f="${JSON.stringify(x.format)}">Choisir</button>`}</td></tr>`; })}</tbody></table></div></div>` : ''}
-        <form class="card stack" data-nosubmit><h2>Format</h2>${sectionFormat(t)}${compare && !sugg ? compareTable(compare, t) : ''}</form>
+        <form class="card stack" data-nosubmit><h2>Format</h2>${sectionFormat(t)}${compare && !sugg ? compareTable(compare, t) : ''}
+          ${t.matches.length && t.scheduledFormat && t.scheduledFormat !== formatKey(t) ? html`<div class="next-step" role="status"><p style="flex:1;margin:0"><b>Le planning ne suit plus ce format.</b> Regénérez-le pour appliquer vos changements${hasResults(t) ? ' (les scores déjà saisis seront effacés)' : ''}.</p><button type="button" class="btn ball" data-act="generate">Regénérer le planning</button></div>` : ''}</form>
         ${poolsCard(ctx)}
         <form class="card stack" data-nosubmit><h2>Règles et horaires</h2>${sectionRules(t)}</form>
         <div class="card stack">

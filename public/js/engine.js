@@ -140,6 +140,11 @@ export function roundRobin(ids) {
   return rounds;
 }
 
+/** Empreinte de ce qui change la forme du planning (format, terrains, poules choisies) : sert à signaler un planning périmé. */
+export function formatKey(t) {
+  return JSON.stringify([t.format, (t.courts || []).filter((c) => c.active !== false).length, t.poolPlan || null]);
+}
+
 /** Nombre de poules de phase 1 pour un format donné (poules ou brassage). */
 export function poolCount(f, n) {
   if (f.type === 'pools') return Math.max(1, Math.min(f.pools || 2, Math.floor(n / 2)));
@@ -1085,7 +1090,7 @@ export function makeTeam(name, over = {}) {
 export function buildSchedule(t, opts) {
   const { matches, pools, pools2 = null, directPlaces = null } = generateMatches(t);
   schedule(t, matches, opts);
-  return { ...t, matches, pools, pools2, directPlaces, scheduledAt: new Date().toISOString() };
+  return { ...t, matches, pools, pools2, directPlaces, scheduledAt: new Date().toISOString(), scheduledFormat: formatKey(t) };
 }
 
 /** Statistiques de planning pour l'aperçu (durée, matchs par équipe, attente max...). */

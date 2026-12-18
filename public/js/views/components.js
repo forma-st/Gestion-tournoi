@@ -300,6 +300,6 @@ export async function onSoundClick(e, rerender) {
 export function gameRulesBox(t, sport, { open = false, title } = {}) {
   const r = gameRulesFor(t, sport);
   const sp = SPORTS[sport] || SPORTS.autre;
-  return html`<details class="gamerules" ${open ? raw('open') : ''}><summary><span>${glyph('book')} ${title || `Règles du jeu · ${sportIcon(sport)} ${sp.label}`}</span><span class="muted small">${r.label}</span></summary>
+  return html`<details class="gamerules" ${open ? raw('open') : ''}><summary><span>${glyph('book')} ${title || html`Règles du jeu · ${sportIcon(sport)} ${sp.label}`}</span><span class="muted small">${r.label}</span></summary>
     <ul>${r.lines.map((l) => html`<li>${l}</li>`)}</ul>${r.score ? html`<p class="gr-score"><b>Au score :</b> ${r.score}</p>` : ''}</details>`;
 }

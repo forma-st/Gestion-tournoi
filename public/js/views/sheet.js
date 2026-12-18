@@ -118,7 +118,7 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
       ${court ? gameRulesBox(t, court.sport) : ''}
       <div class="row sheetlinks"><button class="linkbtn small" data-act="swap">Inverser les côtés</button>${kiosk ? '' : html`<a class="small" href="#/t/${t.id}">Matchs et classements</a>`}</div>
       ${kiosk ? kioskFoot(t, court) : ''}
-      ${allowed && m.status !== 'done' ? html`<div class="stickyact">
+      ${allowed && m.status !== 'done' ? html`<div class="stickyspace" aria-hidden="true"></div><div class="stickyact">
         <button class="btn ${matchOver ? 'ball' : ''}" data-act="finish" ${sc.mode === 'points' && !matchOver ? raw('data-early="1"') : ''} ${m.status === 'scheduled' && !(pa + pb) ? raw('disabled') : ''}>Terminer le match</button>
       </div>` : ''}
     </main>`,

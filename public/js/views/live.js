@@ -19,7 +19,7 @@ export async function view(ctx) {
   const only = ctx.route.query.terrain;
   // Poules autonomes (une poule par terrain, jeu aux points) : chaque terrain avance à son rythme,
   // l'écran montre donc le match en cours ou le prochain de chaque terrain, sans notion de rotation commune.
-  const autonomous = !!t.format?.pinPoolsToCourts && t.matches.some((m) => m.phase === 'pool' && m.status !== 'done' && m.status !== 'bye' && scoringFor(t, m).mode === 'points');
+  const autonomous = isAutonomous(t);
   const fs = autonomous ? null : focusSlot(t);
   const fsMatches = fs == null ? [] : t.matches.filter((m) => m.slot === fs && m.status !== 'bye' && !ctx.resolved?.[m.id]?.skip);
   const fsLive = fsMatches.some((m) => m.status === 'live' || m.status === 'done');
@@ -43,7 +43,7 @@ export async function view(ctx) {
     html: html`<div class="tvwrap">
       <header class="tvhead"><span class="tvmark">${clubMark(t)}</span><h1>${t.name}</h1>
         ${ch ? html`<div style="min-width:26vw"><div style="font-size:1.8vh;opacity:.75">${t.charity.label}${ch.goal ? ` · objectif ${euros(ch.goal)}` : ''}${ch.pledgeOn ? ` · ${ch.points} points = ${euros(ch.pledge)}` : ''}</div><div class="num" style="font-size:4.4vh;color:var(--ball)">${euros(ch.total)}</div>${ch.goal ? html`<div class="places"><i style="width:${ch.pct}%"></i></div>` : ''}</div>` : ''}
-        ${rotClock(t)}<span class="clock" data-clock></span><span class="tvstatus">${netBadge()}${soundButton('tvsound')}</span></header>
+        ${autonomous ? html`<div style="text-align:right;font-size:2vh;opacity:.8">Poules autonomes<br>chaque terrain à son rythme</div>` : rotClock(t)}<span class="clock" data-clock></span><span class="tvstatus">${netBadge()}${soundButton('tvsound')}</span></header>
       <div class="tvmain" style="${only ? 'grid-template-columns:1fr' : ''}">
         <section class="tvplay" aria-label="Terrains">
           ${fs != null && !only ? html`<div class="tvsect ${fsLive ? 'now' : 'soon'}"><b>${fsLive ? 'En cours' : 'Prochaine rotation'}</b><span>${slotTitle(t, fs)}</span><span class="num">${slotTime(t, fs)}</span>${fsLive ? html`<span class="tvsect-n">${fsMatches.filter((m) => m.status === 'done').length}/${fsMatches.length} terminés</span>` : ''}${tvTracker(t, fs)}</div>` : ''}
@@ -159,6 +159,24 @@ function welcome(ctx, portal) {
   };
 }
 
+/** Poules autonomes : une poule par terrain, jeu aux points, poules pas finies. Chaque terrain avance à son rythme. */
+function isAutonomous(t) {
+  return !!t.format?.pinPoolsToCourts && t.matches.some((m) => m.phase === 'pool' && m.status !== 'done' && m.status !== 'bye' && scoringFor(t, m).mode === 'points');
+}
+
+/** « Ensuite » en poules autonomes : la file de chaque terrain, après le match affiché sur sa tuile. */
+function autonomousUpBody(ctx) {
+  const { t, resolved } = ctx;
+  const rows = t.courts.filter((c) => c.active !== false).map((c) => {
+    const ms = t.matches.filter((m) => m.courtId === c.id && m.status === 'scheduled' && !resolved?.[m.id]?.skip).sort((a, b) => a.slot - b.slot);
+    const live = t.matches.some((m) => m.courtId === c.id && m.status === 'live');
+    return { c, list: ms.slice(live ? 0 : 1, (live ? 0 : 1) + 2) };
+  }).filter((r) => r.list.length);
+  if (!rows.length) return '';
+  return html`${rows.map(({ c, list }) => html`<div class="upblock"><div class="uprot"><b>${c.name}</b><span class="num">ensuite</span></div>
+    ${list.map((m) => { const s = sides(t, m, resolved); return html`<div class="up2"><span class="ccourt" style="--c:${c.color}">${c.name.replace(/^Terrain\s*/i, 'T')} ${sportIcon(c)}</span><span><b>${s.nameA}</b> – <b>${s.nameB}</b>${s.referee ? html`<br><small style="opacity:.65">Arbitre : ${teamName(t, s.referee)}</small>` : ''}</span></div>`; })}</div>`)}`;
+}
+
 function rotClock(t) {
   const slot = currentSlot(t);
   if (slot == null) return '';
@@ -215,7 +233,7 @@ function buildPanels(ctx) {
   // le bandeau sous les terrains montre déjà la rotation suivante : ce panneau montre celles d'après
   const fs = focusSlot(t);
   const shown = fs == null ? -1 : Math.max(fs, ...t.matches.filter((m) => m.status === 'scheduled' && m.slot > fs).map((m) => m.slot).sort((a, b) => a - b).slice(0, 1));
-  const upBody = upcomingBody(ctx, 2, shown);
+  const upBody = isAutonomous(t) ? autonomousUpBody(ctx) : upcomingBody(ctx, 2, shown);
   const upPanel = upBody ? { title: 'Ensuite', body: upBody, up: true } : null;
 
   for (const [L, rows] of Object.entries(secret ? {} : standings)) {
