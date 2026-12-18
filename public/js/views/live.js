@@ -1,10 +1,11 @@
 import { store } from '../store.js';
 import { netBadge } from './shell.js';
-import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, qrSvg, clubMark, $ } from '../ui.js';
+import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, clubMark, $ } from '../ui.js';
+import { qrSvg } from '../qr.js';
 import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS, rankingSuspense, isFinalsSlot } from '../engine.js';
 import { courtsInPlay, courtTile, focusSlot, hcap, startTimers, watchHorn, soundButton, onSoundClick, rulesStrip } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
-import { charityOf, charityShown } from './bar.js';
+import { charityOf, charityShown } from './charity.js';
 import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } from '../rules.js';
 import { sportIcon, ruleIcon } from '../icons.js';
 import { meterBar, tracker, reveal } from '../charts.js';
@@ -47,7 +48,7 @@ export async function view(ctx) {
       <div class="tvmain" style="${only ? 'grid-template-columns:1fr' : ''}">
         <section class="tvplay" aria-label="Terrains">
           ${fs != null && !only ? html`<div class="tvsect ${fsLive ? 'now' : 'soon'}"><b>${fsLive ? 'En cours' : 'Prochaine rotation'}</b><span>${slotTitle(t, fs)}</span><span class="num">${slotTime(t, fs)}</span>${fsLive ? html`<span class="tvsect-n">${fsMatches.filter((m) => m.status === 'done').length}/${fsMatches.length} terminés</span>` : ''}${tvTracker(t, fs)}</div>` : ''}
-          <div class="tvcourts">${courts.map((c) => courtTile(ctx, c, { big: true, slot: only ? null : fs, qr: c.token || t.openScoring ? `${store.baseUrl()}#/court/${t.id}/${c.id}${c.token ? `?k=${c.token}` : ''}` : '' }))}</div>
+          <div class="tvcourts">${courts.map((c) => courtTile(ctx, c, { big: true, slot: only ? null : fs, qr: c.token || t.openScoring ? qrSvg(`${store.baseUrl()}#/court/${t.id}/${c.id}${c.token ? `?k=${c.token}` : ''}`) : '' }))}</div>
           ${only ? '' : nextBand(ctx, fs, fsLive)}
         </section>
         ${only ? '' : html`<section class="tvside fade-in" aria-live="polite"><h2>${p.title}</h2><div style="flex:1;min-height:0;overflow:hidden">${p.body}</div>

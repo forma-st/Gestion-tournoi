@@ -3,16 +3,6 @@ import { store } from './store.js';
 import { resolve } from './engine.js';
 import { html, raw, toStr, toast } from './ui.js';
 import { shell, netBadge } from './views/shell.js';
-import * as home from './views/home.js';
-import * as admin from './views/admin.js';
-import * as portal from './views/portal.js';
-import * as live from './views/live.js';
-import * as sheet from './views/sheet.js';
-import * as promo from './views/promo.js';
-import * as print from './views/print.js';
-import * as bar from './views/bar.js';
-import * as wizard from './views/wizard.js';
-import { rearmSoundOnGesture } from './views/components.js';
 
 const root = document.getElementById('app');
 let current = null; // { view, params, query, t, cleanup }
@@ -28,24 +18,35 @@ export function parseRoute() {
   return { name, params: parts.slice(1), query };
 }
 
+/**
+ * Chaque écran est un module chargé à la demande : un joueur qui scanne le QR d'un terrain
+ * ne télécharge que la feuille de match, pas l'administration ni la buvette.
+ * [fichier, fonction exportée]
+ */
 const VIEWS = {
-  home: home.homeView,
-  new: wizard.wizardView,
-  admin: admin.view,
-  t: portal.view,
-  live: live.view,
-  court: sheet.courtView,
-  match: sheet.matchView,
-  p: promo.view,
-  promo: promo.view,
-  inscription: promo.registerView,
-  print: print.view,
-  caisse: bar.caisseView,
-  accueil: bar.accueilView,
-  rotations: bar.rotationsView,
-  carte: bar.carteView,
-  don: bar.donView,
+  home: ['home', 'homeView'],
+  new: ['wizard', 'wizardView'],
+  admin: ['admin', 'view'],
+  t: ['portal', 'view'],
+  live: ['live', 'view'],
+  court: ['sheet', 'courtView'],
+  match: ['sheet', 'matchView'],
+  p: ['promo', 'view'],
+  promo: ['promo', 'view'],
+  inscription: ['promo', 'registerView'],
+  print: ['print', 'view'],
+  caisse: ['bar', 'caisseView'],
+  accueil: ['bar', 'accueilView'],
+  rotations: ['bar', 'rotationsView'],
+  carte: ['bar', 'carteView'],
+  don: ['charity', 'donView'],
 };
+const modules = {};
+const loadModule = (file) => (modules[file] ??= import(`./views/${file}.js`).catch((e) => { delete modules[file]; throw e; }));
+async function viewFor(name) {
+  const [file, fn] = VIEWS[name] || VIEWS.home;
+  return (await loadModule(file))[fn];
+}
 
 export function go(hash) { if (location.hash !== hash) location.hash = hash; else render(); }
 
@@ -63,9 +64,8 @@ let renderSeq = 0;
 export async function render({ soft = false } = {}) {
   const seq = ++renderSeq;
   const route = parseRoute();
-  const fn = VIEWS[route.name] || home.homeView;
-  let ctx;
-  try { ctx = await loadCtx(route); }
+  let ctx, fn;
+  try { [fn, ctx] = await Promise.all([viewFor(route.name), loadCtx(route)]); }
   catch (e) { return renderFailed(e, soft); }
   if (seq !== renderSeq) return;
   if (ctx.t) announce(route, ctx.t);
@@ -155,7 +155,7 @@ store.subscribe((msg) => {
   if (!msg.id || r.params[0] === msg.id || r.name === 'home') scheduleSoft();
 });
 addEventListener('hashchange', () => render());
-rearmSoundOnGesture();
+loadModule('components').then((m) => m.rearmSoundOnGesture()).catch(() => {});
 // Pas de code JavaScript dans les attributs HTML (interdit par la politique de sécurité de la page) :
 // formulaires de réglages qui s'enregistrent champ par champ, et bouton « Imprimer ».
 document.addEventListener('submit', (e) => { if (e.target.matches?.('form[data-nosubmit]')) e.preventDefault(); });
@@ -181,13 +181,23 @@ addEventListener('unhandledrejection', (e) => { const r = e.reason; if (r && !r.
 
 render();
 
+/** Appareil de l'organisation (admin, grand écran, buvette…) : on garde tous les écrans pour tenir hors ligne. */
+let warmed = false;
+function warmIfOrganizer() {
+  if (warmed || !['home', 'new', 'admin', 'live', 'caisse', 'accueil', 'rotations', 'print'].includes(parseRoute().name)) return;
+  warmed = true;
+  navigator.serviceWorker.ready.then((r) => r.active?.postMessage('warm')).catch(() => { warmed = false; });
+}
+
 // Le code est gardé sur l'appareil (service worker) et n'est retéléchargé qu'à la publication d'une nouvelle version.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then((reg) => {
     // écrans allumés toute la soirée (grand écran, admin) : on regarde de temps en temps s'il y a une nouvelle version
     setInterval(() => reg.update().catch(() => {}), 30 * 60000);
+    warmIfOrganizer();
   }).catch(() => { /* facultatif */ });
+  addEventListener('hashchange', warmIfOrganizer);
   // Nouvelle version installée pendant que la page est ouverte
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController) return; // première visite : rien à faire

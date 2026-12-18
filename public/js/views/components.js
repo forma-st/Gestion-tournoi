@@ -1,4 +1,3 @@
-import { qrSvg } from '../ui.js';
 import { elapsedOf } from '../time.js';
 import { hornOnce, soundReady, soundBlocked, unlock, horn, useSound } from '../sound.js';
 import { html, raw, sides, scoreText, matchTime, phaseLabel, teamName, sportOf, contrastInk, esc } from '../ui.js';
@@ -102,7 +101,7 @@ export function courtTile(ctx, court, { big = false, link = '', qr = '', slot = 
   const state = !m ? '' : live ? 'live' : done ? 'done' : 'next';
   const tag = link ? 'a' : 'div';
   return html`${raw(`<${tag} ${link ? `href="${esc(link)}" style="text-decoration:none;--c:${esc(court.color)}"` : `style="--c:${esc(court.color)}"`} class="court ${light}${state ? ` is-${state}` : ''}" data-court="${esc(court.id)}"${m ? ` data-mid="${esc(m.id)}"` : ''}>`)}
-    ${qr ? html`<div class="cqr">${qrSvg(qr)}<small>Score en direct</small></div>` : ''}
+    ${qr ? html`<div class="cqr">${qr}<small>Score en direct</small></div>` : ''}
     <div class="ch">${state === 'live' ? html`<span class="cstate live"><i aria-hidden="true"></i>En cours</span>` : state === 'next' ? html`<span class="cstate next">À venir · ${matchTime(t, m)}</span>` : ''}<span>${court.name} · ${sportIcon(court)} ${sp.label}</span><span class="spacer"></span><span class="cmeta">${meta}</span></div>
     ${inner}
     ${rule && !done ? html`<div class="crule">${rule}</div>` : ''}

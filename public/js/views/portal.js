@@ -3,7 +3,7 @@ import { activeSponsors, sponsorBadge, clubMark, html, raw, toast, modal, fmtDat
 import { BYE, slotTime, slotTitle } from '../engine.js';
 import { matchRow, rankingsView, startTimers, standingsTable, gameRulesBox, portalSecret, secretCard, rulesStrip } from './components.js';
 import { playedSports } from '../rules.js';
-import { charityCard, charityShown, declareDonation } from './bar.js';
+import { charityCard, charityShown, declareDonation } from './charity.js';
 import { tournamentRules, appSteps } from '../rules.js';
 import { sportIcon, ruleIcon } from '../icons.js';
 

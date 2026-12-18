@@ -3,7 +3,7 @@ import { activeSponsors, sponsorBadge, html, raw, toStr, toast, fmtDate, euros, 
 import { SPORTS } from '../engine.js';
 import { FORMATS, PROVIDERS } from './settings.js';
 import qrcode from '../../vendor/qrcode.mjs';
-import { charityCard, declareDonation } from './bar.js';
+import { charityCard, declareDonation } from './charity.js';
 import { LEVELS } from '../club.js';
 
 /** Pour que chacun se situe de la même façon : ce que veut dire chaque niveau. */

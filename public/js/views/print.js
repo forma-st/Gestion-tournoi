@@ -1,5 +1,6 @@
 import { store } from '../store.js';
-import { html, raw, fmtDate, sides, matchTime, teamName, sportOf, qrSvg, phaseLabel } from '../ui.js';
+import { html, raw, fmtDate, sides, matchTime, teamName, sportOf, phaseLabel } from '../ui.js';
+import { qrSvg } from '../qr.js';
 import { scoringFor, slotTime, slotTitle } from '../engine.js';
 import { rankingsView, portalSecret } from './components.js';
 import { tournamentRules, appSteps, gameRulesFor } from '../rules.js';

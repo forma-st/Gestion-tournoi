@@ -1,4 +1,3 @@
-import qrcode from '../vendor/qrcode.mjs';
 import { SPORTS, sourceLabel, BYE, scoringFor, matchResult, slotTime } from './engine.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,17 +78,6 @@ export function formData(form) {
     else o[el.name] = el.value;
   }
   return o;
-}
-
-// ------------------------------------------------------------------ QR codes (SVG, hors-ligne)
-export function qrSvg(text, { margin = 2, dark = '#1B1D3A' } = {}) {
-  const q = qrcode(0, 'M');
-  q.addData(text);
-  q.make();
-  const n = q.getModuleCount(), s = n + margin * 2;
-  let d = '';
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + margin} ${r + margin}h1v1h-1z`;
-  return raw(`<svg viewBox="0 0 ${s} ${s}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${s}" height="${s}" fill="#fff"/><path d="${d}" fill="${dark}"/></svg>`);
 }
 
 // ------------------------------------------------------------------ icônes (traits simples)

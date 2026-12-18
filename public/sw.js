@@ -2,7 +2,7 @@
 // Chaque fichier a son empreinte (FILES) : à la publication d'une nouvelle version, seuls les fichiers
 // modifiés sont retéléchargés ; les autres sont repris de la version précédente gardée sur l'appareil.
 // FILES et VERSION sont recalculés par « npm run version » (et vérifiés par « npm test »).
-const VERSION = 'ebff307dc653';
+const VERSION = 'd94681b16a47';
 const FILES = {
   'index.html': 'd1d062abc28e',
   'css/app.css': 'ea938e8a8b1d',
@@ -14,26 +14,28 @@ const FILES = {
   'fonts/barlow-latin-600-normal.woff2': '4b52ddd4836b',
   'icons/icon-192.png': '754c32c719a8',
   'icons/icon.svg': '6c1046e37ff0',
-  'js/app.js': 'dabff529ad38',
+  'js/app.js': 'de89f677a294',
   'js/charts.js': '81ced371f8bc',
   'js/club.js': '1229f9c16f41',
   'js/demo.js': '82ff1e68b7cf',
   'js/engine.js': '7154cf5e765d',
   'js/icons.js': '7964f8845f4d',
   'js/money.js': '037e87fa8910',
+  'js/qr.js': 'd4f1ad2c4acd',
   'js/rules.js': 'c19476f91648',
   'js/sound.js': '22d383b418b8',
   'js/store.js': '08813e915192',
   'js/time.js': '429429d4c429',
-  'js/ui.js': 'da49cfb8b15a',
-  'js/views/admin.js': '06d8a86c6cd8',
-  'js/views/bar.js': 'f0a1cb465b69',
-  'js/views/components.js': '66cdbfe643b8',
+  'js/ui.js': 'f1ec2b9c8666',
+  'js/views/admin.js': 'f360ec49bbbf',
+  'js/views/bar.js': '17ea6ff4b336',
+  'js/views/charity.js': '5f3e6cea464d',
+  'js/views/components.js': '539831cb0858',
   'js/views/home.js': '63895feeda5e',
-  'js/views/live.js': '2432da194f8a',
-  'js/views/portal.js': 'beecd017d3cd',
-  'js/views/print.js': '5ece365c4960',
-  'js/views/promo.js': '3ae7da191abd',
+  'js/views/live.js': '6ab5928c8870',
+  'js/views/portal.js': '11927b35ea4a',
+  'js/views/print.js': '8c65dae41ae6',
+  'js/views/promo.js': '1328b8152a7e',
   'js/views/settings.js': 'bd7a69f30c0b',
   'js/views/sheet.js': '11c4fa448d19',
   'js/views/shell.js': '1f14506f7e44',
@@ -44,20 +46,36 @@ const FILES = {
 };
 const CACHE = `rotation-${VERSION}`;
 const key = (f) => `${f}?v=${FILES[f]}`;
+// Écrans d'organisation (admin, buvette, réglages, affiches…) : pas téléchargés d'office sur le téléphone
+// d'un joueur. Ils sont gardés dès leur premier usage, et l'appareil de l'organisateur les prend tous (« warm »).
+const ON_DEMAND = /^(js\/views\/(admin|bar|settings|wizard|print|promo|home)\.js|js\/(club|demo|charts)\.js|vendor\/|sounds\/)/;
+
+async function store(c, f) {
+  const k = key(f);
+  const kept = await caches.match(k); // déjà présent (version précédente) : rien à télécharger
+  if (kept) return c.put(k, kept);
+  const res = await fetch(f, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`${f} : ${res.status}`);
+  await c.put(k, res.clone());
+  return res;
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
     await Promise.all(Object.keys(FILES).map(async (f) => {
-      const k = key(f);
-      const kept = await caches.match(k); // déjà présent (version précédente) : rien à télécharger
-      if (kept) return c.put(k, kept);
-      const res = await fetch(f, { cache: 'no-cache' });
-      if (!res.ok) throw new Error(`${f} : ${res.status}`);
-      await c.put(k, res);
+      if (!ON_DEMAND.test(f)) return store(c, f);
+      const kept = await caches.match(key(f)); // un écran déjà utilisé reste disponible hors ligne
+      if (kept) await c.put(key(f), kept);
     }));
     await self.skipWaiting();
   })());
+});
+
+// L'appareil de l'organisateur (admin, grand écran) garde tout, pour tenir sans réseau toute la soirée
+self.addEventListener('message', (e) => {
+  if (e.data !== 'warm') return;
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all(Object.keys(FILES).map((f) => store(c, f).catch(() => {})))));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.startsWith('rotation-')).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
@@ -89,7 +107,7 @@ self.addEventListener('fetch', (e) => {
   // Code, styles, polices, son : la copie de cette version, sans requête réseau
   const f = fileOf(url);
   if (f) {
-    e.respondWith(caches.match(key(f)).then((hit) => hit || fetch(e.request)));
+    e.respondWith(caches.match(key(f)).then((hit) => hit || caches.open(CACHE).then((c) => store(c, f)).catch(() => fetch(e.request))));
     return;
   }
   // Le reste (page de promotion /p/…, images de l'affiche…) : réseau d'abord, copie locale si la 4G ne répond pas
