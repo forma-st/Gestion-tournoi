@@ -82,7 +82,8 @@ export function suggestFormats(t, nTeams) {
     { type: 'roundrobin', legs: 2, label: 'Championnat aller-retour' },
     { type: 'levels', poolSize: 3, placement: true, label: 'Poules de 3 + niveaux + classement' },
     { type: 'levels', poolSize: 4, placement: true, label: 'Poules de 4 + niveaux + classement' },
-    ...[2, 3, 4].map((p) => ({ type: 'pools', pools: p, qualifiers: 2, finals: 'single', thirdPlace: true, label: `${p} poules + phases finales` })),
+    ...[2, 3, 4].map((p) => ({ type: 'pools', pools: p, qualifiers: 2, finals: 'single', thirdPlace: true, label: p === 3 ? '3 poules, 2 premiers + 2 meilleurs 3es en quarts' : `${p} poules + phases finales` })),
+    { type: 'pools', pools: 3, qualifiers: 1, finals: 'single', thirdPlace: true, tiers: 2, label: '3 poules, 1ers + meilleur 2e en demi-finales' },
     { type: 'single', thirdPlace: true, label: 'Élimination directe' },
     { type: 'double', label: 'Double élimination avec repêchage' },
   ].filter((f) => !(f.type === 'pools' && n / f.pools < 3) && !(f.type === 'roundrobin' && n > 10 && f.legs === 1 && !f.finalsTop) && !(f.legs === 2 && n > 8) && !(f.type === 'levels' && n < 6));

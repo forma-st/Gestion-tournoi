@@ -1,5 +1,5 @@
 // Règles du tournoi rédigées automatiquement à partir des réglages, et mode d'emploi de l'application.
-import { SPORTS, RANKING_RULES, scoringFor, scheduleStats } from './engine.js';
+import { SPORTS, RANKING_RULES, scoringFor, scheduleStats, bestExtra } from './engine.js';
 import { filRougeOn } from './money.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
@@ -20,7 +20,7 @@ function formatText(t) {
       return s;
     }
     case 'pools':
-      return `${plural(f.pools || 2, 'poule')}${n ? ` de ${Math.floor(n / (f.pools || 2))} à ${Math.ceil(n / (f.pools || 2))} équipes` : ''}. Les ${f.qualifiers || 2} premiers de chaque poule sont qualifiés pour ${f.finals === 'double' ? 'un tableau final en double élimination (on peut perdre une fois)' : 'le tableau final'}${+f.tiers === 3 ? ' ; les suivants jouent la consolante, les derniers la super-consolante' : (+f.tiers || (f.consolation ? 2 : 1)) === 2 ? ' ; les autres jouent la consolante' : ''}.`;
+      return `${plural(f.pools || 2, 'poule')}${n ? ` de ${Math.floor(n / (f.pools || 2))} à ${Math.ceil(n / (f.pools || 2))} équipes` : ''}. ${(+f.qualifiers || 2) === 1 ? 'Le premier de chaque poule est qualifié' : `Les ${f.qualifiers || 2} premiers de chaque poule sont qualifiés`}${(() => { const q = +f.qualifiers || 2, ex = bestExtra(f, f.pools || 2, q); return ex ? `, avec ${ex === 1 ? `le meilleur ${q + 1}e` : `les ${ex} meilleurs ${q + 1}es`} toutes poules confondues,` : ''; })()} pour ${f.finals === 'double' ? 'un tableau final en double élimination (on peut perdre une fois)' : 'le tableau final'}${+f.tiers === 3 ? ' ; les suivants jouent la consolante, les derniers la super-consolante' : (+f.tiers || (f.consolation ? 2 : 1)) === 2 ? ' ; les autres jouent la consolante' : ''}.`;
     case 'levels':
       return `Brassage en poules de ${f.poolSize || 3}, puis poules de niveau (les équipes de niveau proche se retrouvent ensemble)${f.placement !== false ? ', puis matchs de classement : chaque équipe repart avec sa place, de la première à la dernière' : ''}.`;
     case 'double':

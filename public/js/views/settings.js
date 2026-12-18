@@ -1,6 +1,6 @@
 // Formulaires de réglages partagés entre l'assistant de création et l'administration.
 import { html, raw } from '../ui.js';
-import { SPORTS, SCORING_PRESETS, RANKING_RULES, COURT_COLORS, uid, buildSchedule, scheduleStats, slotTime, makeTeam } from '../engine.js';
+import { SPORTS, SCORING_PRESETS, RANKING_RULES, COURT_COLORS, uid, buildSchedule, scheduleStats, slotTime, makeTeam, bestExtra } from '../engine.js';
 import { sportIcon } from '../icons.js';
 
 export const FORMATS = {
@@ -145,6 +145,8 @@ export function sectionFormat(t) {
       <label class="check"><input type="checkbox" data-path="format.thirdPlace" ${f.thirdPlace ? raw('checked') : ''}> Petite finale</label>
       <label class="check"><input type="checkbox" data-path="format.pinPoolsToCourts" ${f.pinPoolsToCourts ? raw('checked') : ''}> Une poule par terrain (poules autonomes)</label>
     </div>
+    ${(() => { const nP = +f.pools || 2, q = +f.qualifiers || 2; const ex = bestExtra({ ...f, fillBest: true }, nP, q); if (!ex) return ''; const nb = nP * q + ex; const round = nb === 2 ? 'en finale' : nb === 4 ? 'en demi-finales' : nb === 8 ? 'en quarts de finale' : `dans un tableau de ${nb}`; const who = ex === 1 ? `le meilleur ${q + 1}e` : `les ${ex} meilleurs ${q + 1}es`;
+      return html`<label class="check"><input type="checkbox" data-path="format.fillBest" ${f.fillBest !== false ? raw('checked') : ''}> <span>Compléter avec ${who} toutes poules confondues : ${nb} équipes ${round}, sans exempt</span></label>`; })()}
     <label class="f">Tableaux après les poules <select data-path="format.tiers" data-type="num">${Object.entries({ 1: 'Principale seule (les non-qualifiés s’arrêtent)', 2: 'Principale + consolante', 3: 'Principale + consolante + super-consolante' }).map(([k, l]) => html`<option value="${k}" ${String(+f.tiers || (f.consolation ? 2 : 1)) === k ? raw('selected') : ''}>${l}</option>`)}</select></label>
     <p class="hint" style="margin:0">${(+f.tiers || (f.consolation ? 2 : 1)) === 3 ? `Les ${f.qualifiers || 2} premiers de chaque poule jouent la principale, les suivants la consolante, les derniers la super-consolante : tout le monde rejoue.` : (+f.tiers || (f.consolation ? 2 : 1)) === 2 ? 'Les non-qualifiés jouent la consolante : tout le monde rejoue.' : 'Avec une consolante, personne ne rentre chez soi après les poules.'}${f.pinPoolsToCourts ? '' : ' Astuce : « Une poule par terrain » laisse chaque poule enchaîner ses matchs à son rythme.'}</p>` : ''}
     ${f.type === 'levels' ? html`<div class="grid3">

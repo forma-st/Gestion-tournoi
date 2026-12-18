@@ -41,12 +41,14 @@ test('multisport 7 équipes / 3 terrains : 7 créneaux, chaque équipe joue 2 fo
   }
 });
 
-test('18 équipes / 3 terrains : 3 poules de 6 + tableau final 8 avec exempts', () => {
+test('18 équipes / 3 terrains : 3 poules de 6 + quarts avec les 2 meilleurs 3es (ou exempts si refusé)', () => {
   const t = E.buildSchedule(E.newTournament({ teams: teams(18), courts: [1, 2, 3].map((i) => ({ id: `c${i}`, name: `T${i}`, sport: 'volley', color: '#000' })), format: { type: 'pools', pools: 3, qualifiers: 2, finals: 'single', thirdPlace: true, consolation: true, pinPoolsToCourts: true } }));
   const pool = t.matches.filter((m) => m.phase === 'pool');
   assert.equal(pool.length, 45);
   const bracket = t.matches.filter((m) => m.phase === 'bracket' && m.bracketId === 'main');
-  assert.ok(bracket.some((m) => m.status === 'bye'));
+  assert.ok(!bracket.some((m) => m.status === 'bye'));
+  const t2 = E.buildSchedule(E.newTournament({ teams: teams(18), courts: courts3(), format: { type: 'pools', pools: 3, qualifiers: 2, finals: 'single', fillBest: false } }));
+  assert.ok(t2.matches.some((m) => m.bracketId === 'main' && m.status === 'bye'));
   // aucune équipe deux fois dans le même créneau
   const bySlot = {};
   for (const m of pool) for (const id of [m.teamA, m.teamB]) {
@@ -599,4 +601,39 @@ test('tableaux de niveau : principale (1er-2e), consolante (3e), super-consolant
   assert.deepEqual(ranks('scons'), [4]);
   assert.deepEqual(E.tierRanks({ tiers: 3 }, 1, 3), [[2, 2], [3, 3]]);
   assert.deepEqual(E.tierRanks({ consolation: true }, 2, 4), [[3, 4]]);
+});
+
+test('3 poules : les 1ers + le meilleur 2e en demi-finales, les autres 2es en consolante', () => {
+  assert.equal(E.bestExtra({}, 3, 1), 1);
+  assert.equal(E.bestExtra({}, 3, 2), 2);
+  assert.equal(E.bestExtra({}, 4, 2), 0);
+  assert.equal(E.bestExtra({ fillBest: false }, 3, 1), 0);
+  let t = E.newTournament({ teams: teams(9), courts: courts3(), format: { type: 'pools', pools: 3, qualifiers: 1, finals: 'single', tiers: 2 } });
+  t = E.buildSchedule(t);
+  const main = t.matches.filter((m) => m.bracketId === 'main' && m.round === 1);
+  assert.equal(main.length, 2);
+  assert.ok(main.every((m) => m.srcA.type !== 'bye' && m.srcB.type !== 'bye'));
+  assert.equal(main.flatMap((m) => [m.srcA, m.srcB]).filter((s) => s.type === 'cross').length, 1);
+  const cons = t.matches.filter((m) => m.bracketId === 'cons').flatMap((m) => [m.srcA, m.srcB]).filter((s) => s.type === 'cross');
+  assert.deepEqual(cons.map((s) => s.nth).sort(), [2, 3]);
+  // on joue les poules : l'équipe A gagne tout, scores variés pour départager les 2es
+  let k = 0;
+  for (const m of t.matches.filter((x) => x.phase === 'pool')) { m.status = 'done'; m.sets = [[25, 10 + (k++ % 9)]]; }
+  const r = E.resolve(t);
+  const ids = main.flatMap((m) => [r.resolved[m.id].a, r.resolved[m.id].b]);
+  const firsts = Object.values(r.standings).map((rows) => rows[0].team);
+  const seconds = Object.values(r.standings).map((rows) => rows[1].team);
+  assert.ok(firsts.every((id) => ids.includes(id)));
+  assert.equal(ids.filter((id) => seconds.includes(id)).length, 1);
+  const consIds = t.matches.filter((m) => m.bracketId === 'cons' && m.round === 1).flatMap((m) => [r.resolved[m.id].a, r.resolved[m.id].b]);
+  assert.ok(!consIds.some((id) => ids.includes(id)), 'le repêché ne joue pas aussi la consolante');
+});
+
+test('niveau d’équipe : moyenne réelle de ses joueurs, sinon niveau déclaré', () => {
+  const t = { players: [{ id: 'p1', level: 4 }, { id: 'p2', level: 3 }, { id: 'p3', level: 1 }], teams: [] };
+  assert.equal(E.teamStrength(t, { playerIds: ['p1', 'p2'] }), 3.5);
+  assert.equal(E.teamStrength(t, { level: 1 }), 3.5);
+  assert.equal(E.teamStrength(t, { level: 3 }), 1.5);
+  t.teams = [{ id: 'a', status: 'confirmed', level: 2, playerIds: ['p3'], seed: 1 }, { id: 'b', status: 'confirmed', level: 2, playerIds: ['p1'], seed: 2 }];
+  assert.deepEqual(E.seededIds(t), ['b', 'a']);
 });

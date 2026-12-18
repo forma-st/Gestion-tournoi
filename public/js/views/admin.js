@@ -1,6 +1,6 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, qrSvg, download, $, $$ } from '../ui.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot, seededIds, proposedPools, swapTeams } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot, seededIds, proposedPools, swapTeams, teamStrength } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -441,7 +441,7 @@ const PANELS = {
         <tbody>${teams.map((x) => html`<tr data-team="${x.id}" style="${x.status === 'withdrawn' ? 'opacity:.5' : ''}">
           <td><span class="teamname">${x.name}</span>${x.source === 'online' ? html` <span class="pill small">en ligne</span>` : ''}${+x.handicap ? html` <span class="pill small ${x.handicap < 0 ? 'loss' : 'win'}" title="${x.handicapReason || 'Ajustement au classement'}">${x.handicap > 0 ? '+' : ''}${x.handicap} pt${Math.abs(x.handicap) > 1 ? 's' : ''} au classement</span>` : ''}<br><span class="hint">${plural(x.players?.length || 0, 'joueur')}${x.ref ? ` · réf. ${x.ref}` : ''}</span></td>
           <td>${x.captain}<br><span class="hint">${x.phone || x.email || ''}</span></td>
-          <td><select data-team-field="level" style="min-width:70px" aria-label="Niveau de ${x.name}">${[1, 2, 3].map((l) => html`<option value="${l}" ${+x.level === l ? raw('selected') : ''}>${l}</option>`)}</select></td>
+          <td>${x.playerIds?.length && teamStrength(t, x) != null ? html`<span class="num" title="Moyenne des niveaux de ses joueurs (1 débutant à 4 compétition)">${teamStrength(t, x).toFixed(1).replace('.', ',')}</span><br><span class="hint">moy. joueurs</span>` : html`<select data-team-field="level" style="min-width:70px" aria-label="Niveau de ${x.name}">${[1, 2, 3].map((l) => html`<option value="${l}" ${+x.level === l ? raw('selected') : ''}>${l}</option>`)}</select>`}</td>
           <td><select data-team-field="status" aria-label="Statut de ${x.name}">${Object.entries({ confirmed: 'Confirmée', pending: 'À valider', waitlist: 'Liste d’attente', withdrawn: 'Désistée' }).map(([k, l]) => html`<option value="${k}" ${x.status === k ? raw('selected') : ''}>${l}</option>`)}</select></td>
           ${fee ? html`<td><span class="small muted">${euros(teamDue(t, x))}</span><select data-team-field="payment" aria-label="Paiement de ${x.name}">${Object.entries({ unpaid: 'À payer', paid: 'Payé en ligne', onsite: 'Payé sur place', free: 'Offert' }).map(([k, l]) => html`<option value="${k}" ${x.payment === k ? raw('selected') : ''}>${l}</option>`)}</select></td>` : ''}
           <td><label class="check"><input type="checkbox" data-team-field="checkedIn" ${x.checkedIn ? raw('checked') : ''}> <span class="small">${x.checkedIn ? 'Arrivée' : 'Pas encore'}</span></label></td>
@@ -735,13 +735,16 @@ function poolsCard(ctx) {
   const { pools, manual } = gen ? { pools: t.pools, manual: !!t.poolPlan } : proposedPools(t, ids);
   const played = new Set(t.matches.filter((m) => m.status === 'done').flatMap((m) => [m.teamA, m.teamB]));
   const team = (id) => t.teams.find((x) => x.id === id);
-  const avg = (list) => (list.reduce((a, id) => a + (+team(id)?.level || 0), 0) / (list.length || 1)).toFixed(1);
-  const chip = (id, on = true) => html`<button type="button" class="dchip ${poolPick === id ? 'sel' : ''}" ${on && !played.has(id) ? raw(`data-act="pool-pick" data-pick="${id}"`) : raw('disabled')} aria-pressed="${poolPick === id}">${team(id)?.name || '?'} <small>${LEVELS[team(id)?.level] || ''}</small></button>`;
+  const st = (id) => teamStrength(t, team(id));
+  const fmt = (v) => v == null ? '–' : v.toFixed(1).replace('.', ',');
+  const avg = (list) => { const v = list.map(st).filter((x) => x != null); return v.length ? fmt(v.reduce((a, b) => a + b, 0) / v.length) : '–'; };
+  const chip = (id, on = true) => html`<button type="button" class="dchip ${poolPick === id ? 'sel' : ''}" ${on && !played.has(id) ? raw(`data-act="pool-pick" data-pick="${id}"`) : raw('disabled')} aria-pressed="${poolPick === id}" title="Niveau ${fmt(st(id))} sur 4${team(id)?.playerIds?.length ? ', moyenne de ses joueurs' : ', niveau déclaré'}">${team(id)?.name || '?'} <small>${fmt(st(id))}</small></button>`;
   const m2 = t.format.type === 'levels' && members2 && Object.values(members2).some((l) => l.some(Boolean)) ? members2 : null;
   return html`<div class="card stack"><div class="row between"><h2 style="margin:0">Composition des poules</h2>
       ${manual ? html`<button class="btn ghost sm" data-act="pool-auto" ${played.size ? raw('disabled') : ''}>Revenir à la répartition automatique</button>` : html`<span class="pill">Répartition automatique par niveau</span>`}</div>
+    <p class="hint" style="margin:0">Niveau sur 4 : la moyenne des joueurs de l’équipe quand on les connaît, sinon le niveau déclaré. Les poules sont équilibrées en serpentin sur ce niveau.</p>
     <p class="hint" style="margin:0">${poolPick ? `« ${team(poolPick)?.name} » sélectionnée : touchez l’équipe avec laquelle l’échanger.` : `Touchez une équipe puis une autre pour les échanger${gen ? ' : le planning garde ses horaires, seules les équipes changent de place' : ''}. Une équipe qui a déjà joué ne bouge plus.`}</p>
-    <div class="dteams">${Object.entries(pools).map(([k, list]) => html`<div class="dteam"><div class="row between"><b>Poule ${k}</b><span class="hint">${plural(list.length, 'équipe')} · niveau ${avg(list)}</span></div><div class="dchips">${list.map((id) => chip(id))}</div></div>`)}</div>
+    <div class="dteams">${Object.entries(pools).map(([k, list]) => html`<div class="dteam"><div class="row between"><b>Poule ${k}</b><span class="hint">${plural(list.length, 'équipe')} · niveau moyen ${avg(list)}</span></div><div class="dchips">${list.map((id) => chip(id))}</div></div>`)}</div>
     ${m2 ? html`<h3 style="margin:.5rem 0 0">Phase 2 : poules de niveau</h3><p class="hint" style="margin:0">Calculées d’après la phase 1, en évitant au maximum les affiches déjà jouées.</p>
       <div class="dteams">${Object.entries(m2).map(([k, list]) => html`<div class="dteam"><b>Poule ${k}</b><div class="dchips">${list.map((id) => id ? chip(id, false) : html`<span class="dchip" style="opacity:.6">à venir</span>`)}</div></div>`)}</div>` : ''}
   </div>`;

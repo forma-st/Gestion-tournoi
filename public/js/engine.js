@@ -147,9 +147,36 @@ export function poolCount(f, n) {
   return 0;
 }
 
-/** Équipes confirmées dans l'ordre des têtes de série (niveau, puis rang). */
+/**
+ * Force d'une équipe sur l'échelle des joueurs (1 débutant … 4 compétition) : la moyenne réelle de ses
+ * joueurs quand on les connaît (équipes tirées au sort ou composées), sinon son niveau déclaré
+ * (1 confirmé, 2 intermédiaire, 3 débutant). Null si rien n'est connu.
+ */
+export function teamStrength(t, x) {
+  if (!x) return null;
+  const byId = new Map((t.players || []).filter((p) => p?.id).map((p) => [p.id, p]));
+  const lv = (x.playerIds || []).map((id) => byId.get(id)).filter(Boolean).map((p) => +p.level || 2);
+  if (lv.length) return lv.reduce((a, b) => a + b, 0) / lv.length;
+  return x.level ? 4.5 - Math.max(1, Math.min(3, +x.level)) : null;
+}
+
+/** Équipes confirmées dans l'ordre des têtes de série (la plus forte d'abord, puis rang). */
 export function seededIds(t) {
-  return t.teams.filter((x) => x.status === 'confirmed').sort((a, b) => (a.level || 9) - (b.level || 9) || (a.seed ?? 999) - (b.seed ?? 999)).map((x) => x.id);
+  const st = (x) => teamStrength(t, x) ?? 0;
+  return t.teams.filter((x) => x.status === 'confirmed').sort((a, b) => st(b) - st(a) || (a.seed ?? 999) - (b.seed ?? 999)).map((x) => x.id);
+}
+
+/**
+ * Poules puis tableau : quand les qualifiés directs ne remplissent pas un tableau complet
+ * (ex. 3 poules, 1er de chaque → 3), on complète avec les meilleurs suivants toutes poules
+ * confondues (le meilleur 2e). Renvoie le nombre de repêchés.
+ */
+export function bestExtra(f, nPools, q) {
+  if (f.fillBest === false || nPools < 2) return 0;
+  const n = nPools * q;
+  let size = 1; while (size < n) size *= 2;
+  const extra = size - n;
+  return extra > 0 && extra < nPools ? extra : 0;
 }
 
 /**
@@ -340,7 +367,9 @@ export function generateMatches(t) {
       const row = letters.map((L) => ({ type: 'pool', pool: L, rank }));
       seeds.push(...(rank % 2 ? row : row.reverse()));
     }
+    const extra = bestExtra(f, letters.filter((L) => pools[L].length > q).length, q);
     const valid = seeds.filter((s) => (pools[s.pool]?.length || 0) >= s.rank);
+    for (let k = 1; k <= extra; k++) valid.push({ type: 'cross', rank: q + 1, nth: k });
     if (valid.length >= 2) {
       matches.push(...(f.finals === 'double'
         ? buildDoubleElim(valid, { bracketId: 'main', name: 'Phase finale', grandFinalReset: !!f.grandFinalReset })
@@ -352,7 +381,9 @@ export function generateMatches(t) {
     for (const [k, [from, to]] of tiers.entries()) {
       const seedsT = [];
       for (let rank = from; rank <= to; rank++) {
-        const row = letters.filter((L) => pools[L].length >= rank).map((L) => ({ type: 'pool', pool: L, rank }));
+        const has = letters.filter((L) => pools[L].length >= rank);
+        // les repêchés (meilleurs q+1-ièmes) jouent le tableau principal : les autres q+1-ièmes, classés, ici
+        const row = rank === q + 1 && extra ? has.slice(extra).map((_, i) => ({ type: 'cross', rank, nth: extra + i + 1 })) : has.map((L) => ({ type: 'pool', pool: L, rank }));
         seedsT.push(...(rank % 2 ? row : row.reverse()));
       }
       if (seedsT.length >= 2) matches.push(...buildSingleElim(seedsT, k === 0
@@ -765,7 +796,7 @@ export function resolve(t, { rawLevels = false } = {}) {
   // Classement transversal (ex. « 2e meilleur 1er de poule ») pour former les poules de niveau
   const cross = {};
   const phase1Done = Object.keys(t.pools || {}).length > 0 && Object.values(poolDone).every(Boolean);
-  if (t.pools2 && phase1Done) {
+  if ((t.pools2 || t.matches.some((m) => m.srcA?.type === 'cross' || m.srcB?.type === 'cross')) && phase1Done) {
     const maxRank = Math.max(...Object.values(standings).map((r) => r.length));
     for (let rank = 1; rank <= maxRank; rank++) {
       const rows = Object.values(standings).map((r) => r[rank - 1]).filter(Boolean).map((r) => ({ ...r, avg: r.played ? r.rankPts / r.played : 0 }));
@@ -924,7 +955,7 @@ export function sourceLabel(t, src) {
   if (src.type === 'pool') return `${src.rank}${src.rank === 1 ? 'er' : 'e'} poule ${src.pool}`;
   if (src.type === 'bye') return 'Exempt';
   if (src.type === 'pool2') return `${src.rank}${src.rank === 1 ? 'er' : 'e'} niveau ${src.pool.slice(1)}`;
-  if (src.type === 'cross') return `${src.nth}${src.nth === 1 ? 'er' : 'e'} meilleur ${src.rank}${src.rank === 1 ? 'er' : 'e'}`;
+  if (src.type === 'cross') return `${src.nth === 1 ? 'Meilleur' : `${src.nth}e meilleur`} ${src.rank}${src.rank === 1 ? 'er' : 'e'}`;
   if (src.type === 'team') return t.teams.find((x) => x.id === src.id)?.name || '?';
   const ref = t.matches.find((m) => m.id === src.ref);
   const lbl = ref ? `${ref.label}${ref.side !== 'GF' && sameLabelCount(t, ref) > 1 ? ' ' + (ref.index + 1) : ''}` : '?';
