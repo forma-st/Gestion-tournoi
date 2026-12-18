@@ -642,7 +642,7 @@ function rotationPanel(ctx) {
   const over = timed && elapsedOf(timed.timer) >= dur * 60000;
   const done = ms.filter((m) => m.status === 'done').length;
   const lateBy = slotLateness(t, slot, clock.now());
-  return html`<div class="card row between dark" style="margin-top:1rem;background:var(--ink);color:#fff;gap:1rem">
+  return html`<div class="card row between dark" style="margin-top:1rem;background:var(--night);color:#fff;gap:1rem">
     <div><div style="opacity:.75" class="small">${slotTitle(t, slot)} · prévue à ${slotTime(t, slot)} · ${plural(ms.length, 'match')}${done ? ` · ${plural(done, 'terminé')}` : ''}</div>
       <div class="small starttime">Début du tournoi : <b>${t.startTime}</b>${t.plannedStart && t.plannedStart !== t.startTime ? html` <span style="opacity:.7">(annoncé ${t.plannedStart})</span>` : ''}${slotDelay(t, slot) ? html` · rotations décalées de ${slotDelay(t, slot) > 0 ? '+' : ''}${slotDelay(t, slot)} min` : ''} <button class="linkbtn small" style="color:var(--ball)" data-act="start-edit">Modifier</button></div>
       ${timed ? html`<div class="num" style="font-size:3rem;line-height:1;color:${over ? 'var(--ball)' : '#fff'}" data-timer="${JSON.stringify(timed.timer)}" data-dur="${dur}">--:--</div>`

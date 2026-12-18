@@ -21,7 +21,7 @@ export function charityCard(t, { donate = true } = {}) {
   const c = t.charity;
   if (!charityShown(t)) return '';
   const x = charityOf(t);
-  return html`<div class="card stack dark" style="background:var(--ink);color:#fff">
+  return html`<div class="card stack dark" style="background:var(--night);color:#fff">
     <h3 style="color:var(--ball);margin:0">${c.label || 'Cagnotte solidaire'}</h3>
     <div class="num" style="font-size:2.6rem;line-height:1">${euros(x.total)} ${x.goal ? html`<span style="font-size:1.1rem;opacity:.7">sur ${euros(x.goal)}</span>` : ''}</div>
     ${x.goal ? html`<div class="places"><i style="width:${x.pct}%"></i></div>` : ''}
@@ -647,7 +647,7 @@ export async function carteView(ctx) {
   return {
     title: `Carte buvette ${code}`,
     html: html`<main class="sheet" style="max-width:460px"><h1 class="sr">Carte buvette · ${t.name}</h1>
-      ${err ? html`<div class="empty">${err}</div>` : html`<div class="card stack dark" style="background:var(--ink);color:#fff;text-align:center">
+      ${err ? html`<div class="empty">${err}</div>` : html`<div class="card stack dark" style="background:var(--night);color:#fff;text-align:center">
         <span class="small" style="opacity:.8">${t.name} · carte buvette${c.name ? ` de ${c.name}` : ''}</span>
         <div class="num" style="font-size:5rem;line-height:1;color:var(--ball)">${c.balance}</div><b>points</b>
         <div class="qr" style="width:210px;margin:0 auto;background:#fff;padding:8px;border-radius:12px">${qrSvg(`${store.baseUrl()}#/carte/${t.id}/${code}?k=${key}`)}</div>
