@@ -40,6 +40,25 @@ const VIEWS = {
   rotations: ['bar', 'rotationsView'],
   carte: ['bar', 'carteView'],
   don: ['charity', 'donView'],
+  'ecran-buvette': ['barscreen', 'view'],
+};
+/**
+ * Canaux suivis par chaque écran public : il ne se redessine que si l'un d'eux change.
+ * « lazy » : changements regroupés (au plus un redessin toutes les 30 s), ex. la cagnotte qui compte la buvette.
+ * Écrans absents de la liste (organisation, caisse) : ils suivent tout.
+ */
+const FOLLOW = {
+  t: { channels: ['core', 'promo', 'photos', 'fun'], lazy: ['bar'] },
+  live: { channels: ['core', 'promo', 'photos', 'fun'], lazy: ['bar'] },
+  court: { channels: ['core'] },
+  match: { channels: ['core'] },
+  p: { channels: ['core'] },
+  promo: { channels: ['core'] },
+  inscription: { channels: ['core'] },
+  accueil: { channels: ['core'] },
+  rotations: { channels: ['core'] },
+  don: { channels: ['core'], lazy: ['bar'] },
+  carte: { channels: ['core', 'bar'] },
 };
 const modules = {};
 const loadModule = (file) => (modules[file] ??= import(`./views/${file}.js`).catch((e) => { delete modules[file]; throw e; }));
@@ -130,7 +149,8 @@ async function paint(fn, ctx, soft, seq) {
   el.innerHTML = toStr(out.html);
   root.replaceChildren(el);
   out.mount?.(el);
-  current = { view: fn, cleanup: () => out.cleanup?.(), keep: out.keep };
+  const follow = FOLLOW[ctx.route?.name] || {};
+  current = { view: fn, cleanup: () => out.cleanup?.(), keep: out.keep, channels: out.channels || follow.channels, lazy: out.lazy || follow.lazy };
   if (soft) window.scrollTo(0, scrollY); else window.scrollTo(0, 0);
   // La page est redessinée à chaque point marqué : le clavier (et le lecteur d'écran) reste sur le même bouton
   if (focus) { try { el.querySelector(focus)?.focus({ preventScroll: true }); } catch { /* sélecteur invalide */ } }
@@ -152,8 +172,22 @@ store.subscribe((msg) => {
   const r = parseRoute();
   if (msg.type === 'net') return refreshNet();
   if (msg.type === 'announce') return;
-  if (!msg.id || r.params[0] === msg.id || r.name === 'home') scheduleSoft();
+  if (!(!msg.id || r.params[0] === msg.id || r.name === 'home')) return;
+  // L'écran affiché ne suit que certains canaux (ex. le grand écran ignore les ventes de la buvette) :
+  // une mise à jour qui ne le concerne pas ne le redessine pas. « lazy » : regroupé, au plus toutes les 30 s.
+  const want = current?.channels, lazy = current?.lazy || [];
+  if (msg.ch && want) {
+    if (msg.ch.some((c) => want.includes(c))) return scheduleSoft();
+    if (msg.ch.some((c) => lazy.includes(c))) return scheduleLazy();
+    return;
+  }
+  scheduleSoft();
 });
+let lazyTimer = null;
+function scheduleLazy() {
+  if (lazyTimer) return;
+  lazyTimer = setTimeout(() => { lazyTimer = null; scheduleSoft(); }, 30000);
+}
 addEventListener('hashchange', () => render());
 loadModule('components').then((m) => m.rearmSoundOnGesture()).catch(() => {});
 // Pas de code JavaScript dans les attributs HTML (interdit par la politique de sécurité de la page) :

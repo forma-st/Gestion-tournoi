@@ -24,6 +24,13 @@ const LS = {
 /** Refus passager du serveur (trop de requêtes, serveur surchargé) : on garde l'envoi pour le renvoyer, sans rien perdre. */
 const retryable = (e) => !e.status || e.status === 429 || e.status >= 500;
 
+/** Canaux dont la révision a changé ; undefined (= tout) si on ne peut pas le savoir (ancien serveur, premier passage). */
+function changedCh(before, after) {
+  if (!before || !after) return undefined;
+  const ch = Object.keys(after).filter((k) => after[k] !== before[k]);
+  return ch.length ? ch : undefined;
+}
+
 const listeners = new Set();
 const emit = (msg) => listeners.forEach((f) => f(msg));
 
@@ -42,6 +49,7 @@ export const store = {
   hosted: false,
   watching: null,
   lastVer: {},
+  lastRev: {}, // révisions par canal (core, bar…) : on sait ce qui a changé sans relire le tournoi
 
   async ping() {
     try {
@@ -79,11 +87,14 @@ export const store = {
       try {
         const r = await fetch(`api/t/${encodeURIComponent(id)}/v`, { cache: 'no-store' });
         if (!r.ok) return;
-        const { version } = await r.json();
+        const { version, rev } = await r.json();
         if (!this.online) { this.online = true; emit({ type: 'net' }); this.flush(); }
         this.lastOk = Date.now();
-        if (this.lastVer[id] != null && version != null && version !== this.lastVer[id]) { this.lastVer[id] = version; emit({ type: 'update', id }); }
-        else if (version != null) this.lastVer[id] = version;
+        if (this.lastVer[id] != null && version != null && version !== this.lastVer[id]) {
+          this.lastVer[id] = version;
+          emit({ type: 'update', id, ch: changedCh(this.lastRev[id], rev) });
+        } else if (version != null) this.lastVer[id] = version;
+        if (rev) this.lastRev[id] = rev;
       } catch { if (this.online) { this.online = false; emit({ type: 'net' }); } }
     }, every);
   },
@@ -166,7 +177,7 @@ export const store = {
         const viewer = !this.realtime && ver != null && !this.pin(id) && !LS.get('rot:adminKey', '');
         const t = await this.api(viewer ? `t/${id}/pub/${ver}` : `t/${id}`, {}, viewer ? undefined : id);
         LS.set(`rot:cache:${id}`, t);
-        this.lastVer[id] = t.version;
+        this.lastVer[id] = t.version; if (t.rev) this.lastRev[id] = t.rev;
         return raw ? t : this.applyOutbox(t);
       } catch (e) {
         if (e.status === 404) return null;

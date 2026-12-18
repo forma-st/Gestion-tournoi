@@ -40,6 +40,8 @@ export function fileStorage(dir) {
       return t;
     },
     async version(id) { return (await store.get(id))?.version ?? null; },
+    /** Version et révisions par canal (core, bar…) : de quoi savoir QUOI a changé, sans relire le tournoi. */
+    async stamp(id) { const t = await store.get(id); return { version: t?.version ?? null, rev: t?.rev || {} }; },
     async put(t, prev) {
       const cur = cache.get(t.id);
       if (cur && cur !== t && (cur.version || 0) !== prev) return false;
@@ -103,6 +105,7 @@ if v == ARGV[1] then
   redis.call('SET', KEYS[1], ARGV[2])
   redis.call('SET', KEYS[2], ARGV[3])
   redis.call('SADD', KEYS[3], ARGV[4])
+  redis.call('SET', KEYS[4], ARGV[5])
   return 1
 end
 return 0`;
@@ -133,12 +136,18 @@ export function redisStorage({ url, token, prefix = 'rotation:' }) {
   }
   const kDoc = (id) => `${prefix}t:${safeId(id)}`;
   const kVer = (id) => `${prefix}v:${safeId(id)}`;
+  const kRev = (id) => `${prefix}r:${safeId(id)}`; // révisions par canal, lues avec la version
   const kSet = `${prefix}tournaments`;
   return {
     kind: 'redis',
     async get(id) { const s = await cmd('GET', kDoc(id)); return s ? JSON.parse(s) : null; },
     async version(id) { const v = await cmd('GET', kVer(id)); return v == null ? null : +v; },
-    async put(t, prev) { return (await cmd('EVAL', CAS, '3', kDoc(t.id), kVer(t.id), kSet, String(prev || 0), JSON.stringify(t), String(t.version), safeId(t.id))) === 1; },
+    async stamp(id) {
+      const [v, r] = (await cmd('MGET', kVer(id), kRev(id))) || [];
+      let rev = {}; try { rev = r ? JSON.parse(r) : {}; } catch { /* ancienne clé : on relira tout */ }
+      return { version: v == null ? null : +v, rev };
+    },
+    async put(t, prev) { return (await cmd('EVAL', CAS, '4', kDoc(t.id), kVer(t.id), kSet, kRev(t.id), String(prev || 0), JSON.stringify(t), String(t.version), safeId(t.id), JSON.stringify(t.rev || {}))) === 1; },
     async list() {
       const ids = (await cmd('SMEMBERS', kSet)) || [];
       if (!ids.length) return [];
@@ -149,7 +158,7 @@ export function redisStorage({ url, token, prefix = 'rotation:' }) {
     async remove(id) {
       const doc = await cmd('GET', kDoc(id));
       if (doc) await cmd('SET', `${prefix}corbeille:${safeId(id)}:${stamp()}`, doc, 'EX', String(30 * 86400));
-      await cmd('DEL', kDoc(id), kVer(id)); await cmd('SREM', kSet, safeId(id));
+      await cmd('DEL', kDoc(id), kVer(id), kRev(id)); await cmd('SREM', kSet, safeId(id));
     },
     async adminFail(id, value) { return +(await cmd('EVAL', FAIL, '1', `${prefix}af:${safeId(id)}`, String(value).slice(0, 64), '3600', String(FAILS_CAP))) || 0; },
     async adminFailCount(id) { return +(await cmd('SCARD', `${prefix}af:${safeId(id)}`)) || 0; },

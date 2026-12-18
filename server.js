@@ -89,15 +89,39 @@ export function mergeSets(cur, base, mine) {
   return out;
 }
 
+/**
+ * Modification par l'organisateur : quels canaux ont vraiment changé ? Ce que voient les joueurs et les
+ * grands écrans (core), la buvette (bar), les animations (promo) ; sinon seulement l'organisation (admin).
+ */
+export function changedChannels(a, b) {
+  const pub = (x) => { const v = publicView(x); for (const k of ['version', 'rev', 'updatedAt', 'buvette', 'promo', 'photos', 'fun']) delete v[k]; if (v._charity && !a.charity?.includeBuvette && !b.charity?.includeBuvette) delete v._charity.bar; return JSON.stringify(v); };
+  const pick = (x, keys) => JSON.stringify(keys.map((k) => x[k] ?? null));
+  const out = [];
+  if (pub(a) !== pub(b)) out.push('core');
+  if (pick(a, ['buvette', 'sales', 'cards', 'barCard']) !== pick(b, ['buvette', 'sales', 'cards', 'barCard'])) out.push('bar');
+  for (const k of ['promo', 'photos', 'fun']) if (JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)) out.push(k);
+  return out.length ? out : ['admin'];
+}
+
 /** Conflit d'écriture (deux appareils en même temps) : la requête est rejouée sur la version à jour. */
 class Conflict extends Error {}
 
-async function save(t) {
-  const prev = t.version || 0;
+/**
+ * Canaux : chaque enregistrement dit CE QUI a changé. Les écrans ne se rechargent que pour ce qu'ils montrent :
+ * une vente à la buvette (bar) ou un message à l'organisation (admin) ne fait pas recharger les grands écrans
+ * ni les feuilles de match, qui suivent le tournoi lui-même (core).
+ */
+export const CHANNELS = ['core', 'bar', 'promo', 'admin', 'photos', 'fun'];
+async function save(t, ch = 'core') {
+  const chs = [].concat(ch).filter((c) => CHANNELS.includes(c));
+  if (!chs.length) chs.push('core');
+  const prev = t.version || 0, prevRev = t.rev;
   t.version = prev + 1;
+  t.rev = { ...(t.rev || {}) };
+  for (const c of chs) t.rev[c] = (t.rev[c] || 0) + 1;
   t.updatedAt = new Date().toISOString();
-  if (!(await storage.put(t, prev))) { t.version = prev; throw new Conflict('Conflit d’écriture'); }
-  broadcast({ type: 'update', id: t.id, version: t.version });
+  if (!(await storage.put(t, prev))) { t.version = prev; t.rev = prevRev; throw new Conflict('Conflit d’écriture'); }
+  broadcast({ type: 'update', id: t.id, version: t.version, ch: chs });
   return t;
 }
 
@@ -434,7 +458,7 @@ async function api(req, res, url) {
   if (parts[0] !== 't' || !parts[1] || !/^[a-z0-9_-]{1,64}$/i.test(parts[1])) return send(res, 404, { error: 'Introuvable' });
   // Version seule : les pages hébergées sur Vercel la consultent toutes les quelques secondes
   // Sur Vercel, le CDN sert la même réponse à tous les téléphones pendant 2 s : une requête réelle au lieu d'une par téléphone
-  if (parts[2] === 'v' && method === 'GET') return send(res, 200, { version: await storage.version(parts[1]) }, IS_VERCEL ? { 'vercel-cdn-cache-control': 'max-age=2' } : {});
+  if (parts[2] === 'v' && method === 'GET') return send(res, 200, storage.stamp ? await storage.stamp(parts[1]) : { version: await storage.version(parts[1]) }, IS_VERCEL ? { 'vercel-cdn-cache-control': 'max-age=2' } : {});
   let t = await load(parts[1]);
   if (!t) return send(res, 404, { error: 'Tournoi introuvable' });
   // Ancien tournoi avec logos ou son intégrés : on les range à part une fois pour toutes
@@ -473,7 +497,7 @@ async function api(req, res, url) {
     if (bad) return send(res, 400, { error: bad });
     dedupePins(next);
     await extractMedia(next);
-    return send(res, 200, await save(next));
+    return send(res, 200, await save(next, changedChannels(t, next)));
   }
 
   if (!action && method === 'DELETE') {
@@ -510,7 +534,7 @@ async function api(req, res, url) {
     t.messages.push({ id: crypto.randomBytes(4).toString('hex'), from: str(b.from, 60) || 'Anonyme', text, at: new Date().toISOString(), read: false });
     t.messages = t.messages.slice(-200);
     if (!Array.isArray(t.messages)) t.messages = [];
-    await save(t);
+    await save(t, 'admin');
     return send(res, 201, { ok: true });
   }
 
@@ -524,7 +548,7 @@ async function api(req, res, url) {
     t.charity.donations ??= [];
     if (t.charity.donations.filter((d) => !d.validated).length >= 500) return send(res, 429, { error: 'Trop de dons en attente de validation : signalez-le à l’organisation' });
     t.charity.donations.push({ id: crypto.randomBytes(4).toString('hex'), name: str(b.name, 60) || 'Anonyme', anonymous: !!b.anonymous, amount, message: str(b.message, 140), method: ['online', 'cash', 'card', 'lydia'].includes(b.method) ? b.method : 'online', at: new Date().toISOString(), validated: false });
-    await save(t);
+    await save(t, 'admin');
     return send(res, 201, { ok: true });
   }
 
@@ -576,9 +600,9 @@ async function api(req, res, url) {
     const b = await readBody(req, 10000);
     if (!barOk(req, b)) return send(res, 403, { error: 'Code buvette incorrect' });
     try {
-      if (b.op === 'issue') { const c = issueCard(t, { code: b.code, price: b.price, points: b.points, method: b.method, name: str(b.name, 40), sid: str(b.sid, 40), at: isoAt(b.at), by: str(b.by, 40) }); await save(t); return send(res, 201, { code: c.code, key: c.key, name: c.name, balance: c.balance }); }
+      if (b.op === 'issue') { const c = issueCard(t, { code: b.code, price: b.price, points: b.points, method: b.method, name: str(b.name, 40), sid: str(b.sid, 40), at: isoAt(b.at), by: str(b.by, 40) }); await save(t, 'bar'); return send(res, 201, { code: c.code, key: c.key, name: c.name, balance: c.balance }); }
       if (b.op === 'lookup') { const c = findCard(t, b.code); return c ? send(res, 200, { code: c.code, key: c.key, name: c.name, balance: c.balance }) : send(res, 404, { error: 'Carte inconnue : vérifiez le code' }); }
-      if (b.op === 'blank') { if (!isAdmin(req, t)) return send(res, 403, { error: 'Réservé à l’organisation' }); blankCards(t, Math.min(200, +b.n || 30)); await save(t); return send(res, 201, { ok: true }); }
+      if (b.op === 'blank') { if (!isAdmin(req, t)) return send(res, 403, { error: 'Réservé à l’organisation' }); blankCards(t, Math.min(200, +b.n || 30)); await save(t, 'bar'); return send(res, 201, { ok: true }); }
     } catch (e) { return send(res, e.code || 400, { error: e.message }); }
     return send(res, 400, { error: 'Opération inconnue' });
   }
@@ -589,17 +613,17 @@ async function api(req, res, url) {
     if (!barOk(req, b)) return send(res, 403, { error: 'Code buvette incorrect' });
     if (b.fix) {
       try { changeSaleMethod(t, str(b.fix, 40), str(b.method, 12), str(b.by, 40)); } catch (e) { return send(res, e.code || 400, { error: e.message }); }
-      await save(t); return send(res, 200, { ok: true });
+      await save(t, 'bar'); return send(res, 200, { ok: true });
     }
     if (b.method === 'points') {
       try {
         const r = cardSale(t, { code: b.card, items: b.items, sid: str(b.sid, 40), at: isoAt(b.at), by: str(b.by, 40) });
-        if (!r.duplicate) await save(t);
+        if (!r.duplicate) await save(t, 'bar');
         return send(res, 201, { ok: true, pts: r.pts, balance: r.card.balance, name: r.card.name, code: r.card.code });
       } catch (e) { return send(res, e.code || 400, { error: e.message, balance: e.balance }); }
     }
     t.sales ??= [];
-    if (b.cancel) { cancelSale(t, b.cancel); await save(t); return send(res, 200, { ok: true }); }
+    if (b.cancel) { cancelSale(t, b.cancel); await save(t, 'bar'); return send(res, 200, { ok: true }); }
     const sid = str(b.sid, 40) || crypto.randomBytes(6).toString('hex');
     if (t.sales.some((x) => x.id === sid)) return send(res, 200, { ok: true, duplicate: true });
     const items = (Array.isArray(b.items) ? b.items : []).slice(0, 50).map((it) => {
@@ -615,7 +639,7 @@ async function api(req, res, url) {
     if (items.length !== Math.min(50, b.items.length)) return send(res, 422, { error: 'Un article de cette vente n’est plus à la carte : vente non enregistrée' });
     const total = Math.round(items.reduce((a, i) => a + i.qty * i.price, 0) * 100) / 100;
     t.sales.push({ id: sid, at: isoAt(b.at), items, total, method: ['cash', 'card', 'lydia', 'check', 'free'].includes(b.method) ? b.method : 'cash', by: str(b.by, 40) });
-    await save(t);
+    await save(t, 'bar');
     return send(res, 201, { ok: true, total });
   }
 

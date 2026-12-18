@@ -1366,3 +1366,47 @@ dialog::backdrop { background: rgba(10, 12, 28, .38); -webkit-backdrop-filter: b
 
 /* Malus de départ par set (équipe sans fille) sur la feuille de match */
 .sheet .nm .malus{display:inline-block;font-size:.7em;font-weight:700;padding:.1em .5em;border-radius:999px;background:var(--loss-bg,#fde2e2);color:var(--loss,#b42318);vertical-align:middle;white-space:nowrap}
+
+/* Onglet Modules */
+.modgrid{display:grid;gap:.75rem;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.modcard{padding:1rem;border-left:5px solid var(--line)}
+.modcard.on{border-left-color:var(--win)}
+.modcard.soon{opacity:.72}
+.modcard h4{font-size:1.05rem}
+.modscreens{margin:.6rem 0 0;padding-left:1.1rem;font-size:.92rem}
+.modscreens li{margin:.2rem 0}
+
+/* Écran de la buvette (module Buvette) : la carte en grand, lisible de loin */
+body.barscreen .tvwrap { grid-template-rows: auto auto 1fr; }
+.bs-sub { font-size: 2.2vh; opacity: .7; }
+.bs-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(24vw, 30vw); gap: 2vw; min-height: 0; }
+.bs-menu { columns: 2; column-gap: 3vw; min-height: 0; overflow: hidden; }
+.bs-cat { break-inside: avoid; margin: 0 0 2.4vh; }
+.bs-cat h2 { margin: 0 0 1vh; font-size: 3.2vh; color: var(--c); border-bottom: .4vh solid var(--c); padding-bottom: .4vh; }
+.bs-cat ul { list-style: none; margin: 0; padding: 0; }
+.bs-cat li { display: flex; align-items: baseline; gap: 1vw; font-size: 3vh; padding: .6vh 0; }
+.bs-cat li.out { opacity: .45; }
+.bs-cat li.out .bs-name { text-decoration: line-through; }
+.bs-dots { flex: 1; border-bottom: .25vh dotted rgba(255, 255, 255, .3); transform: translateY(-.6vh); }
+.bs-price { font-family: var(--display); font-weight: 800; color: var(--ball); font-size: 3.4vh; }
+.bs-pts { font-size: 2.1vh; opacity: .75; min-width: 6vw; text-align: right; }
+.bs-out { font-weight: 700; font-size: 2.2vh; text-transform: none; }
+.bs-empty { font-size: 3vh; opacity: .7; }
+.bs-side { display: flex; flex-direction: column; gap: 2vh; min-height: 0; }
+.bs-card { background: rgba(255, 255, 255, .07); border-radius: 1.4vh; padding: 2vh 1.6vw; font-size: 2.3vh; }
+.bs-card h2 { margin: 0 0 .8vh; font-size: 3vh; }
+.bs-card p { margin: 0 0 .8vh; }
+.bs-card ul { margin: 0; padding-left: 1.2em; }
+.bs-qr { margin-top: auto; display: flex; gap: 1.2vw; align-items: center; background: #fff; color: var(--ink); border-radius: 1.4vh; padding: 1.4vh 1.2vw; font-size: 2.2vh; }
+.bs-qr .qr { width: 17vh; flex: none; }
+.bs-qr p { margin: 0; }
+@media (max-aspect-ratio: 1/1) { .bs-main { grid-template-columns: minmax(0, 1fr); } .bs-menu { columns: 1; } }
+
+/* Bandeaux des modules (happy hour, vente flash) au-dessus des écrans publics */
+.ovbar { display: flex; gap: 1vw; flex-wrap: wrap; }
+.ov { flex: 1; display: flex; align-items: center; gap: 1.4vw; padding: 1.4vh 1.6vw; border-radius: 1.4vh; font-size: 2.8vh; background: var(--ball); color: var(--night); animation: ovin .6s ease-out both; }
+.ov b { font-family: var(--display); font-size: 3.6vh; }
+.ov-flash { background: #FFD23F; }
+.ov-left { margin-left: auto; font-family: var(--display); font-weight: 800; font-size: 4vh; font-variant-numeric: tabular-nums; }
+@keyframes ovin { from { transform: translateY(-1.5vh); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ov { animation: none; } }

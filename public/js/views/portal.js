@@ -6,12 +6,14 @@ import { playedSports } from '../rules.js';
 import { charityCard, charityShown, declareDonation } from './charity.js';
 import { tournamentRules, appSteps } from '../rules.js';
 import { sportIcon, ruleIcon } from '../icons.js';
+import { moduleOn } from '../modules/index.js';
 
 const TABS = [['matchs', 'Matchs', 'list'], ['classement', 'Classement', 'trophy'], ['infos', 'Infos', 'info'], ['buvette', 'Buvette', 'cup']];
 
 export async function view(ctx) {
   const { t } = ctx;
-  const tab = ctx.route.params[1] || 'matchs';
+  const tabs = TABS.filter(([k]) => k !== 'buvette' || moduleOn(t, 'buvette'));
+  const tab = tabs.some(([k]) => k === ctx.route.params[1]) ? ctx.route.params[1] : 'matchs';
   const role = store.role(t.id); // {role:'team'|'volunteer'|'fan', teamId, pin}
   const me = role?.teamId || null;
   const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t) }) : tab === 'infos' ? infos(ctx, role) : tab === 'buvette' ? buvette(ctx) : matches(ctx, role);
@@ -28,7 +30,7 @@ export async function view(ctx) {
       </header>
       ${t.archived ? html`<p class="pill" style="margin:12px 16px 0">Tournoi terminé : résultats archivés</p>` : ''}
       <main class="pbody">${body}</main>
-      <nav class="bottomnav" aria-label="Portail">${TABS.map(([k, l, ic]) => html`<a href="#/t/${t.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${icon(ic)}${l}</a>`)}</nav>
+      <nav class="bottomnav" aria-label="Portail">${tabs.map(([k, l, ic]) => html`<a href="#/t/${t.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${icon(ic)}${l}</a>`)}</nav>
     </div>`,
     mount(root) {
       const stop = startTimers(root);

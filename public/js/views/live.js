@@ -10,6 +10,8 @@ import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } fro
 import { sportIcon, ruleIcon } from '../icons.js';
 import { meterBar, tracker, reveal } from '../charts.js';
 import { filRougeOn } from '../money.js';
+import { moduleScenes } from '../modules/scenes.js';
+import { overlayBar, tickOverlays } from './overlays.js';
 
 let panelIdx = 0;
 let welcomeIdx = 0;
@@ -37,7 +39,7 @@ export async function view(ctx) {
   const fsLive = fsMatches.some((m) => m.status === 'live' || m.status === 'done');
   const used = new Set(fsMatches.map((m) => m.courtId));
   const courts = only ? t.courts.filter((c) => c.id === only) : fs != null && used.size ? t.courts.filter((c) => c.active !== false && used.has(c.id)) : courtsInPlay(ctx);
-  const panels = buildPanels(ctx);
+  const panels = buildPanels(ctx, await moduleScenes(ctx));
   const p = panels[panelIdx % panels.length];
   const ch = charityShown(t) ? charityOf(t) : null;
   const last = t.matches.filter((m) => m.status === 'done' && m.finishedAt).sort((a, b) => b.finishedAt.localeCompare(a.finishedAt)).slice(0, 4);
@@ -62,7 +64,7 @@ export async function view(ctx) {
           <div class="tvcourts">${courts.map((c) => courtTile(ctx, c, { big: true, slot: only ? null : fs, qr: c.token || t.openScoring ? qrSvg(`${store.baseUrl()}#/court/${t.id}/${c.id}${c.token ? `?k=${c.token}` : ''}`) : '' }))}</div>
           ${only ? '' : nextBand(ctx, fs, fsLive)}
         </section>
-        ${only ? '' : html`<section class="tvside fade-in" aria-live="polite"><h2>${p.title}</h2><div style="flex:1;min-height:0;overflow:hidden">${p.body}</div>
+        ${only ? '' : html`<section class="tvside fade-in" aria-live="polite">${overlayBar(t)}<h2>${p.title}</h2><div style="flex:1;min-height:0;overflow:hidden">${p.body}</div>
           <div class="row" style="gap:1.6vw;margin-top:1.2vh;align-items:center;flex-wrap:nowrap;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1.2vh 1.2vw"><div style="width:19vh;flex:none">${qrSvg(portal)}</div><div style="font-size:2.3vh;line-height:1.3;flex:1;min-width:0"><b style="font-size:2.8vh;font-family:var(--display)">Vos matchs sur votre téléphone</b><br>Scannez, puis « Je suis une équipe »</div></div></section>`}
       </div>
       <footer class="tvticker">${annFresh ? html`<b class="tvann">Annonce</b><span>${ann.text}</span>`
@@ -72,6 +74,7 @@ export async function view(ctx) {
     </div>`,
     mount(root) {
       flagFreshCourts(root, t.id);
+      const stopOv = tickOverlays(root, () => ctx.repaint());
       reveal($('.tvside', root), `tv:${t.id}:${panelIdx}`);
       const stopTimers = startTimers(root);
       const stopHorn = watchHorn(t);
@@ -91,7 +94,7 @@ export async function view(ctx) {
       keepRotating(ctx, 'tv', 12000, () => { panelIdx++; });
       // Sans serveur (mode autonome), on relit régulièrement le stockage local
       const poll = store.mode === 'local' ? setInterval(() => ctx.rerender(), 5000) : null;
-      this.cleanup = () => { stopTimers(); stopHorn(); clearInterval(h); clearInterval(poll); };
+      this.cleanup = () => { stopTimers(); stopHorn(); clearInterval(h); clearInterval(poll); stopOv(); };
       root.addEventListener('dblclick', () => { unlock(); document.documentElement.requestFullscreen?.().catch(() => {}); });
     },
   };
@@ -277,7 +280,8 @@ function tvTracker(t, fs) {
   }), { label: 'Rotations du tournoi' })}</span>`;
 }
 
-function buildPanels(ctx) {
+/** Scènes du panneau latéral : celles du noyau (prochains matchs, classements, phases finales…) puis celles des modules actifs. */
+function buildPanels(ctx, extra = []) {
   const { t, resolved, standings } = ctx;
   const out = [];
   const secret = rankingSuspense(t).hidden;
@@ -320,6 +324,7 @@ function buildPanels(ctx) {
       <div class="row" style="gap:1.2vw;margin:1.2vh 0;align-items:center;flex-wrap:nowrap;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1vh 1vw"><div style="width:13vh;flex:none">${qrSvg(`${store.baseUrl()}#/don/${t.id}`)}</div><div style="font-size:2.2vh;flex:1;min-width:0"><b style="font-family:var(--display);font-size:2.8vh">Scannez pour donner</b><br>Paiement au club, qui reverse au ${t.charity.label || 'profit de la cause'}</div></div>
       <div class="tvdon">${ch.feed.slice(0, ch.goal || miles.length ? 3 : 5).map((d) => html`<div><span>${d.name}${d.message ? html` <i style="opacity:.7">« ${d.message} »</i>` : ''}</span><b>${euros(d.amount)}</b></div>`)}</div>` });
   }
+  out.push(...extra);
   const steps = appSteps(t);
   out.push({ title: 'Comment ça marche ?', body: html`<ol class="wsteps" style="font-size:2.1vh">${steps.map((s) => html`<li><b>${s.title}</b><span>${s.text}</span></li>`)}</ol>` });
   if (!upPanel && !out.length) out.push({ title: 'Bienvenue', body: html`<p style="font-size:2.4vh">Le tournoi commence à ${t.startTime}.</p>` });

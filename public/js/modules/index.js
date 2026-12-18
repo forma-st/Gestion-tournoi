@@ -1,0 +1,101 @@
+// Registre des modules optionnels. Le noyau (moteur du tournoi, feuilles de match, grand écran des terrains)
+// ne dépend d'aucun module : chaque module s'active pour un tournoi, et un module éteint ne charge rien.
+// Ce fichier reste petit et sans dépendance : il est lu par l'administration, le grand écran et le portail.
+//
+// Champs d'un module :
+//   id, label, group, desc     présentation dans l'onglet Modules
+//   ready                      false : prévu, pas encore disponible (affiché « Bientôt »)
+//   needs                      service extérieur à configurer avant de l'utiliser (texte)
+//   requires                   autres modules nécessaires
+//   tabs                       onglets d'administration qu'il ajoute
+//   screens(t)                 écrans qu'il propose (lien, titre, à quoi il sert)
+//   get(t) / set(d, on)        quand l'état est déjà rangé ailleurs dans le tournoi (cagnotte)
+//   defaultOn(t)               état par défaut d'un tournoi qui n'a jamais réglé ce module
+//   channel                    canal de données (voir server.js, CHANNELS)
+
+export const MODULES = [
+  {
+    id: 'buvette', label: 'Buvette', group: 'Soirée', ready: true, tabs: ['buvette'], channel: 'bar',
+    desc: 'Caisse sur tablette ou ordinateur, carte et prix, cartes à points, stock.',
+    defaultOn: () => true,
+    screens: (t) => [
+      { href: `#/caisse/${t.id}`, label: 'Caisse', hint: 'Tablette ou ordinateur du bénévole (code buvette)' },
+      { href: `#/ecran-buvette/${t.id}`, label: 'Écran de la buvette', hint: 'Deuxième écran tourné vers le public : la carte, les prix, les offres' },
+    ],
+  },
+  {
+    id: 'animbar', label: 'Buvette animée', group: 'Soirée', ready: false, requires: ['buvette'], channel: 'promo',
+    desc: 'Happy hour lancée depuis la caisse avec compte à rebours sur les écrans, happy hour automatique pendant les temps creux, ventes flash, tournée offerte, « le perdant paie sa tournée », précommande depuis le téléphone.',
+  },
+  {
+    id: 'cagnotte', label: 'Cagnotte solidaire', group: 'Soirée', ready: true, tabs: ['cagnotte'],
+    desc: 'Dons, objectif et paliers, points marqués transformés en euros, QR pour donner.',
+    get: (t) => !!t.charity?.enabled,
+    set: (d, on) => { d.charity ??= {}; d.charity.enabled = on; },
+    screens: (t) => [{ href: `#/don/${t.id}`, label: 'Page de don', hint: 'Ouverte par le QR de la cagnotte' }],
+  },
+  {
+    id: 'photos', label: 'Mur photo', group: 'Ambiance', ready: false, channel: 'photos',
+    needs: 'Un espace de stockage des photos (Vercel Blob ou Cloudflare R2)',
+    desc: 'QR « Partage ta photo », modération, polaroïds sur le grand écran entre deux rotations, photo d’équipe au pointage, défis photo, album exporté pour le site du club.',
+  },
+  {
+    id: 'fun', label: 'Animations', group: 'Ambiance', ready: false, channel: 'fun',
+    desc: 'Pronostics, applaudimètre, quiz entre les rotations, mur de messages des supporters, présentation des équipes façon stade, musiques d’entrée, récompenses spéciales, mode carnaval.',
+  },
+  {
+    id: 'soiree', label: 'Ma soirée', group: 'Joueurs', ready: false,
+    desc: 'Sur le téléphone de chaque joueur : prochain match, photos, statistiques, badges, bourse aux coéquipiers.',
+  },
+  {
+    id: 'notif', label: 'Notifications', group: 'Joueurs', ready: false,
+    needs: 'Fonctionne sur Android ; sur iPhone, l’application doit être ajoutée à l’écran d’accueil',
+    desc: '« Votre match commence dans 5 minutes, terrain 2. »',
+  },
+  {
+    id: 'signup', label: 'Inscriptions avancées et paiement', group: 'Avant le tournoi', ready: false,
+    needs: 'Un compte HelloAsso de l’association',
+    desc: 'Place bloquée 48 h en attendant le paiement, liste d’attente avec rang et priorités, paiement en ligne marqué automatiquement.',
+  },
+  {
+    id: 'mail', label: 'Mails automatiques', group: 'Avant le tournoi', ready: false,
+    needs: 'Un service d’envoi de mails (Brevo ou Resend) et le domaine du club',
+    desc: 'Confirmation avec l’explication de la formule, rappels à J-15, J-7 et J-2, relance des non-payés, remerciements et album après la soirée.',
+  },
+  {
+    id: 'partners', label: 'Partenaires et tombola', group: 'Financement', ready: false,
+    desc: 'Sponsors animés sur le grand écran, tombola numérique avec tirage en direct, bilan pour le bureau.',
+  },
+  {
+    id: 'diffusion', label: 'Diffusion et rétrospective', group: 'Ambiance', ready: false,
+    desc: 'Lien vers le direct (YouTube ou Facebook) avec le score en surimpression, commentaires automatiques, diaporama de fin de soirée.',
+  },
+];
+
+const BY_ID = Object.fromEntries(MODULES.map((m) => [m.id, m]));
+export const moduleDef = (id) => BY_ID[id];
+
+/** Le module est-il actif pour ce tournoi ? Un module « Bientôt » est toujours éteint. */
+export function moduleOn(t, id) {
+  const m = BY_ID[id];
+  if (!m || !m.ready || !t) return false;
+  if ((m.requires || []).some((r) => !moduleOn(t, r))) return false;
+  if (m.get) return m.get(t);
+  const s = t.modules?.[id];
+  if (typeof s?.on === 'boolean') return s.on;
+  return !!m.defaultOn?.(t);
+}
+
+/** Allume ou éteint un module dans un brouillon de tournoi (à appeler dans store.mutate). */
+export function setModule(d, id, on) {
+  const m = BY_ID[id];
+  if (!m || !m.ready) return;
+  if (m.set) return m.set(d, !!on);
+  d.modules ??= {};
+  d.modules[id] = { ...(d.modules[id] || {}), on: !!on };
+}
+
+/** Onglets d'administration masqués parce que leur module est éteint. */
+export function hiddenTabs(t) {
+  return new Set(MODULES.filter((m) => m.tabs && !moduleOn(t, m.id)).flatMap((m) => m.tabs));
+}

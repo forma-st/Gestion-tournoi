@@ -15,6 +15,7 @@ import { GAME_RULES, gameRulesFor, playedSports } from '../rules.js';
 import { LEVELS, applyTeams, suggestFormats, newPlayer, planInternal, planSteps, syncDraft } from '../club.js';
 import { sportIcon, glyph } from '../icons.js';
 import { stat, stats as statRow, tracker, reveal } from '../charts.js';
+import { MODULES, moduleOn, setModule, hiddenTabs, moduleDef } from '../modules/index.js';
 
 const TABS = [
   ['apercu', 'Aperçu'],
@@ -30,6 +31,7 @@ const TABS = [
   ['matchs', 'Matchs'],
   ['classement', 'Classements'],
   ['bilan', 'Bilan & export'],
+  ['modules', 'Modules'],
 ];
 
 
@@ -57,7 +59,8 @@ const FLOW = [
   ['bilan', 'Fin', 'Bilan, comptes et archivage'],
 ];
 function flowNav(t, tab) {
-  const steps = FLOW.filter(([k]) => k !== 'joueurs' || t.entry === 'players');
+  const off = hiddenTabs(t);
+  const steps = FLOW.filter(([k]) => (k !== 'joueurs' || t.entry === 'players') && !off.has(k));
   const i = steps.findIndex(([k]) => k === tab);
   if (i < 0) return '';
   const prev = steps[i - 1], next = steps[i + 1];
@@ -76,8 +79,9 @@ export async function view(ctx) {
   const pendingTeams = t.teams.filter((x) => x.status === 'pending').length;
   const toValidate = t.matches.filter((m) => m.status === 'done' && t.scoreValidation && !m.validated).length;
   const donsPending = (t.charity?.donations || []).filter((d) => !d.validated && !d.rejected).length;
-  const render = PANELS[tab] || PANELS.apercu;
-  const tabs = TABS.filter(([k]) => k !== 'joueurs' || t.entry === 'players');
+  const render = (!hiddenTabs(t).has(tab) && PANELS[tab]) || PANELS.apercu;
+  const off = hiddenTabs(t);
+  const tabs = TABS.filter(([k]) => (k !== 'joueurs' || t.entry === 'players') && !off.has(k));
   const body = await render(ctx);
   let focusKeep = false, skipped = false;
   return {
@@ -603,6 +607,30 @@ ${connexionCard(t)}
       </aside></div>`;
   },
 
+  /** Modules optionnels : l'organisation choisit ce que le tournoi utilise ; un module éteint ne charge rien. */
+  modules(ctx) {
+    const { t } = ctx;
+    const groups = [...new Set(MODULES.map((m) => m.group))];
+    return html`<div class="stack">
+      <div><h2 style="margin:0">Modules</h2><p class="hint" style="margin:.25rem 0 0">Le cœur du tournoi (équipes, planning, scores, classements, grand écran des terrains) est toujours là. Activez seulement ce dont vous avez besoin : un module éteint n’apparaît nulle part et ne ralentit rien.</p></div>
+      ${groups.map((g) => html`<section class="stack" style="gap:.6rem"><h3 style="margin:.5rem 0 0">${g}</h3>
+        <div class="modgrid">${MODULES.filter((m) => m.group === g).map((m) => {
+          const on = moduleOn(t, m.id);
+          const blocked = (m.requires || []).filter((r) => !moduleOn(t, r)).map((r) => moduleDef(r)?.label);
+          return html`<article class="card modcard ${on ? 'on' : ''} ${m.ready ? '' : 'soon'}" data-mod="${m.id}">
+            <div class="row between" style="align-items:flex-start;gap:.75rem;flex-wrap:nowrap">
+              <div><h4 style="margin:0">${m.label}</h4>${m.ready ? '' : html`<span class="pill small">Bientôt</span>`}</div>
+              ${m.ready ? html`<button class="btn ${on ? '' : 'ghost'} sm" data-act="module-toggle" data-mod="${m.id}" aria-pressed="${on}" aria-label="${on ? 'Désactiver' : 'Activer'} ${m.label}">${on ? 'Activé' : 'Activer'}</button>` : ''}
+            </div>
+            <p class="small" style="margin:.4rem 0 0">${m.desc}</p>
+            ${m.needs ? html`<p class="hint" style="margin:.4rem 0 0">À prévoir : ${m.needs}</p>` : ''}
+            ${blocked.length ? html`<p class="hint" style="margin:.4rem 0 0">Nécessite : ${blocked.join(', ')}</p>` : ''}
+            ${on && m.screens ? html`<ul class="modscreens">${m.screens(t).map((s) => html`<li><a href="${s.href}" target="_blank" rel="noopener">${s.label}</a> <span class="hint">${s.hint}</span></li>`)}</ul>` : ''}
+          </article>`;
+        })}</div></section>`)}
+    </div>`;
+  },
+
   bilan(ctx) {
     const { t } = ctx;
     const st = stats(ctx);
@@ -941,6 +969,12 @@ async function onClick(ctx, e) {
 
   if (await barActions(ctx, act, b, (fn, msg) => save(ctx, fn, msg).then(rr))) return;
   switch (act) {
+    case 'module-toggle': {
+      const id = b.dataset.mod;
+      const on = !moduleOn(t, id);
+      await save(ctx, (d) => setModule(d, id, on), `${moduleDef(id)?.label} ${on ? 'activé' : 'désactivé'}`);
+      rr(); break;
+    }
     case 'team-card': case 'team-card-issue': {
       const x = t.teams.find((y) => y.id === tid);
       let card = x.barCard ? findCard(t, x.barCard) : null;
