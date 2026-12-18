@@ -2,10 +2,10 @@
 // Chaque fichier a son empreinte (FILES) : à la publication d'une nouvelle version, seuls les fichiers
 // modifiés sont retéléchargés ; les autres sont repris de la version précédente gardée sur l'appareil.
 // FILES et VERSION sont recalculés par « npm run version » (et vérifiés par « npm test »).
-const VERSION = 'd94681b16a47';
+const VERSION = 'c19809f61932';
 const FILES = {
   'index.html': 'd1d062abc28e',
-  'css/app.css': 'ea938e8a8b1d',
+  'css/app.css': '3ccfeb29a55d',
   'fonts/barlow-condensed-latin-600-normal.woff2': '215a93c696f4',
   'fonts/barlow-condensed-latin-700-normal.woff2': '3787a5a41917',
   'fonts/barlow-condensed-latin-800-normal.woff2': '2515494e8cc2',
@@ -32,7 +32,7 @@ const FILES = {
   'js/views/charity.js': '5f3e6cea464d',
   'js/views/components.js': '539831cb0858',
   'js/views/home.js': '63895feeda5e',
-  'js/views/live.js': '6ab5928c8870',
+  'js/views/live.js': '724dfaef1c89',
   'js/views/portal.js': '11927b35ea4a',
   'js/views/print.js': '8c65dae41ae6',
   'js/views/promo.js': '1328b8152a7e',

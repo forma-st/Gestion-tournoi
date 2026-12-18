@@ -124,6 +124,9 @@ function welcome(ctx, portal) {
   const rules = tournamentRules(t);
   const steps = appSteps(t);
   const up = upcomingBody(ctx, 3);
+  // alternance : les équipes d'abord, puis les premiers matchs, puis les règles
+  const panels = [t.teams.some((x) => x.status === 'confirmed') && 'teams', up && 'matches', 'rules'].filter(Boolean);
+  const panel = panels[welcomeIdx % panels.length];
   return {
     title: `${t.name} · bienvenue`,
     bodyClass: 'tv',
@@ -131,7 +134,8 @@ function welcome(ctx, portal) {
       <header class="tvhead"><span class="tvmark">${clubMark(t)}</span><h1>Bienvenue au ${t.name}</h1>
         <div style="text-align:right;font-size:2.2vh;opacity:.85">Premier match à<br><b class="num" style="font-size:4vh;color:var(--ball)">${t.startTime}</b></div><span class="clock" data-clock></span></header>
       <div class="welcome">
-        ${up && welcomeIdx % 2 === 0 ? html`<section class="tvside fade-in"><h2>Les premiers matchs</h2><div style="flex:1;min-height:0;overflow:hidden">${up}</div></section>`
+        ${panel === 'teams' ? teamsPanel(t)
+        : panel === 'matches' ? html`<section class="tvside fade-in"><h2>Les premiers matchs</h2><div style="flex:1;min-height:0;overflow:hidden">${up}</div></section>`
         : html`<section class="tvside fade-in"><h2>Les règles du tournoi</h2>
           <div class="wrules">${rules.filter((r) => r.title !== 'À savoir').map((r) => html`<div><span class="wic">${ruleIcon(r)}</span><div><b>${r.title}</b><p>${r.text}</p></div></div>`)}</div></section>`}
         <section class="tvside"><h2>Comment ça marche ?</h2>
@@ -154,11 +158,28 @@ function welcome(ctx, portal) {
       const poll = store.mode === 'local' ? setInterval(() => ctx.rerender(), 5000) : null;
       // alternance premiers matchs / règles, avec les données déjà là (aucune requête réseau)
       clearInterval(rotTimer);
-      rotTimer = up ? setInterval(() => { welcomeIdx++; ctx.repaint(); }, 15000) : null;
+      rotTimer = panels.length > 1 ? setInterval(() => { welcomeIdx++; ctx.repaint(); }, 15000) : null;
       this.cleanup = () => { clearInterval(h); clearInterval(poll); };
       root.addEventListener('dblclick', () => document.documentElement.requestFullscreen?.().catch(() => {}));
     },
   };
+}
+
+/** Écran d'accueil : les équipes (par poule quand il y en a), avec leurs joueurs, pour que chacun se repère. */
+function teamsPanel(t) {
+  const conf = t.teams.filter((x) => x.status === 'confirmed');
+  const byId = Object.fromEntries(conf.map((x) => [x.id, x]));
+  const all = Object.entries(t.pools || {}).filter(([, ids]) => ids.some((id) => byId[id]));
+  const pools = all.length > 1 ? all : []; // championnat : une seule « poule », pas de regroupement
+  const pin = t.format?.pinPoolsToCourts;
+  const courts = t.courts.filter((c) => c.active !== false);
+  const groups = pools.length ? pools.map(([L, ids], i) => ({ title: `Poule ${L}`, court: pin ? courts[i] : null, list: ids.map((id) => byId[id]).filter(Boolean) }))
+    : [{ title: '', list: conf.slice().sort((a, b) => a.name.localeCompare(b.name, 'fr')) }];
+  const n = conf.length;
+  return html`<section class="tvside fade-in"><h2>Les équipes <span class="wt-n">${n} équipes</span></h2>
+    <div class="wteams ${groups.length > 1 ? 'pooled' : ''} ${n > 10 ? 'dense' : n <= 8 ? 'roomy' : ''}">${groups.map((g) => html`<div class="wt-group">
+      ${g.title ? html`<div class="wt-head" style="${g.court ? `--c:${g.court.color}` : ''}"><b>${g.title}</b>${g.court ? html`<span>${g.court.name}</span>` : ''}</div>` : ''}
+      ${g.list.map((x) => html`<div class="wt-team"><b>${x.name}</b>${x.players?.length ? html`<span>${x.players.join(' · ')}</span>` : ''}</div>`)}</div>`)}</div></section>`;
 }
 
 /** Poules autonomes : une poule par terrain, jeu aux points, poules pas finies. Chaque terrain avance à son rythme. */
