@@ -1,3 +1,4 @@
+import { buildMelee } from './formats/melee.js';
 // Moteur de tournoi : génération des poules, planning, classements, tableaux finaux.
 // Module pur (aucune dépendance DOM) — partagé entre navigateur et tests Node.
 
@@ -110,7 +111,7 @@ export function matchResult(m, sc) {
   return { setsA, setsB, ptsA, ptsB, winner };
 }
 
-function rankingPoints(rule, res, side) {
+export function rankingPoints(rule, res, side) {
   const r = RANKING_RULES[rule] || RANKING_RULES.win3;
   const mine = side === 'A' ? res.setsA : res.setsB;
   const theirs = side === 'A' ? res.setsB : res.setsA;
@@ -858,6 +859,7 @@ export function resolve(t, { rawLevels = false } = {}) {
     let a, b, referee = m.referee || null;
     if (m.phase === 'pool') { a = m.teamA; b = m.teamB; }
     else if (m.phase === 'pool2') { const mem = members2[m.pool] || []; a = mem[m.memA] || null; b = mem[m.memB] || null; referee = m.refMem != null ? mem[m.refMem] || null : null; }
+    else if (m.phase === 'melee') { a = m.teamA; b = m.teamB; }
     else if (m.phase === 'swiss') { const p = swiss?.pairs[m.round]?.[m.memA / 2]; a = m.teamA || p?.[0] || null; b = m.teamB || p?.[1] || null; }
     else { a = fromSrc(m.srcA); b = fromSrc(m.srcB); }
     let winner = null, loser = null, result = null;
@@ -1007,6 +1009,7 @@ function sameLabelCount(t, ref) { return t.matches.filter((m) => m.label === ref
 
 /** Classement final (après phases finales) — utile pour le podium. */
 export function finalPodium(t, resolved) {
+  if (t.format?.type === 'melee') return []; // podium individuel : voir meleeStandings
   if (t.endedEarly) return earlyRanking(t).filter((r) => r.played).slice(0, 3).map((r) => r.team);
   const main = t.matches.filter((m) => m.phase === 'bracket' && m.bracketId === 'main');
   if (!main.length) {
@@ -1125,6 +1128,10 @@ export function makeTeam(name, over = {}) {
 
 /** (Re)génère le calendrier d'un tournoi — renvoie le tournoi modifié (copie superficielle). */
 export function buildSchedule(t, opts) {
+  if (t.format?.type === 'melee') {
+    const { matches, melee } = buildMelee(t, opts || {});
+    return { ...t, matches, melee, pools: {}, pools2: null, directPlaces: null, scheduledAt: new Date().toISOString(), scheduledFormat: formatKey(t) };
+  }
   const { matches, pools, pools2 = null, directPlaces = null } = generateMatches(t);
   schedule(t, matches, opts);
   return { ...t, matches, pools, pools2, directPlaces, scheduledAt: new Date().toISOString(), scheduledFormat: formatKey(t) };
@@ -1401,7 +1408,7 @@ export function addRotations(t, n) {
 export function rankingSuspense(t) {
   const s = t.suspense || {};
   const n = Math.max(1, Math.min(20, Math.round(+s.slots || 4)));
-  const slots = [...new Set(t.matches.filter((m) => (m.phase === 'pool' || m.phase === 'pool2' || m.phase === 'swiss') && m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
+  const slots = [...new Set(t.matches.filter((m) => (m.phase === 'pool' || m.phase === 'pool2' || m.phase === 'swiss' || m.phase === 'melee') && m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
   if (s.enabled === false || !slots.length) return { hidden: false, from: null, n };
   let from = slots[Math.max(0, slots.length - n)];
   if (Number.isFinite(+s.lockedFrom) && s.lockedFrom !== null) from = Math.min(from, +s.lockedFrom);

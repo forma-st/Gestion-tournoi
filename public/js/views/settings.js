@@ -1,12 +1,14 @@
 // Formulaires de réglages partagés entre l'assistant de création et l'administration.
 import { html, raw } from '../ui.js';
 import { SPORTS, SCORING_PRESETS, RANKING_RULES, COURT_COLORS, uid, buildSchedule, scheduleStats, slotTime, makeTeam, bestExtra, swissRounds } from '../engine.js';
+import { meleePlan, meleePlayers } from '../formats/melee.js';
 import { sportIcon } from '../icons.js';
 
 export const FORMATS = {
   roundrobin: { label: 'Championnat', desc: 'Tout le monde se rencontre. Idéal jusqu’à 8 équipes, multisport compris.', icon: '🔁' },
   pools: { label: 'Poules + phases finales', desc: 'Poules le matin, tableau final l’après-midi. Le classique des tournois de volley.', icon: '🏐' },
   swiss: { label: 'Ronde suisse', desc: 'Chaque ronde oppose des équipes au même nombre de points, sans jamais rejouer le même adversaire. Tout le monde joue le même nombre de matchs, le classement se resserre à chaque ronde.', icon: '🧭' },
+  melee: { label: 'Mêlée', desc: 'Inscription par joueur. À chaque rotation, de nouvelles équipes sont tirées au sort (équilibrées en niveau et en mixité). Classement individuel.', icon: '🔀' },
   levels: { label: 'Poules de 3 + niveaux', desc: 'Brassage en poules de 3, puis poules de niveau, puis matchs de classement. Rapide, chacun joue contre son niveau, classement complet.', icon: '🌙' },
   single: { label: 'Élimination directe', desc: 'Un tableau, on perd on sort. Court et intense.', icon: '⚡' },
   double: { label: 'Double élimination', desc: 'Un tableau principal + un tableau de repêchage. Personne n’est éliminé sur un seul match.', icon: '♻️' },
@@ -160,6 +162,14 @@ export function sectionFormat(t) {
       <label class="f">Phase finale ${sel('format.finalsTop', f.finalsTop || 0, { 0: 'Aucune : classement final direct', 2: 'Finale entre les 2 premiers', 4: 'Demi-finales (4 premiers)', 8: 'Quarts de finale (8 premiers)' })}</label>
       ${f.finalsTop >= 4 ? html`<label class="check" style="align-self:end"><input type="checkbox" data-path="format.thirdPlace" ${f.thirdPlace ? raw('checked') : ''}> Match pour la 3e place</label>` : ''}</div>
       <p class="hint" style="margin:0">Ronde 1 : les têtes de série de la 1re moitié contre celles de la 2de. Ensuite, chaque ronde se calcule quand la précédente est finie : les équipes proches au classement se rencontrent, jamais deux fois. ${nT % 2 ? 'Nombre impair : à chaque ronde, une équipe différente est exemptée et marque les points d’une victoire.' : ''}</p>`; })() : ''}
+    ${f.type === 'melee' ? (() => { const n = meleePlayers(t).length; const p = meleePlan(t, Math.max(n, 4));
+      return html`${t.entry !== 'players' ? html`<p class="pill warn" style="justify-self:start">La mêlée se joue avec une inscription par joueur : choisissez « Par joueur » dans Inscriptions.</p>` : ''}
+      <div class="grid3">
+      <label class="f">Joueurs par équipe <select data-path="format.teamSize" data-type="num"><option value="0" ${!f.teamSize ? raw('selected') : ''}>Automatique (${p.size} avec ${n || '?'} joueurs)</option>${[2, 3, 4, 5, 6].map((k) => html`<option value="${k}" ${+f.teamSize === k ? raw('selected') : ''}>${k} joueurs</option>`)}</select></label>
+      <label class="f">Rotations <select data-path="format.rounds" data-type="num"><option value="0" ${!f.rounds ? raw('selected') : ''}>Selon l’horaire (${meleePlan({ ...t, format: { ...f, rounds: 0 } }, Math.max(n, 4)).rounds})</option>${Array.from({ length: 20 }, (_, i) => i + 1).map((k) => html`<option value="${k}" ${+f.rounds === k ? raw('selected') : ''}>${k}</option>`)}</select></label>
+      <label class="f">Joueurs en trop ${sel('format.extras', f.extras || 'bigger', { bigger: 'Ils renforcent une équipe', rest: 'Ils se reposent à tour de rôle' })}</label></div>
+      <label class="check"><input type="checkbox" data-path="format.mixed" ${f.mixed !== false ? raw('checked') : ''}> Répartir les filles et les garçons dans toutes les équipes</label>
+      <p class="hint" style="margin:0">${n >= 4 ? `Avec ${n} joueurs : ${p.ok ? `${p.courts} terrain${p.courts > 1 ? 's' : ''}, ${p.teams} équipes de ${p.size}${p.extra ? ` (${p.extra} à ${p.size + 1})` : ''}${p.resting ? `, ${p.resting} au repos à chaque rotation` : ''}, ${p.rounds} rotations.` : 'pas assez de joueurs pour remplir un terrain.'}` : 'Inscrivez les joueurs : la répartition s’affichera ici.'} Les équipes changent à chaque rotation en évitant de rejouer avec les mêmes coéquipiers. Chaque joueur marque les points de son équipe ; classement à la moyenne par match joué.</p>`; })() : ''}
     ${f.type === 'single' ? html`<label class="check"><input type="checkbox" data-path="format.thirdPlace" ${f.thirdPlace ? raw('checked') : ''}> Petite finale (3e place)</label>` : ''}
     ${f.type === 'double' || (f.type === 'pools' && f.finals === 'double') ? html`<label class="check"><input type="checkbox" data-path="format.grandFinalReset" ${f.grandFinalReset ? raw('checked') : ''}> Grande finale avec revanche si le vainqueur du repêchage gagne</label>` : ''}
   </div>`;
@@ -283,11 +293,15 @@ export function sectionRegistration(t) {
 /** Aperçu de la journée calculé avec des équipes fictives (ou réelles). */
 export function previewDay(t, expectedTeams) {
   const n = Math.max(2, expectedTeams || t.teams.filter((x) => x.status === 'confirmed').length || t.registration.maxTeams || 8);
-  const fake = { ...t, teams: t.teams.filter((x) => x.status === 'confirmed').length >= 2 && !expectedTeams ? t.teams : Array.from({ length: n }, (_, i) => makeTeam(`É${i + 1}`, { seed: i + 1 })) };
+  const melee = t.format?.type === 'melee';
+  const fake = melee
+    ? { ...t, players: meleePlayers(t).length >= 4 && !expectedTeams ? t.players : Array.from({ length: Math.max(4, n * 4) }, (_, i) => ({ id: `p${i}`, name: `J${i + 1}`, level: 1 + (i % 4), present: true })) }
+    : { ...t, teams: t.teams.filter((x) => x.status === 'confirmed').length >= 2 && !expectedTeams ? t.teams : Array.from({ length: n }, (_, i) => makeTeam(`É${i + 1}`, { seed: i + 1 })) };
   let s;
-  try { s = buildSchedule(fake, { quick: true }); } catch { return null; }
+  try { s = buildSchedule(fake, { quick: true, seed: 1 }); } catch { return null; }
   const st = scheduleStats(s);
-  const per = Object.values(st.perTeam);
+  let per = Object.values(st.perTeam);
+  if (melee) { const c = {}; for (const ids of Object.values(s.melee?.teams || {})) for (const id of ids) c[id] = (c[id] || 0) + 1; per = Object.values(c); }
   const minM = per.length ? Math.min(...per) : 0, maxM = per.length ? Math.max(...per) : 0;
   const lastSlot = st.slots - 1;
   const endTime = slotTime(t, st.slots);

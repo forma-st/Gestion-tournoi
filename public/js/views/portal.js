@@ -1,6 +1,7 @@
 import { store } from '../store.js';
-import { activeSponsors, sponsorBadge, clubMark, html, raw, toast, modal, fmtDate, euros, plural, sides, matchTime, teamName, sportOf, icon } from '../ui.js';
+import { activeSponsors, sponsorBadge, clubMark, html, raw, toast, modal, fmtDate, euros, plural, sides, matchTime, teamName, sportOf, icon, scoreText } from '../ui.js';
 import { BYE, slotTime, slotTitle } from '../engine.js';
+import { isMelee, meleeScheduleOf } from '../formats/melee.js';
 import { matchRow, rankingsView, startTimers, standingsTable, gameRulesBox, portalSecret, secretCard, rulesStrip } from './components.js';
 import { playedSports } from '../rules.js';
 import { charityCard, charityShown, declareDonation } from './charity.js';
@@ -16,7 +17,7 @@ export async function view(ctx) {
   const tab = tabs.some(([k]) => k === ctx.route.params[1]) ? ctx.route.params[1] : 'matchs';
   const role = store.role(t.id); // {role:'team'|'volunteer'|'fan', teamId, pin}
   const me = role?.teamId || null;
-  const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t) }) : tab === 'infos' ? infos(ctx, role) : tab === 'buvette' ? buvette(ctx) : matches(ctx, role);
+  const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t), player: role?.playerId || null }) : tab === 'infos' ? infos(ctx, role) : tab === 'buvette' ? buvette(ctx) : matches(ctx, role);
   return {
     title: t.name,
     html: html`<div class="portal">
@@ -24,8 +25,8 @@ export async function view(ctx) {
         <div class="row between"><a href="#/t/${t.id}" class="ptitle" style="color:#fff;text-decoration:none">${t.clubLogo ? clubMark(t) : ''}<h1>${t.name}</h1></a></div>
         <div class="meta">${fmtDate(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}${t.venue ? ` · ${t.venue}` : ''}</div>
         <div class="whoami">
-          ${role ? html`<span class="pill">${role.role === 'volunteer' ? 'Bénévole' : role.role === 'team' ? teamName(t, role.teamId) : `Je suis ${teamName(t, role.teamId)}`}</span><button class="linkbtn" style="color:#fff" data-act="logout">Changer</button>`
-          : html`<button class="btn ball sm" data-act="pick-team">Je suis une équipe</button><button class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="pin">J’ai un code</button>`}
+          ${role ? html`<span class="pill">${role.role === 'volunteer' ? 'Bénévole' : role.role === 'team' ? teamName(t, role.teamId) : (role.playerId ? `Je suis ${(t.players || []).find((p) => p.id === role.playerId)?.name || '?'}` : `Je suis ${teamName(t, role.teamId)}`)}</span><button class="linkbtn" style="color:#fff" data-act="logout">Changer</button>`
+          : html`<button class="btn ball sm" data-act="${isMelee(t) ? 'pick-player' : 'pick-team'}">${isMelee(t) ? 'Je suis un joueur' : 'Je suis une équipe'}</button><button class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="pin">J’ai un code</button>`}
           ${moduleOn(t, 'photos') ? html`<a class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.4)" href="#/photos/${t.id}">Partage ta photo</a>` : ''}
         </div>
       </header>
@@ -49,6 +50,11 @@ export async function view(ctx) {
         if (act === 'pick-team') {
           const r = await modal({ title: 'Quelle est votre équipe ?', body: html`<label class="f">Équipe<select name="team" required><option value="">Choisir…</option>${t.teams.filter((x) => x.status === 'confirmed').sort((a, b) => a.name.localeCompare(b.name)).map((x) => html`<option value="${x.id}">${x.name}</option>`)}</select></label><p class="hint" style="margin:0">Vous verrez votre poule et vos matchs en premier${t.openScoring ? ', et vous pourrez tenir le score en direct' : '. Pour saisir les scores, utilisez le code PIN de l’équipe'}.</p>`, ok: 'Suivre cette équipe' });
           if (r?.team) { store.setRole(t.id, { role: 'fan', teamId: r.team }); ctx.rerender(); askNotif(); }
+        }
+        if (act === 'pick-player') {
+          const ps = (t.players || []).filter((p) => Object.values(t.melee?.teams || {}).some((ids) => ids.includes(p.id))).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+          const r = await modal({ title: 'Qui êtes-vous ?', body: html`<label class="f">Votre nom<select name="player" required><option value="">Choisir…</option>${ps.map((p) => html`<option value="${p.id}">${p.name}</option>`)}</select></label>${ps.length ? '' : html`<p class="hint">Les équipes ne sont pas encore tirées : revenez au début du tournoi.</p>`}`, ok: 'Voir mes matchs' });
+          if (r?.player) { store.setRole(t.id, { role: 'fan', playerId: r.player }); sessionStorage.removeItem('rot:pf'); ctx.rerender(); askNotif(); }
         }
         if (act === 'pin') {
           const r = await modal({ title: 'Connexion', body: html`<label class="f">Code PIN de l’équipe ou code bénévole<input type="text" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" required autofocus></label><p class="hint" style="margin:0">Le code vous a été remis par l’organisation (à l’inscription ou à l’accueil).</p>`, ok: 'Se connecter' });
@@ -98,6 +104,7 @@ function matches(ctx, role) {
   const help = !seen ? html`<details class="card helpbox" data-help ${started ? '' : raw('open')}><summary><b>Première fois ? Le portail en 3 gestes</b><span class="chev" aria-hidden="true">▸</span></summary>
     <ol class="steps-list">${appSteps(t).slice(1).map((s) => html`<li><b>${s.title}</b>${s.text}</li>`)}</ol><div class="row between"><a class="small" href="#/t/${t.id}/infos">Voir les règles du tournoi</a><button class="linkbtn small" data-act="help-ok">J’ai compris, ne plus afficher</button></div></details>` : '';
   if (!t.matches.length) return html`${help}<div class="empty"><p><b>Le planning arrive bientôt.</b></p><p>Les matchs s’afficheront ici dès que l’organisation l’aura publié.</p></div>`;
+  if (isMelee(t)) return meleeMatches(ctx, role, help);
   const { play, ref } = me ? nextFor(ctx, me) : {};
   const card = (m, isRef) => {
     const s = sides(t, m, resolved);
@@ -147,6 +154,42 @@ function matches(ctx, role) {
       const past = entries.slice(0, k), rest = entries.slice(k);
       return html`${past.length > 1 ? html`<details class="pastgroup"><summary><span class="chev" aria-hidden="true">▸</span><b>${past.length} rotations jouées</b><span class="muted small">${slotTime(t, +past[0][0])} – ${slotTime(t, +past.at(-1)[0])} · ${plural(past.reduce((a, [, ms]) => a + ms.length, 0), 'match', 'matchs')}</span><span class="spacer"></span><span class="small">Revoir les scores</span></summary>${past.map(one)}</details>` : past.map(one)}${rest.map(one)}`;
     })() : html`<p class="muted">Aucun match dans cette catégorie.</p>`}`;
+}
+
+/** Mêlée : le programme du joueur (avec qui, contre qui, où), puis tous les matchs par rotation. */
+function meleeMatches(ctx, role, help) {
+  const { t } = ctx;
+  const pid = role?.playerId;
+  const canScore = t.openScoring === true || role?.role === 'volunteer';
+  const action = canScore ? (m) => (m.status !== 'done' && m.status !== 'cancelled' ? html`<button class="btn ${m.status === 'live' ? 'ball' : ''} sm" data-act="score">${m.status === 'live' ? 'Score en direct' : 'Score'}</button>` : '') : null;
+  const first = (p) => String(p.name).trim().split(/\s+/)[0];
+  const prog = pid ? meleeScheduleOf(t, pid) : [];
+  const next = prog.find((x) => x.match && (x.match.status === 'live' || x.match.status === 'scheduled'));
+  const nextRest = prog.find((x) => x.rest && t.matches.some((m) => m.round === x.round && (m.status === 'scheduled' || m.status === 'live')));
+  const res = (x) => { if (!x.match || x.match.status !== 'done') return ''; const r = ctx.resolved[x.match.id]; const won = r?.winner && r.winner === (x.side === 'A' ? x.match.teamA : x.match.teamB); return r?.winner ? (won ? 'win' : 'loss') : ''; };
+  const sc = (m) => scoreText(t, m).main || '';
+  const mine = pid ? html`<div class="stack" style="margin-bottom:1rem">
+    ${next ? (() => { const m = next.match; const c = t.courts.find((x) => x.id === m.courtId); return html`<div class="mycard" style="--c:${c?.color}" data-mid="${m.id}">
+      <span class="muted small">${m.status === 'live' ? 'En cours' : 'Votre prochain match'} · ${slotTitle(t, m.slot)} · ${matchTime(t, m)} · ${c?.name} ${sportIcon(c)}</span>
+      <div class="who">Avec ${next.mates.map(first).join(', ') || 'personne'}</div>
+      <div class="countdown">contre ${next.foes.map(first).join(', ')}</div>
+      ${canScore ? html`<div><button class="btn ${m.status === 'live' ? 'ball' : ''}" data-act="score" style="min-height:50px">${m.status === 'live' ? 'Score en direct' : 'Tenir le score de ce match'}</button></div>` : ''}</div>`; })()
+      : html`<div class="mycard"><b>${nextRest ? `Au repos pendant la ${slotTitle(t, t.matches.find((m) => m.round === nextRest.round)?.slot ?? 0).toLowerCase()}` : 'Plus de match prévu.'}</b><span class="muted">Consultez le classement des joueurs.</span></div>`}
+    <details class="card"><summary><b>Mon programme</b> <span class="muted small">${prog.filter((x) => x.match).length} matchs${prog.some((x) => x.rest) ? `, ${prog.filter((x) => x.rest).length} repos` : ''}</span></summary>
+      <ol class="mxprog">${prog.map((x) => x.rest ? html`<li class="rest"><b>Rotation ${x.round}</b><span>Repos</span></li>` : html`<li class="${res(x)}"><b>Rotation ${x.round}</b><span>${matchTime(t, x.match)} · ${t.courts.find((c) => c.id === x.match.courtId)?.name}</span><span>Avec ${x.mates.map(first).join(', ')} contre ${x.foes.map(first).join(', ')}</span>${x.match.status === 'done' ? html`<span class="num">${sc(x.match)} ${res(x) === 'win' ? '· gagné' : res(x) === 'loss' ? '· perdu' : ''}</span>` : ''}</li>`)}</ol></details></div>`
+    : html`<div class="mycard" style="margin-bottom:1rem"><b>Choisissez votre nom</b><span class="muted">pour voir avec qui et contre qui vous jouez à chaque rotation.</span><div><button class="btn ball sm" data-act="pick-player">Je suis un joueur</button></div></div>`;
+  const bySlot = {};
+  for (const m of t.matches.slice().sort((a, b) => a.slot - b.slot || a.id.localeCompare(b.id))) (bySlot[m.slot] ??= []).push(m);
+  const ongoing = t.matches.some((m) => m.status === 'live' || m.status === 'scheduled');
+  return html`${help}${mine}${rulesStrip(t)}
+    ${Object.entries(bySlot).map(([s, ms]) => {
+      const played = ongoing && ms.every((m) => m.status === 'done' || m.status === 'cancelled');
+      const st = ms.some((m) => m.status === 'live') ? 'live' : played || ms.every((m) => m.status === 'done') ? 'done' : 'next';
+      const restIds = t.melee?.rest?.[ms[0].round] || [];
+      const body = html`${ms.map((m) => matchRow(ctx, m, { action }))}${restIds.length ? html`<p class="small muted" style="margin:.3rem 0 0">Au repos : ${restIds.map((id) => (t.players || []).find((p) => p.id === id)?.name).filter(Boolean).join(', ')}</p>` : ''}`;
+      const head = html`<h3>${slotTitle(t, +s)}</h3><span class="slot-time">${slotTime(t, +s)}</span>${st === 'live' ? html`<span class="slot-st live"><i aria-hidden="true"></i>En cours</span>` : st === 'next' ? html`<span class="slot-st next">À venir</span>` : ''}`;
+      return played ? html`<details class="slotbox done"><summary class="slot-h"><span class="chev" aria-hidden="true">▸</span>${head}<span class="pill ok">✓ ${plural(ms.length, 'match joué', 'matchs joués')}</span></summary>${body}</details>` : html`<div class="slot-h">${head}</div>${body}`;
+    })}`;
 }
 
 /** La poule de l'équipe (phase en cours) : classement et matchs restants. */

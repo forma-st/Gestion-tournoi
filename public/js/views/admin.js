@@ -17,6 +17,7 @@ import { sportIcon, glyph } from '../icons.js';
 import { stat, stats as statRow, tracker, reveal } from '../charts.js';
 import { MODULES, moduleOn, setModule, hiddenTabs, moduleDef } from '../modules/index.js';
 import { STATUS_LABEL, PRIORITIES, waitRank, placesTaken, signupOn, signupSettings, sweep as signupSweep } from '../modules/signup/logic.js';
+import { isMelee, meleePlan, meleePlayers } from '../formats/melee.js';
 
 const TABS = [
   ['apercu', 'Aperçu'],
@@ -77,7 +78,7 @@ const FLOW = [
 ];
 function flowNav(t, tab) {
   const off = hiddenTabs(t);
-  const steps = FLOW.filter(([k]) => (k !== 'joueurs' || t.entry === 'players') && !off.has(k));
+  const steps = FLOW.filter(([k]) => (k !== 'joueurs' || t.entry === 'players') && (k !== 'equipes' || !isMelee(t)) && !off.has(k));
   const i = steps.findIndex(([k]) => k === tab);
   if (i < 0) return '';
   const prev = steps[i - 1], next = steps[i + 1];
@@ -99,7 +100,7 @@ export async function view(ctx) {
   const photosPending = Array.isArray(t.photos) ? t.photos.filter((p) => p?.status === 'wait').length : 0;
   const render = (!hiddenTabs(t).has(tab) && PANELS[tab]) || PANELS.apercu;
   const off = hiddenTabs(t);
-  const tabs = TABS.filter(([k]) => (k !== 'joueurs' || t.entry === 'players') && !off.has(k));
+  const tabs = TABS.filter(([k]) => (k !== 'joueurs' || t.entry === 'players') && (k !== 'equipes' || !isMelee(t)) && !off.has(k));
   const body = await render(ctx);
   let focusKeep = false, skipped = false;
   return {
@@ -130,7 +131,7 @@ export async function view(ctx) {
       root.addEventListener('submit', (e) => onSubmit(ctx, e));
       reveal(root.querySelector('#admin'), `admin:${t.id}:${tab}`);
       if (tab === 'mails' && !hiddenTabs(t).has('mails')) import('../modules/mail/admin.js').then((m) => m.mountPanel(ctx, root)).catch((e) => toast(e.message, 'err'));
-      if (tab === 'joueurs' && t.entry === 'players') {
+      if (tab === 'joueurs' && t.entry === 'players' && !isMelee(t)) {
         keepDraft(t);
         root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && draftSel) { const id = draftSel; draftSel = null; draftPickUi(); $(`.dchip[data-pid="${CSS.escape(id)}"]`)?.focus(); } });
       }
@@ -306,6 +307,19 @@ async function draftSave(ctx, fn, msg) {
   if (auto.length) toast(auto.length > 3 ? `Pour garder des équipes de même taille et de même niveau, ${auto.length} joueurs ont changé d’équipe.` : `Pour garder des équipes de même taille et de même niveau : ${auto.join(', ')}.`, 'ok', 8000);
   if (store.mode === 'local') ctx.rerender();
 }
+/** Mêlée : la répartition prévue, et le tirage de toutes les rotations en un clic. */
+function meleeCard(t) {
+  const ps = meleePlayers(t);
+  const p = meleePlan(t, ps.length);
+  const usesPresent = (t.players || []).filter((x) => x.present).length >= 4;
+  return html`<div class="card stack"><h3 style="margin:0">Mêlée</h3>
+    <p style="margin:0">${p.ok ? html`<b>${ps.length} joueurs</b> ${usesPresent ? 'présents' : 'inscrits'} : ${p.courts} terrain${p.courts > 1 ? 's' : ''}, ${p.teams} équipes de ${p.size}${p.extra ? ` (${p.extra} à ${p.size + 1})` : ''}${p.resting ? `, ${p.resting} au repos à chaque rotation` : ''}, ${p.rounds} rotations.` : html`Il faut au moins ${2 * p.size} joueurs pour remplir un terrain (équipes de ${p.size}).`}</p>
+    <p class="hint" style="margin:0">${usesPresent ? 'Seuls les joueurs pointés présents jouent.' : 'Pointez les présents le jour J : seuls eux joueront (dès 4 pointés).'} Le tirage équilibre le niveau${t.format.mixed !== false ? ' et la mixité' : ''} de chaque équipe et évite de rejouer avec les mêmes coéquipiers. Réglages dans Format & planning.</p>
+    ${t.matches.length ? html`<p class="pill ok" style="justify-self:start">Mêlée tirée : ${plural(t.matches.length, 'match')}</p>` : ''}
+    <div class="row"><button class="btn ${t.matches.length ? 'ghost' : 'ball'}" data-act="generate" ${p.ok ? '' : raw('disabled')}>${t.matches.length ? 'Refaire le tirage' : 'Tirer les équipes de toutes les rotations'}</button>
+    ${t.matches.length ? html`<a class="btn ghost" href="#/admin/${t.id}/matchs">Voir les matchs</a>` : ''}</div></div>`;
+}
+
 /** Avant de refaire toute la répartition : les joueurs placés à la main seraient redistribués. */
 async function confirmRedraw(t, title) {
   const n = Object.keys(syncDraft(t).stored.pins || {}).length;
@@ -413,10 +427,10 @@ const PANELS = {
             <td><button class="btn danger sm" data-act="player-del" aria-label="Supprimer">✕</button></td></tr>`)}</tbody></table>
           ${!ps.length ? html`<p class="muted" style="padding:.5rem">Les inscriptions en ligne et sur place apparaissent ici.</p>` : ''}</div>
         <div class="stack">
-          ${planCard(t)}
+          ${isMelee(t) ? meleeCard(t) : planCard(t)}
         </div>
       </div>
-      ${draftSection(t)}`;
+      ${isMelee(t) ? '' : draftSection(t)}`;
   },
 
   accueil(ctx) {
@@ -762,8 +776,9 @@ function nextStep(ctx) {
   const pending = t.teams.filter((x) => x.status === 'pending').length;
   const playable = t.matches.filter((m) => m.status !== 'bye' && m.status !== 'cancelled');
   const a = (href, label) => html`<a class="btn" href="${href}">${label}</a>`;
-  if (t.entry === 'players' && conf < 2) return { title: 'Inscrivez les joueurs, puis tirez les équipes', text: `${(t.players || []).length} joueurs inscrits, ${(t.players || []).filter((p) => p.present).length} présents. Pointez les présents et ajoutez ceux qui s’inscrivent sur place.`, action: a(`#/admin/${t.id}/joueurs`, 'Gérer les joueurs') };
-  if (conf < 2) return { title: 'Ajoutez vos équipes', text: t.registration.open ? 'Les inscriptions en ligne sont ouvertes. Vous pouvez aussi ajouter les équipes à la main.' : 'Ajoutez les équipes à la main ou ouvrez les inscriptions en ligne.', action: a(`#/admin/${t.id}/equipes`, 'Ajouter des équipes') };
+  if (isMelee(t) && !t.matches.length) return { title: 'Pointez les présents, puis tirez la mêlée', text: `${(t.players || []).length} joueurs inscrits, ${(t.players || []).filter((p) => p.present).length} présents. Les équipes de chaque rotation sont tirées en une fois, au moment de lancer.`, action: a(`#/admin/${t.id}/joueurs`, 'Voir les joueurs') };
+  if (t.entry === 'players' && conf < 2 && !isMelee(t)) return { title: 'Inscrivez les joueurs, puis tirez les équipes', text: `${(t.players || []).length} joueurs inscrits, ${(t.players || []).filter((p) => p.present).length} présents. Pointez les présents et ajoutez ceux qui s’inscrivent sur place.`, action: a(`#/admin/${t.id}/joueurs`, 'Gérer les joueurs') };
+  if (conf < 2 && !isMelee(t)) return { title: 'Ajoutez vos équipes', text: t.registration.open ? 'Les inscriptions en ligne sont ouvertes. Vous pouvez aussi ajouter les équipes à la main.' : 'Ajoutez les équipes à la main ou ouvrez les inscriptions en ligne.', action: a(`#/admin/${t.id}/equipes`, 'Ajouter des équipes') };
   if (pending) return { title: `${plural(pending, 'inscription')} à valider`, text: 'Des équipes attendent votre validation.', action: a(`#/admin/${t.id}/equipes`, 'Voir les équipes') };
   if (!t.matches.length) return { title: 'Générez le planning', text: `${conf} équipes confirmées. Vérifiez le format puis générez les matchs.`, action: a(`#/admin/${t.id}/planning`, 'Générer le planning') };
   const live = playable.filter((m) => m.status === 'live').length;
@@ -1297,7 +1312,7 @@ async function onClick(ctx, e) {
     }
     case 'generate': {
       const conf = t.teams.filter((x) => x.status === 'confirmed').length;
-      if (conf < 2) return toast('Il faut au moins 2 équipes confirmées', 'err');
+      if (isMelee(t) ? !meleePlan(t).ok : conf < 2) return toast(isMelee(t) ? 'Pas assez de joueurs pour remplir un terrain' : 'Il faut au moins 2 équipes confirmées', 'err');
       if (hasResults(t) && !(await confirmBox('Regénérer le planning ?', 'Des scores ont déjà été saisis : ils seront effacés.', 'Regénérer'))) return;
       await save(ctx, (d) => { const n = buildSchedule(d); return { ...n, status: 'ready' }; }, 'Planning généré');
       rr(); break;

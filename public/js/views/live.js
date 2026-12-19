@@ -3,6 +3,7 @@ import { netBadge } from './shell.js';
 import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, clubMark, $ } from '../ui.js';
 import { qrSvg } from '../qr.js';
 import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS, rankingSuspense, isFinalsSlot, earlyRanking } from '../engine.js';
+import { isMelee, meleeStandings } from '../formats/melee.js';
 import { courtsInPlay, courtTile, focusSlot, hcap, startTimers, watchHorn, soundButton, onSoundClick, rulesStrip } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
 import { charityOf, charityShown } from './charity.js';
@@ -65,7 +66,7 @@ export async function view(ctx) {
           ${only ? '' : nextBand(ctx, fs, fsLive)}
         </section>
         ${only ? '' : html`<section class="tvside fade-in" aria-live="polite">${overlayBar(t)}<h2>${p.title}</h2><div style="flex:1;min-height:0;overflow:hidden">${p.body}</div>
-          <div class="row" style="gap:1.6vw;margin-top:1.2vh;align-items:center;flex-wrap:nowrap;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1.2vh 1.2vw"><div style="width:19vh;flex:none">${qrSvg(portal)}</div><div style="font-size:2.3vh;line-height:1.3;flex:1;min-width:0"><b style="font-size:2.8vh;font-family:var(--display)">Vos matchs sur votre téléphone</b><br>Scannez, puis « Je suis une équipe »</div></div></section>`}
+          <div class="row" style="gap:1.6vw;margin-top:1.2vh;align-items:center;flex-wrap:nowrap;background:#fff;color:var(--ink);border-radius:1.2vh;padding:1.2vh 1.2vw"><div style="width:19vh;flex:none">${qrSvg(portal)}</div><div style="font-size:2.3vh;line-height:1.3;flex:1;min-width:0"><b style="font-size:2.8vh;font-family:var(--display)">Vos matchs sur votre téléphone</b><br>Scannez, puis « ${isMelee(t) ? 'Je suis un joueur' : 'Je suis une équipe'} »</div></div></section>`}
       </div>
       <footer class="tvticker">${annFresh ? html`<b class="tvann">Annonce</b><span>${ann.text}</span>`
         : last.length ? html`<b>Derniers résultats</b>${last.map((m) => { const s = sides(t, m, ctx.resolved); return html`<span>${s.nameA} <b class="num">${scoreText(t, m).main}</b> ${s.nameB}</span>`; })}`
@@ -302,7 +303,11 @@ function buildPanels(ctx, extra = []) {
   const lvl = phase1Over && Object.keys(standings2).length;
   const tables = lvl ? Object.entries(standings2).map(([P, rows]) => [`Classement · niveau ${P.slice(1)}`, rows, true])
     : Object.entries(standings).map(([L, rows]) => [t.format.type === 'roundrobin' || t.format.type === 'swiss' ? 'Classement' : `Classement · poule ${L}`, rows, false]);
-  if (t.endedEarly && !secret) {
+  if (isMelee(t) && !secret) {
+    const rows = meleeStandings(t).filter((r) => r.played).slice(0, 10);
+    if (rows.length) out.push({ title: 'Classement des joueurs', body: html`<table><thead><tr><th>#</th><th>Joueur</th><th class="n">Pts/m</th><th class="n">J</th><th class="n">V</th></tr></thead><tbody>${rows.map((r, i) => html`<tr style="--i:${i}"><td class="num">${r.rank}</td><td class="tvrk"><span class="tvrk-n">${r.name}</span></td><td class="n num" style="color:var(--ball)">${(Math.round(r.avg * 100) / 100).toLocaleString('fr-FR')}</td><td class="n">${r.played}</td><td class="n">${r.won}</td></tr>`)}</tbody></table>` });
+  }
+  if (t.endedEarly && !secret && !isMelee(t)) {
     const rows = earlyRanking(t).slice(0, 10);
     out.push({ title: 'Classement final', body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts/m</th><th class="n">J</th><th class="n">V</th></tr></thead><tbody>${rows.map((r, i) => html`<tr style="--i:${i}"><td class="num">${r.rank}</td><td class="tvrk"><span class="tvrk-n">${teamName(t, r.team)}</span></td><td class="n num" style="color:var(--ball)">${r.played ? (Math.round(r.avgPts * 100) / 100).toLocaleString('fr-FR') : '–'}</td><td class="n">${r.played}</td><td class="n">${r.won}</td></tr>`)}</tbody></table>` });
   }

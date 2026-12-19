@@ -2,6 +2,7 @@ import { elapsedOf } from '../time.js';
 import { hornOnce, soundReady, soundBlocked, unlock, horn, useSound } from '../sound.js';
 import { html, raw, sides, scoreText, matchTime, phaseLabel, teamName, sportOf, contrastInk, esc } from '../ui.js';
 import { scoringFor, matchResult, liveResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS, rankingSuspense, earlyRanking, EARLY_RULES } from '../engine.js';
+import { isMelee, meleeStandings } from '../formats/melee.js';
 import { gameRulesFor, playedSports, ruleShort } from '../rules.js';
 import { glyph, sportIcon } from '../icons.js';
 
@@ -199,6 +200,22 @@ export function earlyRankingView(ctx, me) {
   </div>`;
 }
 
+/** Mêlée : podium et classement individuel (à la moyenne par match joué). */
+export function meleeRankingView(ctx, me = null) {
+  const { t } = ctx;
+  const rows = meleeStandings(t);
+  if (!rows.length) return html`<div class="card"><p class="muted" style="margin:0">Le classement des joueurs s’affiche dès le tirage de la mêlée.</p></div>`;
+  const over = t.matches.length && t.matches.every((m) => m.status === 'done' || m.status === 'cancelled' || m.status === 'bye') && rows.some((r) => r.played);
+  const avg = (v) => (Math.round(v * 100) / 100).toLocaleString('fr-FR');
+  return html`${over ? html`<div class="card dark" style="background:var(--night);color:#fff"><h3 style="color:var(--ball)">Podium</h3>
+    <div class="grid3">${rows.slice(0, 3).map((r, i) => html`<div><span class="medal m${i + 1}">${i + 1}</span><div class="num" style="font-size:1.6rem">${r.name}</div></div>`)}</div></div>` : ''}
+    <div class="card"><h3 style="margin:0">Classement des joueurs</h3>
+    <p class="hint" style="margin:.2rem 0 .6rem">Chaque joueur marque les points de son équipe à chaque match. Classement à la moyenne par match joué : se reposer ne pénalise pas.</p>
+    <div class="tscroll"><table class="t"><thead><tr><th>#</th><th>Joueur</th><th class="n" title="Points au classement par match joué">Pts/match</th><th class="n opt" title="Joués">J</th><th class="n" title="Victoires">V</th><th class="n opt" title="Points marqués et encaissés">Points</th><th class="n">Diff</th><th class="fcol" title="Cinq derniers matchs">Forme</th></tr></thead>
+    <tbody>${rows.map((r) => html`<tr class="${r.player === me ? 'me' : ''}"><td class="num"><span class="rk ${r.rank <= 3 && r.played ? `rk${r.rank}` : ''}">${r.rank}</span></td><td class="teamname">${r.name}</td><td class="n num" style="font-size:1.1rem">${r.played ? avg(r.avg) : '–'}</td><td class="n opt">${r.played}</td><td class="n">${r.won}</td><td class="n opt">${r.ptsFor}/${r.ptsAgainst}</td><td class="n num">${r.diff > 0 ? '+' : r.diff < 0 ? '−' : ''}${Math.abs(r.diff)}</td>
+      <td class="fcol"><span class="form">${r.form.map((f) => html`<i class="${f === 'V' ? 'v' : f === 'D' ? 'd' : 'n'}"></i>`)}</span></td></tr>`)}</tbody></table></div></div>`;
+}
+
 /** Classement caché pendant les dernières rotations (suspense jusqu'à l'annonce). */
 export const secretCard = () => html`<div class="card secretcard"><div class="secret-ic" aria-hidden="true">?</div><div><h3 style="margin:0">Le classement est secret</h3><p class="muted" style="margin:.2rem 0 0">Il sera dévoilé à l’annonce des résultats. Tout se joue maintenant !</p></div></div>`;
 
@@ -206,8 +223,9 @@ export const secretCard = () => html`<div class="card secretcard"><div class="se
 export const portalSecret = (t) => !!t.suspense?.portal && rankingSuspense(t).hidden;
 
 /** Toutes les vues de classement : poules + tableaux. */
-export function rankingsView(ctx, { me, secret = false } = {}) {
+export function rankingsView(ctx, { me, secret = false, player = null } = {}) {
   const { t } = ctx;
+  if (isMelee(t)) return html`<div class="stack">${secret ? secretCard() : meleeRankingView(ctx, player)}</div>`;
   const pools = Object.keys(t.pools || {});
   const brackets = [...new Set(t.matches.filter((m) => m.phase === 'bracket').map((m) => m.bracketId))];
   return html`<div class="stack">

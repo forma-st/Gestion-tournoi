@@ -1504,3 +1504,11 @@ body.phshare-body:not(.tv):not(.kiosk)::before { display: none; }
 .mllog { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; font-size: .88rem; }
 .mllog li span:first-child { color: var(--muted); margin-right: .4rem; }
 .mllog li.ko { color: var(--loss); }
+
+/* Mêlée : programme du joueur */
+.mxprog { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .4rem; }
+.mxprog li { display: grid; gap: .1rem; padding: .5rem .7rem; border-radius: 10px; background: var(--soft); border-left: 4px solid var(--line); }
+.mxprog li.win { border-left-color: var(--win); }
+.mxprog li.loss { border-left-color: var(--loss); }
+.mxprog li.rest { opacity: .7; }
+.mxprog li span { font-size: .92rem; }

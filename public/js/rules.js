@@ -1,5 +1,6 @@
 // Règles du tournoi rédigées automatiquement à partir des réglages, et mode d'emploi de l'application.
 import { SPORTS, RANKING_RULES, scoringFor, scheduleStats, bestExtra, swissRounds } from './engine.js';
+import { meleePlan } from './formats/melee.js';
 import { filRougeOn } from './money.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
@@ -18,6 +19,10 @@ function formatText(t) {
       else s += '.';
       if (f.finalsTop >= 2) s += f.finalsTop === 2 ? ' Les 2 premiers du classement jouent la finale.' : ` Les ${f.finalsTop} premiers jouent ${f.finalsTop === 4 ? 'les demi-finales' : 'les quarts de finale'}, puis la finale${f.thirdPlace ? ' et la petite finale' : ''}.`;
       return s;
+    }
+    case 'melee': {
+      const p = meleePlan(t);
+      return `Mêlée : à chaque rotation, de nouvelles équipes${p.ok ? ` de ${p.size}` : ''} sont tirées au sort, équilibrées en niveau${f.mixed !== false ? ' et en mixité' : ''}, en évitant de rejouer avec les mêmes coéquipiers. Chaque joueur marque les points de son équipe : le classement est individuel, à la moyenne par match joué.`;
     }
     case 'swiss': {
       const R = swissRounds(f, n || 8);
@@ -93,7 +98,7 @@ export function tournamentRules(t) {
 export function appSteps(t) {
   return [
     { title: 'Scannez le QR code', text: 'Avec l’appareil photo de votre téléphone. Pas d’application à installer, pas de compte à créer.' },
-    { title: 'Choisissez votre équipe', text: 'Touchez « Je suis une équipe » : votre poule, vos matchs et vos terrains s’affichent.' },
+    t.format?.type === 'melee' ? { title: 'Choisissez votre nom', text: 'Touchez « Je suis un joueur » : à chaque rotation, vous voyez avec qui et contre qui vous jouez, et sur quel terrain.' } : { title: 'Choisissez votre équipe', text: 'Touchez « Je suis une équipe » : votre poule, vos matchs et vos terrains s’affichent.' },
     { title: 'Suivez vos matchs', text: 'Le portail indique « N matchs avant le vôtre » et vous prévient quand c’est bientôt votre tour de jouer ou d’arbitrer.' },
     { title: 'Tenez le score', text: `Pendant le match${t.referees === 'teams' ? ' (ou quand vous arbitrez)' : ''} : « Score en direct », puis +1 à chaque point, −1 pour corriger, « Terminer le match » à la fin. Le grand écran et les classements suivent tout seuls.` },
   ];

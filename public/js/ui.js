@@ -1,4 +1,5 @@
 import { SPORTS, sourceLabel, BYE, scoringFor, matchResult, slotTime } from './engine.js';
+import { meleeTeamName } from './formats/melee.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -109,6 +110,7 @@ export const plural = (n, one, many = one + 's') => `${n} ${n > 1 ? many : one}`
 export function teamName(t, id) {
   if (!id) return null;
   if (id === BYE) return 'Exempt';
+  if (t.melee?.teams?.[id]) return meleeTeamName(t, id);
   return t.teams.find((x) => x.id === id)?.name || '?';
 }
 
@@ -143,6 +145,7 @@ export function phaseLabel(t, m) {
   if (m.phase === 'pool') return t.format.type === 'roundrobin' ? (m.leg > 1 ? `Championnat · manche ${m.leg}` : 'Championnat') : t.format.type === 'levels' ? `Brassage · poule ${m.pool}` : `Poule ${m.pool}`;
   if (m.phase === 'pool2') return `Niveau · poule ${m.pool.slice(1)}`;
   if (m.phase === 'swiss') return `Ronde suisse · ronde ${m.round}`;
+  if (m.phase === 'melee') return `Mêlée · rotation ${m.round}`;
   if (m.bracketId === 'place') return m.label;
   return m.bracketName && m.bracketId !== 'main' ? `${m.bracketName} · ${m.label}` : m.label;
 }

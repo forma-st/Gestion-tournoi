@@ -26,6 +26,7 @@ export function formatExplain(t) {
 function formatLine(t) {
   const f = t.format;
   if (f.type === 'roundrobin') return `Tout le monde se rencontre${f.legs > 1 ? ` ${f.legs} fois` : ''}${f.finalsTop ? ', puis phase finale' : ''}`;
+  if (f.type === 'melee') return 'Mêlée : nouvelles équipes à chaque rotation, classement individuel';
   if (f.type === 'swiss') return `Ronde suisse : ${swissRounds(f, t.teams.filter((x) => x.status === 'confirmed').length || t.registration?.maxTeams || 8)} matchs contre des équipes de votre niveau${f.finalsTop ? ', puis phase finale' : ''}`;
   if (f.type === 'pools') return `Poules puis ${f.finals === 'double' ? 'double élimination' : 'phases finales'}${+f.tiers === 3 ? ', consolante et super-consolante' : (+f.tiers || (f.consolation ? 2 : 1)) === 2 ? ' et consolante' : ''}`;
   return FORMATS[f.type]?.label;
