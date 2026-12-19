@@ -2,7 +2,7 @@ import { store } from '../store.js';
 import { netBadge } from './shell.js';
 import { activeSponsors, html, euros, sides, matchTime, teamName, sportOf, scoreText, clubMark, $ } from '../ui.js';
 import { qrSvg } from '../qr.js';
-import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS, rankingSuspense, isFinalsSlot } from '../engine.js';
+import { slotTime, finalPodium, currentSlot, scoringFor, slotTitle, SPORTS, rankingSuspense, isFinalsSlot, earlyRanking } from '../engine.js';
 import { courtsInPlay, courtTile, focusSlot, hcap, startTimers, watchHorn, soundButton, onSoundClick, rulesStrip } from './components.js';
 import { unlock, soundWanted } from '../sound.js';
 import { charityOf, charityShown } from './charity.js';
@@ -286,7 +286,7 @@ function buildPanels(ctx, extra = []) {
   const out = [];
   const secret = rankingSuspense(t).hidden;
   const podium = secret ? [] : finalPodium(t, resolved);
-  if (secret) out.push({ title: 'Classement', body: html`<div class="tvsecret"><div class="tvsecret-mark" aria-hidden="true">?</div><p style="font-size:3.4vh;margin:2vh 0 1vh"><b>Le classement est secret</b></p><p style="font-size:2.3vh;opacity:.8;margin:0">Suspense jusqu’à l’annonce des résultats. Tout se joue maintenant !</p></div>` });
+  if (secret) out.push({ title: 'Classement', body: html`<div class="tvsecret"><div class="tvsecret-mark" aria-hidden="true">?</div><p style="font-size:3.4vh;margin:2vh 0 1vh"><b>Le classement est secret</b></p><p style="font-size:2.3vh;opacity:.8;margin:0">${t.endedEarly ? 'Le tournoi est terminé : place à l’annonce des résultats.' : 'Suspense jusqu’à l’annonce des résultats. Tout se joue maintenant !'}</p></div>` });
   if (podium.length) out.push({ title: 'Podium', body: html`<div style="display:grid;gap:2vh;margin-top:2vh">${podium.map((id, i) => html`<div style="display:flex;gap:1.5vw;align-items:center"><span class="medal m${i + 1}" style="font-size:5vh">${i + 1}</span><span class="num" style="font-size:5vh">${teamName(t, id)}</span></div>`)}</div>` });
 
   // le bandeau sous les terrains montre déjà la rotation suivante : ce panneau montre celles d'après
@@ -302,7 +302,11 @@ function buildPanels(ctx, extra = []) {
   const lvl = phase1Over && Object.keys(standings2).length;
   const tables = lvl ? Object.entries(standings2).map(([P, rows]) => [`Classement · niveau ${P.slice(1)}`, rows, true])
     : Object.entries(standings).map(([L, rows]) => [t.format.type === 'roundrobin' ? 'Classement' : `Classement · poule ${L}`, rows, false]);
-  for (const [title, rows, always] of secret ? [] : tables) {
+  if (t.endedEarly && !secret) {
+    const rows = earlyRanking(t).slice(0, 10);
+    out.push({ title: 'Classement final', body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts/m</th><th class="n">J</th><th class="n">V</th></tr></thead><tbody>${rows.map((r, i) => html`<tr style="--i:${i}"><td class="num">${r.rank}</td><td class="tvrk"><span class="tvrk-n">${teamName(t, r.team)}</span></td><td class="n num" style="color:var(--ball)">${r.played ? (Math.round(r.avgPts * 100) / 100).toLocaleString('fr-FR') : '–'}</td><td class="n">${r.played}</td><td class="n">${r.won}</td></tr>`)}</tbody></table>` });
+  }
+  for (const [title, rows, always] of secret || t.endedEarly ? [] : tables) {
     if (!always && !rows.some((r) => r.played)) continue;
     const top = rows.slice(0, 10);
     const lead = Math.max(0, ...top.map((r) => +r.rankPts || 0));

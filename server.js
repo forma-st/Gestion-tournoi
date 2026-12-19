@@ -873,6 +873,7 @@ async function api(req, res, url) {
     if (token && !tokenOk) authFailed(req, `k:${token}`);
     if (pin && !team && !volunteer) authFailed(req, `b:${pin}`);
     if (!ok) return send(res, blocked ? 429 : 403, { error: blocked ? 'Trop d’essais, patientez quelques minutes' : 'Lien de feuille de match invalide' });
+    if (m.status === 'cancelled') return send(res, 409, { error: 'Le tournoi a été arrêté : ce match est annulé.' });
     if (m.status === 'done' && m.validated && !isAdmin(req, t)) return send(res, 409, { error: 'Score déjà validé par l’organisation' });
     // Envoi rejoué (réseau coupé pendant la réponse) : déjà pris en compte, on ne compte pas deux fois
     const op = str(b.op, 40);

@@ -1,7 +1,7 @@
 import { store } from '../store.js';
 import { imageToDataUrl, html, raw, toast, modal, confirmBox, fmtDate, euros, plural, sides, scoreText, matchTime, teamName, sportOf, download, $, $$ } from '../ui.js';
 import { qrSvg } from '../qr.js';
-import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot, seededIds, proposedPools, swapTeams, teamStrength, formatKey, setStart, setMalusOf } from '../engine.js';
+import { setArchived, buildSchedule, scheduleStats, scoringFor, matchResult, makeTeam, slotTime, SPORTS, BYE, freshPin, uid, postponeTeam, currentSlot, rankingSuspense, addRotations, optimizeSports, startRotation, toggleRotation, slotTitle, isFinalsSlot, retimeAt, setStartTime, slotLateness, slotDelay, firstSlot, seededIds, proposedPools, swapTeams, teamStrength, formatKey, setStart, setMalusOf, finishNow, resumeTournament, canFinishNow } from '../engine.js';
 import { clock, elapsedOf } from '../time.js';
 import { shell } from './shell.js';
 import { applySportRule, sectionEssentials, sectionCourts, sectionFormat, sectionRules, sectionRegistration, applyField, previewDay, previewCard, formulaCompare, FORMATS } from './settings.js';
@@ -335,7 +335,7 @@ function rotationsTracker(t) {
 const PANELS = {
   apercu(ctx) {
     const { t } = ctx;
-    const playable = t.matches.filter((m) => m.status !== 'bye');
+    const playable = t.matches.filter((m) => m.status !== 'bye' && m.status !== 'cancelled');
     const done = playable.filter((m) => m.status === 'done').length;
     const live = playable.filter((m) => m.status === 'live').length;
     const conf = t.teams.filter((x) => x.status === 'confirmed');
@@ -348,6 +348,7 @@ const PANELS = {
     return html`
       <div class="next-step"><div style="flex:1;min-width:220px"><h3>${next.title}</h3><p>${next.text}</p></div>${next.action || ''}</div>
       ${rotationPanel(ctx)}
+      ${finishCard(ctx)}
       ${store.reach() !== 'internet' && t.status !== 'done' ? html`<div class="card row between" style="margin-top:1rem;border-left:6px solid var(--ball)"><span><b>Pas de Wi-Fi au gymnase ?</b> Passez en ligne pour que les joueurs utilisent leur 4G.</span><a class="btn ghost sm" href="#/admin/${t.id}/terrains">Voir comment</a></div>` : ''}
       <div class="section reveal-scope" style="margin-top:1rem">${statRow([
         stat({ key: 'teams', value: conf.length, of: t.registration.maxTeams, label: 'équipes confirmées', meter: [conf.length, t.registration.maxTeams] }),
@@ -516,7 +517,7 @@ const PANELS = {
     const slots = [...new Set(t.matches.filter((m) => m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
     const cur = currentSlot(t);
     const filt = (m) => f === 'all' || m.status === f || (f === 'validate' && m.status === 'done' && t.scoreValidation && !m.validated);
-    return html`${rotationPanel(ctx)}<div class="row between" style="margin-top:1rem"><h2 style="margin:0">Matchs</h2>
+    return html`${rotationPanel(ctx)}${finishCard(ctx)}<div class="row between" style="margin-top:1rem"><h2 style="margin:0">Matchs</h2>
       <div class="row">${t.matches.some((m) => m.phase === 'pool') ? html`<button class="btn sm" data-act="rot-add">Ajouter des rotations</button>${new Set(t.courts.map((c) => c.sport)).size > 1 ? html`<button class="btn ghost sm" data-act="rot-vary" title="Changer les équipes de sport à chaque match et éviter de rejouer un adversaire dans le même sport">Varier les sports</button>` : ''}` : ''}<a class="btn ghost sm" href="#/print/${t.id}/feuilles" target="_blank">Toutes les feuilles papier</a><a class="btn ghost sm" href="#/print/${t.id}/feuilles?vierge=1" target="_blank">Feuilles vierges</a></div></div><div class="row between">
       <div class="filters" role="group" aria-label="Filtrer les matchs">${Object.entries({ all: 'Tous', live: 'En cours', scheduled: 'À venir', done: 'Terminés', ...(t.scoreValidation ? { validate: 'À valider' } : {}) }).map(([k, l]) => html`<button class="${f === k ? 'on' : ''}" data-act="filter" data-f="${k}" aria-pressed="${f === k ? 'true' : 'false'}">${l}</button>`)}</div></div>
       <div class="row" style="justify-content:flex-end;margin-top:.6rem"><button class="linkbtn small" data-act="slots-all" data-open="1">Tout déplier</button><button class="linkbtn small" data-act="slots-all" data-open="0">Tout replier</button></div>
@@ -719,6 +720,24 @@ function rotationPanel(ctx) {
     </div></div>`;
 }
 
+const hhmm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+/** « Terminer maintenant » : arrêter le tournoi avant la fin (horaire dépassé, salle à rendre), ou le reprendre. */
+function finishCard(ctx) {
+  const { t } = ctx;
+  if (t.endedEarly) {
+    return html`<div class="card row between finish-card is-ended" style="margin-top:1rem;gap:1rem">
+      <div><b>Tournoi arrêté à ${hhmm(t.endedEarly.at)}.</b> <span class="muted">${rankingSuspense(t).hidden ? 'Le classement final reste secret sur le grand écran jusqu’à ce que vous le dévoiliez.' : 'Le classement final est affiché partout, grand écran compris.'}</span></div>
+      <div class="row">${rankingSuspense(t).hidden ? html`<button class="btn ok sm" data-act="suspense-reveal">Dévoiler le classement</button>` : ''}<button class="btn ghost sm" data-act="finish-undo">Reprendre le tournoi</button></div></div>`;
+  }
+  if (!canFinishNow(t)) return '';
+  const left = t.matches.filter((m) => m.status === 'scheduled' || m.status === 'live').length;
+  return html`<details class="card finish-card" style="margin-top:1rem"><summary><b>Plus le temps ?</b> Terminer le tournoi maintenant</summary>
+    <div class="stack" style="margin-top:.6rem"><p style="margin:0">Les ${plural(left, 'match restant', 'matchs restants')} ${left > 1 ? 'seront annulés' : 'sera annulé'}, et chaque équipe sera classée sur les matchs qu’elle a joués (critères FIVB, ramenés à la moyenne par match). Vous pourrez reprendre le tournoi si vous changez d’avis.</p>
+      <p class="hint" style="margin:0">Un match en cours qui doit compter ? Validez son score d’abord.</p>
+      <div><button class="btn danger" data-act="finish-now">Terminer maintenant</button></div></div></details>`;
+}
+
 /** Comment les téléphones des joueurs rejoignent l'application (4G, Wi-Fi local, ou ce navigateur seul). */
 function connexionCard(t) {
   const reach = store.reach();
@@ -741,7 +760,7 @@ function nextStep(ctx) {
   const { t } = ctx;
   const conf = t.teams.filter((x) => x.status === 'confirmed').length;
   const pending = t.teams.filter((x) => x.status === 'pending').length;
-  const playable = t.matches.filter((m) => m.status !== 'bye');
+  const playable = t.matches.filter((m) => m.status !== 'bye' && m.status !== 'cancelled');
   const a = (href, label) => html`<a class="btn" href="${href}">${label}</a>`;
   if (t.entry === 'players' && conf < 2) return { title: 'Inscrivez les joueurs, puis tirez les équipes', text: `${(t.players || []).length} joueurs inscrits, ${(t.players || []).filter((p) => p.present).length} présents. Pointez les présents et ajoutez ceux qui s’inscrivent sur place.`, action: a(`#/admin/${t.id}/joueurs`, 'Gérer les joueurs') };
   if (conf < 2) return { title: 'Ajoutez vos équipes', text: t.registration.open ? 'Les inscriptions en ligne sont ouvertes. Vous pouvez aussi ajouter les équipes à la main.' : 'Ajoutez les équipes à la main ou ouvrez les inscriptions en ligne.', action: a(`#/admin/${t.id}/equipes`, 'Ajouter des équipes') };
@@ -749,6 +768,7 @@ function nextStep(ctx) {
   if (!t.matches.length) return { title: 'Générez le planning', text: `${conf} équipes confirmées. Vérifiez le format puis générez les matchs.`, action: a(`#/admin/${t.id}/planning`, 'Générer le planning') };
   const live = playable.filter((m) => m.status === 'live').length;
   const done = playable.filter((m) => m.status === 'done').length;
+  if (t.endedEarly) return { title: 'Tournoi terminé', text: `Arrêté à ${hhmm(t.endedEarly.at)}, avant la fin. Le classement final tient compte des matchs joués.`, action: a(`#/admin/${t.id}/classement`, 'Voir le classement final') };
   if (done === playable.length) return { title: 'Tournoi terminé', text: 'Tous les matchs sont joués. Place au podium et à la sauvegarde.', action: a(`#/admin/${t.id}/classement`, 'Voir le podium') };
   if (!live && !done) return { title: 'Prêt à jouer', text: 'Pointez les arrivées, collez les QR codes sur les terrains et lancez le grand écran.', action: a(`#/print/${t.id}/qr`, 'Imprimer les QR codes') };
   const nextM = playable.filter((m) => m.status === 'scheduled').sort((a, b) => a.slot - b.slot)[0];
@@ -1311,6 +1331,16 @@ async function onClick(ctx, e) {
     case 'reset-scores':
       if (!(await confirmBox('Effacer tous les scores ?', 'Le planning est conservé, tous les résultats sont remis à zéro.', 'Effacer'))) return;
       await save(ctx, (d) => { d.matches.forEach((m) => { if (m.status !== 'bye') { m.status = 'scheduled'; m.sets = []; delete m.tieWinner; delete m.validated; delete m.startedAt; delete m.finishedAt; delete m.timer; } }); }, 'Scores effacés'); rr(); break;
+    case 'finish-now': {
+      const live = t.matches.filter((m) => m.status === 'live').length;
+      const left = t.matches.filter((m) => m.status === 'scheduled' || m.status === 'live').length;
+      if (!(await confirmBox('Terminer le tournoi maintenant ?', `${plural(left, 'match', 'matchs')} ${left > 1 ? 'seront annulés' : 'sera annulé'}${live ? `, dont ${live} en cours (son score ne comptera pas)` : ''}. Le classement final sera calculé sur les matchs joués.`, 'Terminer maintenant'))) return;
+      await save(ctx, (d) => { finishNow(d, clock.now()); }, 'Tournoi terminé : classement final affiché');
+      return rr();
+    }
+    case 'finish-undo':
+      await save(ctx, (d) => { resumeTournament(d); }, 'Tournoi repris : les matchs annulés sont de nouveau à jouer');
+      return rr();
     case 'archive': case 'unarchive':
       await save(ctx, (d) => setArchived(d, act === 'archive'), act === 'archive' ? 'Tournoi archivé' : 'Tournoi désarchivé');
       rr(); break;

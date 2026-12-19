@@ -80,7 +80,7 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
   const sc = scoringFor(t, m);
   const role = store.role(t.id);
   const canTimer = store.isAdmin(t) || t.timerControl === 'players';
-  const allowed = !!token || t.openScoring === true || store.isAdmin(t) || role?.role === 'volunteer' || (role?.role === 'team' && [s.a, s.b, s.referee].includes(role.teamId));
+  const allowed = m.status !== 'cancelled' && (!!token || t.openScoring === true || store.isAdmin(t) || role?.role === 'volunteer' || (role?.role === 'team' && [s.a, s.b, s.referee].includes(role.teamId)));
   const start = setStart(t, s.a, s.b); // malus de départ de chaque set (0 en général)
   if (!local || local.id !== m.id) local = { id: m.id, sets: structuredClone(m.sets?.length ? m.sets : [start]), swapped: false, dirty: false, timer: m.timer || null };
   // Rien en cours sur ce téléphone : on reprend l'état du serveur (qui inclut les points marqués ailleurs)
@@ -110,7 +110,8 @@ function sheetFor(ctx, m, { token, court, kiosk = false }) {
   let banner = '';
   const fresh = m.status === 'scheduled' && pa === start[0] && pb === start[1] && sets.length <= 1;
   if (fresh && court) banner = html`<div class="callbar" role="status"><span class="cstate next">À venir</span><span>Appelez <b>${s.nameA}</b> et <b>${s.nameB}</b>${s.referee ? html` · arbitre <b>${teamName(t, s.referee)}</b>` : ''}</span></div>`;
-  if (m.status === 'done') banner = html`<div class="card" style="text-align:center;background:var(--win-bg)"><b>Match terminé et envoyé ✓</b><br><span class="small">${m.submittedBy ? `Saisi par ${m.submittedBy}` : ''}</span>${!court && m.courtId ? html`<p style="margin:.6rem 0 0"><a class="btn" href="#/court/${t.id}/${m.courtId}">Match suivant sur ce terrain</a></p>` : ''}</div>`;
+  if (m.status === 'cancelled') banner = html`<div class="card" style="text-align:center"><b>Match annulé</b><br><span class="small">L’organisation a arrêté le tournoi avant la fin. Le classement final est sur le portail.</span></div>`;
+  else if (m.status === 'done') banner = html`<div class="card" style="text-align:center;background:var(--win-bg)"><b>Match terminé et envoyé ✓</b><br><span class="small">${m.submittedBy ? `Saisi par ${m.submittedBy}` : ''}</span>${!court && m.courtId ? html`<p style="margin:.6rem 0 0"><a class="btn" href="#/court/${t.id}/${m.courtId}">Match suivant sur ce terrain</a></p>` : ''}</div>`;
   else if (matchOver) banner = html`<div class="next-step" style="justify-content:center;text-align:center"><b>${res.winner === 'A' ? s.nameA : s.nameB} remporte le match ${res.setsA}-${res.setsB}</b></div>`;
   else if (finishedSet) banner = html`<div class="next-step" style="justify-content:space-between"><b>Set gagné par ${pa > pb ? s.nameA : s.nameB}</b><button class="btn" data-act="next-set">Set suivant</button></div>`;
 

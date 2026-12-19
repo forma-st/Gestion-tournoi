@@ -989,6 +989,7 @@ function sameLabelCount(t, ref) { return t.matches.filter((m) => m.label === ref
 
 /** Classement final (après phases finales) — utile pour le podium. */
 export function finalPodium(t, resolved) {
+  if (t.endedEarly) return earlyRanking(t).filter((r) => r.played).slice(0, 3).map((r) => r.team);
   const main = t.matches.filter((m) => m.phase === 'bracket' && m.bracketId === 'main');
   if (!main.length) {
     const st = Object.values(resolve(t).standings)[0];
@@ -1446,3 +1447,106 @@ export function slotTitle(t, slot) {
 
 /** Phase finale : la rotation ne contient que des matchs de tableau. */
 export const isFinalsSlot = (t, slot) => { const ms = t.matches.filter((m) => m.slot === slot && m.status !== 'bye'); return ms.length > 0 && ms.every((m) => m.phase === 'bracket'); };
+
+// ---------------------------------------------------------------- Fin anticipée (« Terminer maintenant »)
+
+/**
+ * Classement arrêté : quand le tournoi s'arrête avant la fin (horaire dépassé, salle à rendre…).
+ * Chaque équipe est classée sur tous les matchs qu'elle a joués, toutes phases confondues,
+ * selon les critères FIVB ramenés à la moyenne par match (certaines équipes ont pu jouer un match de plus) :
+ *  0. le tour atteint en phase finale (ou la poule de niveau) passe avant tout ;
+ *  1. points au classement par match ; 2. victoires par match ; 3. quotient de sets ;
+ *  4. quotient de points ; 5. confrontation directe ; 6. tête de série.
+ * Renvoie les lignes [{ team, rank, played, won, lost, rankPts, avgPts, setsFor, …, stage }].
+ */
+export function earlyRanking(t, R = resolve(t)) {
+  const { resolved, members2 = {} } = R;
+  const real = (id) => id && id !== BYE;
+  const seed = seededIds(t);
+  const ids = [];
+  const add = (id) => { if (real(id) && !ids.includes(id)) ids.push(id); };
+  for (const m of t.matches) { add(resolved[m.id]?.a); add(resolved[m.id]?.b); }
+  if (!ids.length) seed.forEach(add);
+  ids.sort((a, b) => (seed.indexOf(a) + 1 || 1e3) - (seed.indexOf(b) + 1 || 1e3));
+  const entries = t.matches.filter((m) => m.status === 'done' && real(resolved[m.id]?.a) && real(resolved[m.id]?.b))
+    .map((m) => ({ m, a: resolved[m.id].a, b: resolved[m.id].b }));
+  const rows = poolStandings(t, '_all', ids, entries);
+  const h2h = {};
+  for (const { m, a, b } of entries) {
+    const w = resolved[m.id].winner;
+    if (real(w)) { h2h[`${a}|${b}`] = w; h2h[`${b}|${a}`] = w; }
+  }
+  // Tour atteint : dans le tableau principal, 1 + nombre de tours franchis ; en poules de niveau, le niveau.
+  const main = t.matches.filter((m) => m.phase === 'bracket' && m.bracketId === 'main');
+  const levels = Object.keys(members2);
+  const stage = (id) => {
+    if (main.length) {
+      const inMain = main.some((m) => resolved[m.id]?.a === id || resolved[m.id]?.b === id);
+      return inMain ? 1 + main.filter((m) => !m.id.endsWith('3P') && resolved[m.id]?.winner === id).length : 0;
+    }
+    const lv = levels.findIndex((P) => (members2[P] || []).includes(id));
+    return lv < 0 ? 0 : levels.length - lv;
+  };
+  for (const r of rows) {
+    r.stage = stage(r.team);
+    r.avgPts = r.played ? r.rankPts / r.played : (r.handicap || 0) - 1e6;
+    r.avgWon = r.played ? r.won / r.played : 0;
+  }
+  rows.sort((x, y) =>
+    y.stage - x.stage ||
+    y.avgPts - x.avgPts ||
+    y.avgWon - x.avgWon ||
+    ratio(y.setsFor, y.setsAgainst) - ratio(x.setsFor, x.setsAgainst) ||
+    ratio(y.ptsFor, y.ptsAgainst) - ratio(x.ptsFor, x.ptsAgainst) ||
+    (h2h[`${x.team}|${y.team}`] === y.team ? 1 : h2h[`${x.team}|${y.team}`] === x.team ? -1 : 0) ||
+    ids.indexOf(x.team) - ids.indexOf(y.team));
+  rows.forEach((r, i) => { r.rank = i + 1; r.avgPts = r.played ? r.avgPts : 0; });
+  return rows;
+}
+
+/** Les critères du classement arrêté, à afficher tels quels. */
+export const EARLY_RULES = [
+  'Le tour atteint en phase finale (ou le niveau) passe avant tout',
+  'Points au classement par match joué',
+  'Victoires par match joué',
+  'Quotient de sets (gagnés ÷ perdus)',
+  'Quotient de points (marqués ÷ encaissés)',
+  'Confrontation directe',
+];
+
+/**
+ * Termine le tournoi maintenant : les matchs pas encore joués (ou en cours, non validés) sont annulés,
+ * le classement arrêté devient le classement final. Réversible avec resumeTournament.
+ * Renvoie le nombre de matchs annulés.
+ */
+export function finishNow(t, now = Date.now()) {
+  let n = 0;
+  for (const m of t.matches) {
+    if (m.status !== 'scheduled' && m.status !== 'live') continue;
+    const tm = m.timer;
+    m.cancelled = { from: m.status, timer: tm ? { running: false, elapsed: tm.running ? tm.elapsed + now - tm.since : tm.elapsed, since: 0 } : null };
+    m.status = 'cancelled';
+    if (tm) m.timer = m.cancelled.timer;
+    n++;
+  }
+  t.endedEarly = { at: new Date(now).toISOString(), cancelled: n };
+  return n;
+}
+
+/** Reprend un tournoi arrêté : les matchs annulés reviennent tels qu'ils étaient (chronos en pause). */
+export function resumeTournament(t) {
+  for (const m of t.matches) {
+    if (m.status !== 'cancelled') continue;
+    m.status = m.cancelled?.from === 'live' ? 'live' : 'scheduled';
+    delete m.cancelled;
+  }
+  delete t.endedEarly;
+  return t;
+}
+
+/** Le tournoi peut-il être arrêté maintenant ? (commencé, et il reste des matchs) */
+export function canFinishNow(t) {
+  if (t.endedEarly) return false;
+  const started = t.matches.some((m) => m.status === 'done' || m.status === 'live');
+  return started && t.matches.some((m) => m.status === 'scheduled' || m.status === 'live');
+}

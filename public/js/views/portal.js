@@ -123,7 +123,7 @@ function matches(ctx, role) {
   const ongoing = t.matches.some((m) => m.status === 'live' || m.status === 'scheduled');
   const bySlot = {};
   for (const m of list) (bySlot[m.slot] ??= []).push(m);
-  const action = canScore ? (m, s) => (s.a && s.b && s.a !== BYE && s.b !== BYE && m.status !== 'done' && (t.openScoring || role?.role === 'volunteer' || [s.a, s.b, s.referee].includes(me)) ? html`<button class="btn ${m.status === 'live' ? 'ball' : ''} sm" data-act="score" aria-label="Score : ${s.nameA} contre ${s.nameB}">${m.status === 'live' ? 'Score en direct' : 'Score'}</button>` : '') : null;
+  const action = canScore ? (m, s) => (s.a && s.b && s.a !== BYE && s.b !== BYE && m.status !== 'done' && m.status !== 'cancelled' && (t.openScoring || role?.role === 'volunteer' || [s.a, s.b, s.referee].includes(me)) ? html`<button class="btn ${m.status === 'live' ? 'ball' : ''} sm" data-act="score" aria-label="Score : ${s.nameA} contre ${s.nameB}">${m.status === 'live' ? 'Score en direct' : 'Score'}</button>` : '') : null;
   return html`
     ${help}
     ${me ? html`<div class="stack" style="margin-bottom:1rem">${play ? card(play, false) : html`<div class="mycard"><b>Plus de match prévu pour l’instant.</b><span class="muted">Consultez le classement ou le tableau final.</span></div>`}${ref ? card(ref, true) : ''}${myPool(ctx, me)}</div>` : ''}
@@ -134,7 +134,7 @@ function matches(ctx, role) {
       // Rotation déjà jouée alors que le tournoi continue : repliée, pour arriver tout de suite sur ce qui se passe
       const isPlayed = ([, ms]) => ongoing && ms.every((m) => m.status === 'done' || m.status === 'bye');
       const one = ([s, ms]) => {
-        const st = ms.some((m) => m.status === 'live') ? 'live' : ms.every((m) => m.status === 'done' || m.status === 'bye') ? 'done' : 'next';
+        const st = ms.some((m) => m.status === 'live') ? 'live' : ms.every((m) => m.status === 'done' || m.status === 'bye' || m.status === 'cancelled') ? 'done' : 'next';
         const head = html`<h3>${slotTitle(t, +s)}</h3><span class="slot-time">${slotTime(t, +s)}</span>${st === 'live' ? html`<span class="slot-st live"><i aria-hidden="true"></i>En cours</span>` : st === 'next' ? html`<span class="slot-st next">À venir</span>` : ''}`;
         const rows = ms.map((m) => matchRow(ctx, m, { me, action }));
         return isPlayed([s, ms])

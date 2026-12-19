@@ -1,7 +1,7 @@
 import { elapsedOf } from '../time.js';
 import { hornOnce, soundReady, soundBlocked, unlock, horn, useSound } from '../sound.js';
 import { html, raw, sides, scoreText, matchTime, phaseLabel, teamName, sportOf, contrastInk, esc } from '../ui.js';
-import { scoringFor, matchResult, liveResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS, rankingSuspense } from '../engine.js';
+import { scoringFor, matchResult, liveResult, BYE, finalPodium, POOL_LETTERS, currentSlot, isFinalsSlot, SPORTS, rankingSuspense, earlyRanking, EARLY_RULES } from '../engine.js';
 import { gameRulesFor, playedSports, ruleShort } from '../rules.js';
 import { glyph, sportIcon } from '../icons.js';
 
@@ -29,7 +29,7 @@ export function matchRow(ctx, m, opts = {}) {
     <div class="meta">
       ${court ? html`<span class="pill cc" style="--c:${court.color}">${sportIcon(court)} ${sportOf(court).label}</span>` : ''}
       <span class="pill">${phaseLabel(t, m)}</span>
-      ${m.status === 'live' ? html`<span class="pill live">En cours</span>` : m.status === 'scheduled' ? html`<span class="pill st-next">À venir</span>` : m.status === 'done' ? html`<span class="pill ${res || 'st-done'}">${res === 'win' ? 'Victoire' : res === 'loss' ? 'Défaite' : 'Terminé'}</span>` : ''}
+      ${m.status === 'live' ? html`<span class="pill live">En cours</span>` : m.status === 'scheduled' ? html`<span class="pill st-next">À venir</span>` : m.status === 'done' ? html`<span class="pill ${res || 'st-done'}">${res === 'win' ? 'Victoire' : res === 'loss' ? 'Défaite' : 'Terminé'}</span>` : m.status === 'cancelled' ? html`<span class="pill">Annulé : tournoi arrêté</span>` : ''}
       ${m.status === 'done' && t.scoreValidation && !m.validated ? html`<span class="pill warn">À valider</span>` : ''}
       ${m.queued ? html`<span class="pill warn">Envoi en attente</span>` : ''}
       ${s.referee ? html`<span class="pill ${refMine ? 'warn' : ''}">Arbitre : ${teamName(t, s.referee)}</span>` : ''}
@@ -186,6 +186,19 @@ export function podiumView(ctx) {
   </div>`;
 }
 
+/** Classement final d'un tournoi arrêté avant la fin (« Terminer maintenant »), avec ses critères. */
+export function earlyRankingView(ctx, me) {
+  const { t } = ctx;
+  const rows = earlyRanking(t);
+  const avg = (v) => (Math.round(v * 100) / 100).toLocaleString('fr-FR');
+  return html`<div class="card early"><h3 style="margin:0">Classement final</h3>
+    <p class="hint" style="margin:.2rem 0 .6rem">Le tournoi s’est arrêté avant la fin${t.endedEarly.cancelled ? ` (${t.endedEarly.cancelled} match${t.endedEarly.cancelled > 1 ? 's' : ''} annulé${t.endedEarly.cancelled > 1 ? 's' : ''})` : ''}. Chaque équipe est classée sur les matchs qu’elle a joués.</p>
+    <div class="tscroll"><table class="t"><thead><tr><th>#</th><th>Équipe</th><th class="n" title="Points au classement par match joué">Pts/match</th><th class="n opt" title="Joués">J</th><th class="n" title="Victoires">V</th><th class="n opt" title="Sets gagnés/perdus">Sets</th><th class="n opt" title="Points marqués et encaissés">Points</th></tr></thead>
+    <tbody>${rows.map((r) => html`<tr class="${r.team === me ? 'me' : ''}"><td class="num"><span class="rk ${r.rank <= 3 && r.played ? `rk${r.rank}` : ''}">${r.rank}</span></td><td class="teamname">${teamName(t, r.team)}</td><td class="n num">${r.played ? avg(r.avgPts) : '–'}</td><td class="n opt">${r.played}</td><td class="n">${r.won}</td><td class="n opt">${r.setsFor}/${r.setsAgainst}</td><td class="n opt">${r.ptsFor}/${r.ptsAgainst}</td></tr>`)}</tbody></table></div>
+    <details style="margin-top:.5rem"><summary class="small">Comment ce classement est calculé</summary><ol class="small" style="margin:.4rem 0 0;padding-left:1.4rem">${EARLY_RULES.map((x) => html`<li>${x}</li>`)}</ol></details>
+  </div>`;
+}
+
 /** Classement caché pendant les dernières rotations (suspense jusqu'à l'annonce). */
 export const secretCard = () => html`<div class="card secretcard"><div class="secret-ic" aria-hidden="true">?</div><div><h3 style="margin:0">Le classement est secret</h3><p class="muted" style="margin:.2rem 0 0">Il sera dévoilé à l’annonce des résultats. Tout se joue maintenant !</p></div></div>`;
 
@@ -199,9 +212,10 @@ export function rankingsView(ctx, { me, secret = false } = {}) {
   const brackets = [...new Set(t.matches.filter((m) => m.phase === 'bracket').map((m) => m.bracketId))];
   return html`<div class="stack">
     ${secret ? secretCard() : podiumView(ctx)}
+    ${!secret && t.endedEarly ? earlyRankingView(ctx, me) : ''}
     ${secret ? '' : t.format.type === 'levels' ? levelsView(ctx, me) : pools.map((L) => html`<div class="card"><h3>${t.format.type === 'roundrobin' ? 'Classement général' : `Poule ${L}`}</h3>${standingsTable(ctx, L, { me })}</div>`)}
     ${!secret && t.format.type === 'roundrobin' && t.courts.length > 1 ? perSportView(ctx, me) : ''}
-    ${brackets.filter((b) => b !== 'place').map((b) => html`<div class="card"><h3>${t.matches.find((m) => m.bracketId === b)?.bracketName}</h3>${bracketView(ctx, b, { me })}</div>`)}
+    ${brackets.filter((b) => b !== 'place' && (!t.endedEarly || t.matches.some((m) => m.bracketId === b && m.status === 'done'))).map((b) => html`<div class="card"><h3>${t.matches.find((m) => m.bracketId === b)?.bracketName}</h3>${bracketView(ctx, b, { me })}</div>`)}
   </div>`;
 }
 
