@@ -65,9 +65,10 @@ export const MODULES = [
     defaultOn: () => false,
   },
   {
-    id: 'mail', label: 'Mails automatiques', group: 'Avant le tournoi', ready: false,
-    needs: 'Un service d’envoi de mails (Brevo ou Resend) et le domaine du club',
-    desc: 'Confirmation avec l’explication de la formule, rappels à J-15, J-7 et J-2, relance des non-payés, remerciements et album après la soirée.',
+    id: 'mail', label: 'Mails automatiques', group: 'Avant le tournoi', ready: true, tabs: ['mails'],
+    needs: 'Un service d’envoi : Resend ou Brevo (gratuits pour un club), avec l’adresse du club comme expéditeur. Voir l’onglet Mails.',
+    desc: 'Confirmation avec la formule expliquée, place libérée, place expirée, paiement reçu, rappels à J-15, J-7 et J-2, merci et album le lendemain. Chaque mail s’active à part, avec aperçu et envoi d’essai.',
+    defaultOn: () => false,
   },
   {
     id: 'partners', label: 'Partenaires et tombola', group: 'Financement', ready: false,

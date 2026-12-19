@@ -1497,3 +1497,10 @@ body.phshare-body:not(.tv):not(.kiosk)::before { display: none; }
 .signup-state { border-left: 6px solid var(--court); }
 .signup-state.ok { border-left-color: var(--win); }
 .signup-state.off { border-left-color: var(--loss); }
+
+/* module Mails automatiques */
+.mailprev { border: 1px solid var(--line); border-radius: var(--r-sm); padding: .6rem; background: var(--paper); }
+.mailprev-body { max-height: 560px; overflow: auto; border-radius: 10px; }
+.mllog { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; font-size: .88rem; }
+.mllog li span:first-child { color: var(--muted); margin-right: .4rem; }
+.mllog li.ko { color: var(--loss); }

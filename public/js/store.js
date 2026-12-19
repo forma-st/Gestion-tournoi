@@ -57,7 +57,7 @@ export const store = {
       const r = await fetch('api/ping', { cache: 'no-store' });
       const j = r.ok ? await r.json() : null;
       if (j?.time) clock.offset = j.time - Date.now();
-      if (j?.server) { this.mode = 'server'; this.lan = j.lan || []; this.publicUrl = j.publicUrl || ''; this.online = !!j.online; this.keyRequired = !!j.keyRequired; this.realtime = j.realtime !== false; this.hosted = !!j.hosted; this.photoBackend = j.photos ?? null; }
+      if (j?.server) { this.mode = 'server'; this.lan = j.lan || []; this.publicUrl = j.publicUrl || ''; this.online = !!j.online; this.keyRequired = !!j.keyRequired; this.realtime = j.realtime !== false; this.hosted = !!j.hosted; this.photoBackend = j.photos ?? null; this.mailProvider = j.mail ?? null; }
     } catch { /* pas de serveur : mode local */ }
   },
 
@@ -406,6 +406,13 @@ export const store = {
 
   // -------------------------------------------------------------- mur photo (serveur seulement : les fichiers sont rangés à part)
   photoBackend: null,
+  mailProvider: null,
+  async mailAction(id, payload) {
+    if (this.mode === 'local') throw new Error('Les mails ont besoin du serveur');
+    const r = await this.api(`t/${id}/mail`, { method: 'POST', body: JSON.stringify(payload), timeout: 60000 }, id);
+    if (payload.op === 'run') emit({ type: 'update', id });
+    return r;
+  },
   async photoUpload(id, payload) {
     if (this.mode === 'local') throw new Error('Le mur photo a besoin du serveur (lancez l’application en ligne ou sur l’ordinateur du gymnase)');
     const r = await this.api(`t/${id}/photo`, { method: 'POST', body: JSON.stringify(payload), timeout: 60000 }, id);

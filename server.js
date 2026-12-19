@@ -16,6 +16,7 @@ import { moduleOn } from './public/js/modules/index.js';
 import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
 import { syncDraft } from './public/js/club.js';
 import { entryStatus, sweep as signupSweep, teamStatus, signupOn } from './public/js/modules/signup/logic.js';
+import { mailer, mailOn, mailsForEvents, dueReminders, sendMails, renderMail, okEmail, MAIL_KINDS } from './server/mail.js';
 import { photoBackend, putPhoto, dropPhotos, readImage, photoSettings, publicPhotos, mergeAdminPhotos, okPhotoUrl, PHOTO_MAX, PHOTO_WAIT_MAX } from './server/photos.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -128,6 +129,52 @@ async function save(t, ch = 'core') {
   return t;
 }
 
+/** Adresse publique de l'application, pour les liens des mails (jamais une adresse locale). */
+function appBase(req, t) {
+  if (publicUrl) return publicUrl;
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  const host = String(req?.headers?.['x-forwarded-host'] || req?.headers?.host || '');
+  if (host && !/^(localhost|127\.|\[::1\]|192\.168\.|10\.)/.test(host)) return `https://${host}`;
+  return t?.publicBase || '';
+}
+
+/** Envoie des mails puis les note dans le journal du tournoi (rejoué en cas d'écriture simultanée). */
+async function mailAndLog(t, list, req) {
+  if (!list.length || !mailOn(t)) return [];
+  const lines = await sendMails(t, list, appBase(req, t));
+  if (!lines.length) return lines;
+  for (let i = 0; i < 6; i++) {
+    const cur = await load(t.id);
+    if (!cur) return lines;
+    cur.mailLog = [...(Array.isArray(cur.mailLog) ? cur.mailLog : []), ...lines].slice(-500);
+    try { await save(cur, 'admin'); return lines; } catch (e) { if (!(e instanceof Conflict)) throw e; await new Promise((r) => setTimeout(r, 30 + Math.random() * 80)); }
+  }
+  console.error('  ⚠️  Journal des mails non enregistré (trop d’écritures simultanées)');
+  return lines;
+}
+
+/**
+ * Tâche quotidienne (Vercel Cron) ou toutes les 30 min (ordinateur du gymnase) : fait avancer les places
+ * bloquées même si personne n'ouvre le site, et envoie les rappels J-15, J-7, J-2 et le merci du lendemain.
+ */
+async function dailyRun(onlyId, req) {
+  const report = [];
+  for (const t0 of onlyId ? [await load(onlyId)].filter(Boolean) : await storage.list()) {
+    let t = t0;
+    if (!t?.id || !(signupOn(t) || mailOn(t))) continue;
+    const r = { id: t.id, events: 0, mails: 0 };
+    if (signupOn(t)) {
+      const copy = structuredClone(t);
+      const ev = signupSweep(copy);
+      if (ev.length) { try { t = await save(copy, 'core'); r.events = ev.length; await mailAndLog(t, mailsForEvents(t, ev), req); } catch (e) { if (!(e instanceof Conflict)) throw e; } }
+    }
+    const due = dueReminders(t);
+    if (due.length) r.mails = (await mailAndLog(t, due, req)).filter((l) => l.ok).length;
+    report.push(r);
+  }
+  return report;
+}
+
 async function listAll() {
   return (await storage.list()).filter((t) => t && t.id).map(summary).sort((x, y) => (x.date || '').localeCompare(y.date || ''));
 }
@@ -171,6 +218,8 @@ function publicView(t) {
     _charity: t.charity?.enabled ? charityTotals(t) : null,
     // mur photo : seulement les photos validées, et les plus récentes (l'album complet a sa propre adresse)
     photos: publicPhotos(t),
+    mailLog: undefined,
+    signupLog: undefined,
     // offres de la buvette animée, avec le nombre déjà vendu (les ventes ne sont pas publiques)
     promo: t.promo ? { ...t.promo, offers: (t.promo.offers || []).map((o) => ({ ...o, by: undefined, sold: o.qty ? offerSold(t, o) : undefined })) } : t.promo,
     teams: t.teams.map((x) => ({ id: x.id, name: x.name, status: x.status, color: x.color, players: x.players, captain: x.captain ? x.captain.split(' ')[0] : '', checkedIn: x.checkedIn, seed: x.seed, ...(x.handicap ? { handicap: x.handicap, handicapReason: x.handicapReason || '' } : {}), ...(x.setMalus ? { setMalus: x.setMalus } : {}) })),
@@ -397,7 +446,7 @@ async function api(req, res, url) {
     return send(res, 415, { error: 'Requête refusée (format attendu : JSON)' });
   }
 
-  if (parts[0] === 'ping') return send(res, 200, { ok: true, server: true, lan: lanIps(), port: PORT, time: Date.now(), publicUrl, online: ONLINE(), realtime: !IS_VERCEL, hosted: IS_VERCEL, photos: photoBackend(IS_VERCEL, req), keyRequired: IS_VERCEL || (!!ADMIN_KEY && !isLocalRequest(req)) });
+  if (parts[0] === 'ping') return send(res, 200, { ok: true, server: true, lan: lanIps(), port: PORT, time: Date.now(), publicUrl, online: ONLINE(), realtime: !IS_VERCEL, hosted: IS_VERCEL, photos: photoBackend(IS_VERCEL, req), mail: mailer()?.name || null, keyRequired: IS_VERCEL || (!!ADMIN_KEY && !isLocalRequest(req)) });
 
   // Erreur JavaScript survenue sur un appareil : une ligne dans les journaux du serveur (Vercel : onglet Logs)
   if (parts[0] === 'client-error' && method === 'POST') {
@@ -434,6 +483,14 @@ async function api(req, res, url) {
   }
 
   if (parts[0] === 'tournaments' && method === 'GET') return send(res, 200, await listAll());
+
+  // Tâche programmée (Vercel Cron, chaque matin) : places bloquées échues et rappels par mail
+  if (parts[0] === 'cron' && method === 'GET') {
+    const secret = process.env.CRON_SECRET;
+    const ok = secret ? safeEq(String(req.headers.authorization || ''), `Bearer ${secret}`) : isLocalRequest(req) || isMasterKey(req.headers['x-admin-key']);
+    if (!ok) return send(res, 401, { error: 'Non autorisé' });
+    return send(res, 200, { ok: true, run: await dailyRun(null, req) });
+  }
 
   // Médias (logos, sons) : contenu fixe pour une adresse donnée → cache d'un an dans les navigateurs
   if (parts[0] === 'media' && parts[1] && method === 'GET') {
@@ -484,7 +541,8 @@ async function api(req, res, url) {
   // (payée → confirmée, échue → libérée et proposée à la liste d'attente)
   if (signupOn(t)) {
     const copy = structuredClone(t);
-    if (signupSweep(copy).length) { try { t = await save(copy, 'core'); } catch (e) { if (e instanceof Conflict) throw e; } }
+    const ev = signupSweep(copy);
+    if (ev.length) { try { t = await save(copy, 'core'); await mailAndLog(t, mailsForEvents(t, ev), req); } catch (e) { if (e instanceof Conflict) throw e; } }
   }
   req._admin = null;
   await prepareAdmin(req, t);
@@ -512,12 +570,14 @@ async function api(req, res, url) {
     dedupePins(next);
     await extractMedia(next);
     // photos : l'organisation trie et retire, mais n'ajoute jamais d'adresse (elles viennent de l'envoi)
-    signupSweep(next); // « payé » coché sur une place bloquée : l'équipe est confirmée tout de suite
+    const ev = signupSweep(next); // « payé » coché sur une place bloquée : l'équipe est confirmée tout de suite
+    next.mailLog = t.mailLog; // le journal des mails n'est écrit que par le serveur
     const ph = mergeAdminPhotos(t.photos, next.photos);
     if (t.photos || next.photos) next.photos = ph.photos;
     const saved = await save(next, changedChannels(t, next));
     if (ph.dropped.length) await dropPhotos({ storage, req }, ph.dropped);
-    return send(res, 200, saved);
+    if (ev.length) await mailAndLog(saved, mailsForEvents(saved, ev), req);
+    return send(res, 200, ev.length ? (await load(t.id)) || saved : saved);
   }
 
   if (!action && method === 'DELETE') {
@@ -664,6 +724,28 @@ async function api(req, res, url) {
   }
 
   // Feuille de match : saisie des scores par les joueurs (jeton de match ou de terrain)
+  // Mails : aperçu, envoi d'essai, envoi des rappels dus (organisation)
+  if (action === 'mail' && method === 'POST') {
+    if (!isAdmin(req, t)) return send(res, 401, { error: 'Code organisateur incorrect' });
+    if (rateLimited(req, 'mail', 20)) return send(res, 429, { error: 'Trop de requêtes' });
+    const b = await readBody(req, 4000);
+    const kind = MAIL_KINDS[b.kind] ? b.kind : 'registered';
+    const sample = t.teams.find((x) => x.id === b.team) || t.teams.find((x) => x.status === 'hold') || t.teams.find((x) => x.status === 'confirmed')
+      || { id: 'exemple', name: 'Les Exemples', captain: 'Camille', ref: 'EXE-0000', key: 'exemple', pin: '1234', status: 'confirmed', payment: 'unpaid', players: ['Camille', 'Léo', 'Inès', 'Tom'] };
+    const sx = { ...sample, status: b.status || sample.status, ...(b.status === 'hold' ? { holdUntil: new Date(Date.now() + 48 * 3600000).toISOString() } : {}) };
+    if (b.op === 'preview') return send(res, 200, renderMail(t, sx, kind, appBase(req, t)) || {});
+    if (b.op === 'test') {
+      if (!okEmail(b.to)) return send(res, 400, { error: 'Adresse mail invalide' });
+      const m = mailer();
+      if (!m) return send(res, 400, { error: 'Aucun service d’envoi configuré (voir ci-dessous)' });
+      const msg = renderMail(t, { ...sx, email: b.to }, kind, appBase(req, t));
+      try { await m.send({ to: String(b.to).trim(), ...msg, subject: `[Essai] ${msg.subject}` }); } catch (e) { return send(res, 502, { error: `Envoi refusé : ${e.message}` }); }
+      return send(res, 200, { ok: true });
+    }
+    if (b.op === 'run') return send(res, 200, { ok: true, run: await dailyRun(t.id, req) });
+    return send(res, 400, { error: 'Action inconnue' });
+  }
+
   // Inscriptions avancées : page de suivi d'une équipe (lien secret envoyé à l'inscription)
   if (action === 'signup' && parts[3] && (method === 'GET' || method === 'POST')) {
     if (authBlocked(req) || rateLimited(req, 'signup', 60)) return send(res, 429, { error: 'Trop de requêtes, patientez quelques minutes' });
@@ -676,8 +758,9 @@ async function api(req, res, url) {
       if (['withdrawn', 'expired'].includes(x.status)) return send(res, 409, { error: 'Cette inscription est déjà annulée' });
       if ((t.matches || []).some((m) => m.status === 'live' || m.status === 'done')) return send(res, 409, { error: 'Le tournoi a commencé : prévenez l’organisation' });
       x.status = 'withdrawn'; x.withdrawnAt = new Date().toISOString(); delete x.holdUntil;
-      signupSweep(t); // la place libérée part tout de suite à la liste d'attente
+      const ev = signupSweep(t); // la place libérée part tout de suite à la liste d'attente
       await save(t, 'core');
+      await mailAndLog(t, mailsForEvents(t, ev), req);
     }
     return send(res, 200, teamStatus(t, x));
   }
@@ -844,10 +927,12 @@ async function api(req, res, url) {
       ref: `${t.id.slice(0, 3).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
       key: crypto.randomBytes(6).toString('hex'), // lien secret de la page de suivi de l'inscription
     };
-    signupSweep(t);
+    const ev = signupSweep(t);
     Object.assign(team, entryStatus(t, team));
     t.teams.push(team);
+    if (/^https:\/\//.test(appBase(req, t))) t.publicBase = appBase(req, t); // liens des rappels envoyés plus tard
     await save(t);
+    await mailAndLog(t, mailsForEvents(t, [...ev, { team: team.id, kind: 'registered' }]), req);
     return send(res, 201, { ok: true, team: { id: team.id, name: team.name, status: team.status, ref: team.ref, key: team.key, payment: team.payment, pin: team.status === 'waitlist' ? undefined : team.pin, players: team.players, barOption: team.barOption, holdUntil: team.holdUntil, ...(team.status === 'waitlist' ? teamStatus(t, team) : {}) } });
   }
 
@@ -1011,6 +1096,8 @@ if (!IS_VERCEL) http.createServer(handle).listen(PORT, HOST, () => {
   process.on('SIGTERM', shutdown);
   keepAwake();
   setInterval(() => backupAll().catch((e) => console.error('  ⚠️  Sauvegarde impossible :', e.message)), 120000).unref();
+  // places bloquées échues et rappels par mail (sur Vercel : tâche programmée chaque matin, voir vercel.json)
+  setInterval(() => dailyRun().catch((e) => console.error('  ⚠️  Tâche des inscriptions :', e.message)), 30 * 60000).unref();
   const ips = lanIps();
   console.log('\n  🏐  Rotation : serveur prêt\n');
   console.log(`  Sur cet ordinateur : http://localhost:${PORT}`);

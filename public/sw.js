@@ -2,10 +2,10 @@
 // Chaque fichier a son empreinte (FILES) : à la publication d'une nouvelle version, seuls les fichiers
 // modifiés sont retéléchargés ; les autres sont repris de la version précédente gardée sur l'appareil.
 // FILES et VERSION sont recalculés par « npm run version » (et vérifiés par « npm test »).
-const VERSION = '65dc24716a94';
+const VERSION = '2d6b5106537e';
 const FILES = {
   'index.html': 'd1d062abc28e',
-  'css/app.css': '639c0f74329d',
+  'css/app.css': '2905ee1fed59',
   'fonts/barlow-condensed-latin-600-normal.woff2': '215a93c696f4',
   'fonts/barlow-condensed-latin-700-normal.woff2': '3787a5a41917',
   'fonts/barlow-condensed-latin-800-normal.woff2': '2515494e8cc2',
@@ -20,7 +20,9 @@ const FILES = {
   'js/demo.js': '82ff1e68b7cf',
   'js/engine.js': '38984cd0fa45',
   'js/icons.js': '7964f8845f4d',
-  'js/modules/index.js': 'a971dace9e74',
+  'js/modules/index.js': '000059d87df4',
+  'js/modules/mail/admin.js': 'b1a5e5c335ff',
+  'js/modules/mail/kinds.js': 'a6f4a7047bc6',
   'js/modules/photos/admin.js': '268ee82d63f2',
   'js/modules/photos/common.js': '46c22eb25872',
   'js/modules/photos/share.js': '3a1680da36a1',
@@ -33,10 +35,10 @@ const FILES = {
   'js/qr.js': 'd4f1ad2c4acd',
   'js/rules.js': 'c19476f91648',
   'js/sound.js': '22d383b418b8',
-  'js/store.js': '762ba577d6f1',
+  'js/store.js': '06da7ba3b838',
   'js/time.js': '429429d4c429',
   'js/ui.js': 'f1ec2b9c8666',
-  'js/views/admin.js': 'd215e4356003',
+  'js/views/admin.js': 'c48aaeab6a3a',
   'js/views/bar.js': 'f231ec01d23f',
   'js/views/barscreen.js': '9662c5f968a0',
   'js/views/charity.js': '5f3e6cea464d',

@@ -32,6 +32,7 @@ const TABS = [
   ['matchs', 'Matchs'],
   ['classement', 'Classements'],
   ['photos', 'Photos'],
+  ['mails', 'Mails'],
   ['bilan', 'Bilan & export'],
   ['modules', 'Modules'],
 ];
@@ -128,6 +129,7 @@ export async function view(ctx) {
       root.addEventListener('click', (e) => onClick(ctx, e));
       root.addEventListener('submit', (e) => onSubmit(ctx, e));
       reveal(root.querySelector('#admin'), `admin:${t.id}:${tab}`);
+      if (tab === 'mails' && !hiddenTabs(t).has('mails')) import('../modules/mail/admin.js').then((m) => m.mountPanel(ctx, root)).catch((e) => toast(e.message, 'err'));
       if (tab === 'joueurs' && t.entry === 'players') {
         keepDraft(t);
         root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && draftSel) { const id = draftSel; draftSel = null; draftPickUi(); $(`.dchip[data-pid="${CSS.escape(id)}"]`)?.focus(); } });
@@ -592,6 +594,7 @@ ${connexionCard(t)}
   cagnotte: (ctx) => adminCagnotte(ctx),
   // module Mur photo : son code n'est chargé qu'à l'ouverture de l'onglet
   photos: async (ctx) => (await import('../modules/photos/admin.js')).panel(ctx),
+  mails: async (ctx) => (await import('../modules/mail/admin.js')).panel(ctx),
 
   promo(ctx) {
     const { t } = ctx;
@@ -1001,6 +1004,7 @@ async function onClick(ctx, e) {
   const rr = () => ctx.rerender();
 
   if (await barActions(ctx, act, b, (fn, msg) => save(ctx, fn, msg).then(rr))) return;
+  if (act.startsWith('ml-') && await (await import('../modules/mail/admin.js')).onAction(ctx, act, b)) return;
   if (act.startsWith('ph-') && await (await import('../modules/photos/admin.js')).onAction(ctx, act, b)) return;
   switch (act) {
     case 'module-toggle': {
