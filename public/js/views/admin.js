@@ -16,6 +16,7 @@ import { LEVELS, applyTeams, suggestFormats, newPlayer, planInternal, planSteps,
 import { sportIcon, glyph } from '../icons.js';
 import { stat, stats as statRow, tracker, reveal } from '../charts.js';
 import { MODULES, moduleOn, setModule, hiddenTabs, moduleDef } from '../modules/index.js';
+import { STATUS_LABEL, PRIORITIES, waitRank, placesTaken, signupOn, signupSettings, sweep as signupSweep } from '../modules/signup/logic.js';
 
 const TABS = [
   ['apercu', 'Aperçu'],
@@ -35,6 +36,20 @@ const TABS = [
   ['modules', 'Modules'],
 ];
 
+
+/** Inscriptions avancées : délai de la place bloquée, état des places et de la liste d'attente, derniers mouvements. */
+function signupCard(t) {
+  const set = signupSettings(t);
+  const n = (k) => t.teams.filter((x) => x.status === k).length;
+  const WHAT = { confirmed: 'payée : inscription confirmée', expired: 'place expirée (pas de paiement)', offered: 'place libérée proposée', promoted: 'sortie de la liste d’attente' };
+  const log = (Array.isArray(t.signupLog) ? t.signupLog : []).slice(-6).reverse();
+  return html`<div class="card stack"><h3 style="margin:0">Places et liste d’attente</h3>
+    <label class="f">Délai pour payer une place bloquée<select data-path="modules.signup.holdHours" data-type="num">${[24, 48, 72, 168].map((h) => html`<option value="${h}" ${+set.holdHours === h ? raw('selected') : ''}>${h === 168 ? '1 semaine' : `${h} heures`}</option>`)}</select></label>
+    <p class="small" style="margin:0"><b>${n('confirmed')}</b> confirmées · <b>${n('hold')}</b> places bloquées · <b>${n('pending')}</b> à valider · <b>${n('waitlist')}</b> en liste d’attente${n('expired') ? html` · <b>${n('expired')}</b> expirées` : ''}</p>
+    <p class="hint" style="margin:0">Une place bloquée non payée à temps est libérée toute seule et proposée à la première équipe de la liste d’attente (priorité, puis ordre d’inscription). Cochez « payé » dans l’onglet Équipes : l’inscription est confirmée aussitôt.</p>
+    ${log.length ? html`<ul class="small" style="margin:0;padding-left:1.1rem">${log.map((l) => html`<li>${new Date(l.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${teamName(t, l.team)} : ${WHAT[l.what] || l.what}</li>`)}</ul>` : ''}
+  </div>`;
+}
 
 const fmtKey = (f) => [f.type, f.legs || 1, f.finalsTop || 0, f.pools || 0, f.poolSize || 0, f.finals || ''].join('|');
 const FORMAT_LABEL = (t) => `${FORMATS[t.format.type]?.label || t.format.type}${t.format.legs > 1 ? ' aller-retour' : ''}${t.format.finalsTop ? (t.format.finalsTop === 2 ? ' + finale' : ' + phase finale') : ''}`;
@@ -439,9 +454,13 @@ const PANELS = {
   equipes(ctx) {
     const { t } = ctx;
     const fee = +t.registration.fee || 0;
-    const order = { confirmed: 0, pending: 1, waitlist: 2, withdrawn: 3 };
-    const teams = t.teams.slice().sort((a, b) => order[a.status] - order[b.status] || (a.level || 2) - (b.level || 2) || a.name.localeCompare(b.name));
-    const conf = t.teams.filter((x) => x.status === 'confirmed').length;
+    const order = { confirmed: 0, hold: 1, pending: 2, waitlist: 3, expired: 4, withdrawn: 5 };
+    const sOn = signupOn(t);
+    const teams = t.teams.slice().sort((a, b) => order[a.status] - order[b.status] || (a.status === 'waitlist' && sOn ? waitRank(t, a.id) - waitRank(t, b.id) : 0) || (a.level || 2) - (b.level || 2) || a.name.localeCompare(b.name));
+    const conf = sOn ? placesTaken(t) : t.teams.filter((x) => x.status === 'confirmed').length;
+    const statuses = sOn ? STATUS_LABEL : { confirmed: 'Confirmée', pending: 'À valider', waitlist: 'Liste d’attente', withdrawn: 'Désistée' };
+    const holdLine = (x) => (x.status === 'hold' && x.holdUntil ? html`<br><span class="hint">jusqu’au ${new Date(x.holdUntil).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>` : '');
+    const waitLine = (x) => (x.status === 'waitlist' && sOn ? html`<br><span class="hint">${waitRank(t, x.id)}${waitRank(t, x.id) === 1 ? 're' : 'e'} de la liste</span><select data-team-field="priority" aria-label="Priorité de ${x.name}" style="margin-top:.2rem">${Object.entries(PRIORITIES).map(([k, l]) => html`<option value="${k}" ${+(x.priority || 0) === +k ? raw('selected') : ''}>${l}</option>`)}</select>` : '');
     return html`
       <div class="row between"><h2 style="margin:0">Équipes <span class="muted">${conf}/${t.registration.maxTeams}</span></h2>
         <div class="row"><button class="btn" data-act="team-add">Ajouter une équipe</button><button class="btn ghost" data-act="team-bulk">Ajouter une liste</button><label class="btn ghost">Importer Excel/CSV<input type="file" accept=".csv,.txt,.tsv" data-act="team-import" class="sr"></label></div></div>
@@ -453,7 +472,7 @@ const PANELS = {
           <td><span class="teamname">${x.name}</span>${x.source === 'online' ? html` <span class="pill small">en ligne</span>` : ''}${+x.handicap ? html` <span class="pill small ${x.handicap < 0 ? 'loss' : 'win'}" title="${x.handicapReason || 'Ajustement au classement'}">${x.handicap > 0 ? '+' : ''}${x.handicap} pt${Math.abs(x.handicap) > 1 ? 's' : ''} au classement</span>` : ''}${setMalusOf(t, x.id) ? html` <span class="pill small loss" title="Chaque set démarre avec ce malus">−${setMalusOf(t, x.id)} par set</span>` : ''}<br><span class="hint">${plural(x.players?.length || 0, 'joueur')}${x.ref ? ` · réf. ${x.ref}` : ''}</span></td>
           <td>${x.captain}<br><span class="hint">${x.phone || x.email || ''}</span></td>
           <td>${x.playerIds?.length && teamStrength(t, x) != null ? html`<span class="num" title="Moyenne des niveaux de ses joueurs (1 débutant à 4 compétition)">${teamStrength(t, x).toFixed(1).replace('.', ',')}</span><br><span class="hint">moy. joueurs</span>` : html`<select data-team-field="level" style="min-width:70px" aria-label="Niveau de ${x.name}">${[1, 2, 3].map((l) => html`<option value="${l}" ${+x.level === l ? raw('selected') : ''}>${l}</option>`)}</select>`}</td>
-          <td><select data-team-field="status" aria-label="Statut de ${x.name}">${Object.entries({ confirmed: 'Confirmée', pending: 'À valider', waitlist: 'Liste d’attente', withdrawn: 'Désistée' }).map(([k, l]) => html`<option value="${k}" ${x.status === k ? raw('selected') : ''}>${l}</option>`)}</select></td>
+          <td><select data-team-field="status" aria-label="Statut de ${x.name}">${Object.entries({ ...statuses, ...(statuses[x.status] ? {} : { [x.status]: STATUS_LABEL[x.status] || x.status }) }).map(([k, l]) => html`<option value="${k}" ${x.status === k ? raw('selected') : ''}>${l}</option>`)}</select>${holdLine(x)}${waitLine(x)}</td>
           ${fee ? html`<td><span class="small muted">${euros(teamDue(t, x))}</span><select data-team-field="payment" aria-label="Paiement de ${x.name}">${Object.entries({ unpaid: 'À payer', paid: 'Payé en ligne', onsite: 'Payé sur place', free: 'Offert' }).map(([k, l]) => html`<option value="${k}" ${x.payment === k ? raw('selected') : ''}>${l}</option>`)}</select></td>` : ''}
           <td><label class="check"><input type="checkbox" data-team-field="checkedIn" ${x.checkedIn ? raw('checked') : ''}> <span class="small">${x.checkedIn ? 'Arrivée' : 'Pas encore'}</span></label></td>
           <td class="num">${x.pin}</td>
@@ -556,7 +575,8 @@ ${connexionCard(t)}
     const byN = (k) => conf.filter((x) => x.payment === k).length;
     const byE = (k) => conf.filter((x) => x.payment === k).reduce((a, x) => a + teamDue(t, x), 0);
     return html`<div class="wizard">
-      <form class="card stack" data-nosubmit><h2>Inscriptions et paiement</h2>${sectionRegistration(t)}</form>
+      <div class="stack"><form class="card stack" data-nosubmit><h2>Inscriptions et paiement</h2>${sectionRegistration(t)}</form>
+      ${signupOn(t) ? signupCard(t) : html`<div class="card flat stack"><b>Place bloquée en attendant le paiement, liste d’attente automatique</b><span class="hint">Activez le module « Inscriptions avancées » dans l’onglet Modules.</span></div>`}</div>
       <aside class="stack">
         <div class="card qrbox"><h3>Formulaire d’inscription</h3><div class="qr">${qrSvg(url)}</div><a class="small" href="#/inscription/${t.id}" target="_blank">Ouvrir le formulaire</a><button class="btn ghost sm" data-act="copy" data-text="${url}">Copier le lien</button></div>
         ${fee ? html`<div class="card"><h3>Paiements</h3><table class="t"><tbody>
@@ -851,8 +871,17 @@ async function onChange(ctx, e) {
   if (el.dataset.teamField) {
     const id = el.closest('[data-team]').dataset.team;
     const f = el.dataset.teamField;
-    const v = el.type === 'checkbox' ? el.checked : f === 'level' ? +el.value : el.value;
-    await save(ctx, (d) => { const x = d.teams.find((y) => y.id === id); x[f] = v; if (f === 'status' && v === 'confirmed' && x.payment === 'free' && d.registration.fee) x.payment = 'unpaid'; if (f === 'payment' && (v === 'paid' || v === 'onsite')) issueTeamCard(d, x, v === 'paid' ? 'online' : x.payMethod || 'cash'); });
+    const v = el.type === 'checkbox' ? el.checked : f === 'level' || f === 'priority' ? +el.value : el.value;
+    await save(ctx, (d) => {
+      const x = d.teams.find((y) => y.id === id); x[f] = v;
+      if (f === 'status' && v === 'confirmed' && x.payment === 'free' && d.registration.fee) x.payment = 'unpaid';
+      if (f === 'payment' && (v === 'paid' || v === 'onsite')) issueTeamCard(d, x, v === 'paid' ? 'online' : x.payMethod || 'cash');
+      // inscriptions avancées : remise en liste d'attente (rang en fin de liste), place bloquée à la main (nouveau délai)
+      if (f === 'status' && v === 'waitlist') x.waitSince = new Date().toISOString();
+      if (f === 'status' && v === 'hold') x.holdUntil = new Date(Date.now() + (+signupSettings(d).holdHours || 48) * 3600000).toISOString();
+      if (f === 'status' && v !== 'hold') delete x.holdUntil;
+      signupSweep(d);
+    });
     if (store.mode === 'local') ctx.rerender();
     return;
   }

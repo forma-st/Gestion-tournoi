@@ -59,9 +59,10 @@ export const MODULES = [
     desc: '« Votre match commence dans 5 minutes, terrain 2. »',
   },
   {
-    id: 'signup', label: 'Inscriptions avancées et paiement', group: 'Avant le tournoi', ready: false,
-    needs: 'Un compte HelloAsso de l’association',
-    desc: 'Place bloquée 48 h en attendant le paiement, liste d’attente avec rang et priorités, paiement en ligne marqué automatiquement.',
+    id: 'signup', label: 'Inscriptions avancées', group: 'Avant le tournoi', ready: true, tabs: [],
+    needs: 'Paiement marqué automatiquement : à venir avec HelloAsso. En attendant, vous cochez « payé » dans l’onglet Équipes.',
+    desc: 'Place bloquée 48 h en attendant le paiement, puis libérée automatiquement ; liste d’attente avec rang et priorités, la place libérée est proposée au suivant ; page de suivi pour chaque équipe (statut, rang, désistement) ; formule du tournoi expliquée à l’inscription.',
+    defaultOn: () => false,
   },
   {
     id: 'mail', label: 'Mails automatiques', group: 'Avant le tournoi', ready: false,

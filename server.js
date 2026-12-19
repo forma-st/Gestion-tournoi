@@ -15,6 +15,7 @@ import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, c
 import { moduleOn } from './public/js/modules/index.js';
 import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
 import { syncDraft } from './public/js/club.js';
+import { entryStatus, sweep as signupSweep, teamStatus, signupOn } from './public/js/modules/signup/logic.js';
 import { photoBackend, putPhoto, dropPhotos, readImage, photoSettings, publicPhotos, mergeAdminPhotos, okPhotoUrl, PHOTO_MAX, PHOTO_WAIT_MAX } from './server/photos.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -479,6 +480,12 @@ async function api(req, res, url) {
     const changed = dedupePins(copy);
     try { t = await save(copy); logEvent('pins_fixed', { tid: t.id, teams: changed.map((c) => c.id) }); } catch (e) { if (e instanceof Conflict) throw e; }
   }
+  // Inscriptions avancées : il n'y a pas de tâche de fond, chaque passage fait avancer les places bloquées
+  // (payée → confirmée, échue → libérée et proposée à la liste d'attente)
+  if (signupOn(t)) {
+    const copy = structuredClone(t);
+    if (signupSweep(copy).length) { try { t = await save(copy, 'core'); } catch (e) { if (e instanceof Conflict) throw e; } }
+  }
   req._admin = null;
   await prepareAdmin(req, t);
   const action = parts[2];
@@ -505,6 +512,7 @@ async function api(req, res, url) {
     dedupePins(next);
     await extractMedia(next);
     // photos : l'organisation trie et retire, mais n'ajoute jamais d'adresse (elles viennent de l'envoi)
+    signupSweep(next); // « payé » coché sur une place bloquée : l'équipe est confirmée tout de suite
     const ph = mergeAdminPhotos(t.photos, next.photos);
     if (t.photos || next.photos) next.photos = ph.photos;
     const saved = await save(next, changedChannels(t, next));
@@ -656,6 +664,24 @@ async function api(req, res, url) {
   }
 
   // Feuille de match : saisie des scores par les joueurs (jeton de match ou de terrain)
+  // Inscriptions avancées : page de suivi d'une équipe (lien secret envoyé à l'inscription)
+  if (action === 'signup' && parts[3] && (method === 'GET' || method === 'POST')) {
+    if (authBlocked(req) || rateLimited(req, 'signup', 60)) return send(res, 429, { error: 'Trop de requêtes, patientez quelques minutes' });
+    const b = method === 'POST' ? await readBody(req, 2000) : {};
+    const k = method === 'POST' ? b.k : url.searchParams.get('k');
+    const x = t.teams.find((y) => y.ref === parts[3]);
+    if (!x || !x.key || !pinIs(k, x.key)) { authFailed(req, `s:${parts[3]}:${k}`); return send(res, 404, { error: 'Inscription introuvable' }); }
+    if (method === 'POST') {
+      if (b.op !== 'withdraw') return send(res, 400, { error: 'Action inconnue' });
+      if (['withdrawn', 'expired'].includes(x.status)) return send(res, 409, { error: 'Cette inscription est déjà annulée' });
+      if ((t.matches || []).some((m) => m.status === 'live' || m.status === 'done')) return send(res, 409, { error: 'Le tournoi a commencé : prévenez l’organisation' });
+      x.status = 'withdrawn'; x.withdrawnAt = new Date().toISOString(); delete x.holdUntil;
+      signupSweep(t); // la place libérée part tout de suite à la liste d'attente
+      await save(t, 'core');
+    }
+    return send(res, 200, teamStatus(t, x));
+  }
+
   // Mur photo : l'album complet (photos validées), pour la page « Partage ta photo » et l'export
   if (action === 'photos' && method === 'GET') {
     if (!moduleOn(t, 'photos')) return send(res, 404, { error: 'Pas de mur photo pour ce tournoi' });
@@ -807,22 +833,22 @@ async function api(req, res, url) {
     if (!name) return send(res, 400, { error: 'Indiquez un nom d’équipe' });
     if (t.teams.some((x) => String(x.name || '').toLowerCase() === name.toLowerCase())) return send(res, 409, { error: 'Ce nom d’équipe est déjà pris' });
     if (t.teams.length >= 1000) return send(res, 403, { error: 'Le nombre maximal d’équipes est atteint' });
-    const confirmed = t.teams.filter((x) => x.status === 'confirmed').length;
-    const full = r.maxTeams && confirmed >= r.maxTeams;
     const team = {
       id: crypto.randomBytes(4).toString('hex'), name,
       captain: str(b.captain, 60), email: str(b.email, 120), phone: str(b.phone, 30),
       players: (Array.isArray(b.players) ? b.players : []).map((p) => str(p, 60)).filter(Boolean).slice(0, 20),
       comment: str(b.comment, 300),
-      status: full ? 'waitlist' : r.requireValidation ? 'pending' : 'confirmed',
       payment: (r.fee || 0) > 0 || (r.barCard?.enabled && b.barOption) ? 'unpaid' : 'free',
       barOption: !!(t.registration?.barCard?.enabled && b.barOption),
       checkedIn: false, source: 'online', level: Math.min(3, Math.max(1, +b.level || 2)), pin: freshPin(t), createdAt: new Date().toISOString(),
       ref: `${t.id.slice(0, 3).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+      key: crypto.randomBytes(6).toString('hex'), // lien secret de la page de suivi de l'inscription
     };
+    signupSweep(t);
+    Object.assign(team, entryStatus(t, team));
     t.teams.push(team);
     await save(t);
-    return send(res, 201, { ok: true, team: { id: team.id, name: team.name, status: team.status, ref: team.ref, payment: team.payment, pin: team.pin, players: team.players, barOption: team.barOption } });
+    return send(res, 201, { ok: true, team: { id: team.id, name: team.name, status: team.status, ref: team.ref, key: team.key, payment: team.payment, pin: team.status === 'waitlist' ? undefined : team.pin, players: team.players, barOption: team.barOption, holdUntil: team.holdUntil, ...(team.status === 'waitlist' ? teamStatus(t, team) : {}) } });
   }
 
   return send(res, 404, { error: 'Introuvable' });

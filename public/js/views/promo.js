@@ -11,7 +11,17 @@ const LEVEL_HINTS = { 1: 'Je découvre ou je joue rarement', 2: 'Je joue pour le
 import { teamDue, barOption } from '../money.js';
 import { sportIcon } from '../icons.js';
 
-const placesLeft = (t) => Math.max(0, (t.registration.maxTeams || 0) - t.teams.filter((x) => x.status === 'confirmed').length);
+import { signupOn, signupSettings, placesLeft as signupLeft } from '../modules/signup/logic.js';
+import { tournamentRules } from '../rules.js';
+
+const placesLeft = (t) => (signupOn(t) ? signupLeft(t) : Math.max(0, (t.registration.maxTeams || 0) - t.teams.filter((x) => x.status === 'confirmed').length));
+const fmtWhen = (iso) => new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+/** Comment se passe le tournoi : affiché à l'inscription (et repris dans le mail de confirmation). */
+export function formatExplain(t) {
+  return html`<div class="card flat stack" style="text-align:left;gap:.6rem"><h3 style="margin:0">Comment se passe le tournoi</h3>
+    <dl class="fexp">${tournamentRules(t).filter((r) => !['La buvette'].includes(r.title)).map((r) => html`<dt>${r.title}</dt><dd>${r.text}</dd>`)}</dl></div>`;
+}
 
 function formatLine(t) {
   const f = t.format;
@@ -113,7 +123,7 @@ export async function registerView(ctx) {
         <button class="btn ball block" style="min-height:52px">M’inscrire</button>
       </form>` : html`<form class="card stack" id="regform">
         <div><h2 style="margin:0">Inscrire mon équipe</h2><p class="muted" style="margin:0">${fmtDate(t.date)} · ${t.venue} · ${r.fee ? `${euros(r.fee)} par ${r.feeMode === 'player' ? 'joueur' : 'équipe'}` : 'gratuit'}</p></div>
-        ${!left ? html`<p class="pill warn">Complet : votre équipe sera placée en liste d’attente.</p>` : html`<p class="small muted" style="margin:0">${plural(left, 'place restante', 'places restantes')}.${r.requireValidation ? ' L’organisation valide chaque inscription.' : ''}</p>`}
+        ${!left ? html`<p class="pill warn">Complet : votre équipe sera placée en liste d’attente.${signupOn(t) ? ' Si une place se libère, elle vous est proposée dans l’ordre de la liste.' : ''}</p>` : html`<p class="small muted" style="margin:0">${plural(left, 'place restante', 'places restantes')}.${r.requireValidation ? ' L’organisation valide chaque inscription.' : ''}${signupOn(t) && r.fee > 0 ? ` Votre place est bloquée ${signupSettings(t).holdHours} h : réglez l’inscription dans ce délai pour la garder.` : ''}</p>`}
         <label class="f">Nom de l’équipe<input type="text" name="name" required maxlength="40" autocomplete="off"></label>
         <div class="grid2"><label class="f">Capitaine<input type="text" name="captain" required maxlength="60" autocomplete="name"></label><label class="f">Téléphone<input type="tel" name="phone" required autocomplete="tel"></label></div>
         <label class="f">E-mail<input type="email" name="email" required autocomplete="email"></label>
@@ -155,7 +165,13 @@ export async function registerView(ctx) {
 
 function confirmation(t, team, email) {
   const r = t.registration;
-  const status = { confirmed: ['Inscription confirmée 🎉', 'Votre équipe est inscrite.'], pending: ['Inscription reçue', 'L’organisation va valider votre inscription.'], waitlist: ['Liste d’attente', 'Le tournoi est complet. Vous serez prévenus si une place se libère.'] }[team.status];
+  const status = {
+    confirmed: ['Inscription confirmée 🎉', 'Votre équipe est inscrite.'],
+    pending: ['Inscription reçue', 'L’organisation va valider votre inscription.'],
+    hold: ['Votre place est bloquée', team.holdUntil ? `Elle vous est réservée jusqu’au ${fmtWhen(team.holdUntil)}. Réglez l’inscription avant : sinon la place est proposée à l’équipe suivante.` : 'Réglez l’inscription pour la confirmer.'],
+    waitlist: ['Liste d’attente', `Le tournoi est complet.${team.rank ? ` Vous êtes ${team.rank === 1 ? '1re' : `${team.rank}e`} sur la liste d’attente.` : ''} ${signupOn(t) ? 'Si une place se libère, elle vous est proposée automatiquement.' : 'Vous serez prévenus si une place se libère.'}`],
+  }[team.status] || ['Inscription reçue', ''];
+  const track = team.key ? `#/suivi/${t.id}/${encodeURIComponent(team.ref)}?k=${encodeURIComponent(team.key)}` : '';
   let pay = safeUrl(r.paymentUrl);
   if (pay && r.paymentProvider === 'stripe') {
     try { const u = new URL(pay); u.searchParams.set('client_reference_id', team.ref || team.id); if (email) u.searchParams.set('prefilled_email', email); pay = u.href; } catch { /* lien invalide */ }
@@ -171,6 +187,8 @@ function confirmation(t, team, email) {
     </div>
     ${needPay ? html`<div class="card flat stack"><b>Paiement : ${euros(due)}</b>${r.feeMode === 'player' ? html`<span class="hint">${euros(r.fee)} par joueur.</span>` : ''}${opt.points ? html`<span class="hint">Dont carte buvette ${euros(opt.price)} : ${opt.points} points, remise à l’accueil dès le paiement.</span>` : ''}
       ${pay && r.paymentProvider !== 'onsite' ? html`<a class="btn ball block" href="${pay}" target="_blank" rel="noopener">Payer avec ${PROVIDERS[r.paymentProvider]?.label || 'le lien'}</a><span class="hint">Indiquez la référence ${team.ref || ''} si elle est demandée.</span>` : html`<span>Le règlement se fait sur place, à l’accueil, le jour du tournoi.</span>`}</div>` : ''}
+    ${track && signupOn(t) ? html`<div class="card flat stack"><b>Suivre mon inscription</b><span class="hint">Gardez ce lien : statut, rang en liste d’attente, désistement. Il vous est aussi envoyé par mail quand les mails sont activés.</span><a class="btn ghost block" href="${track}">Ma page d’inscription</a></div>` : ''}
+    ${formatExplain(t)}
     <div class="row" style="justify-content:center"><button class="btn ghost" data-act="ics">Ajouter à mon agenda</button><a class="btn ghost" href="#/p/${t.id}">Retour à la page du tournoi</a></div>
   </div>`);
 }

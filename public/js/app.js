@@ -42,6 +42,7 @@ const VIEWS = {
   don: ['charity', 'donView'],
   'ecran-buvette': ['barscreen', 'view'],
   photos: ['../modules/photos/share', 'view'],
+  suivi: ['../modules/signup/track', 'view'],
 };
 /**
  * Canaux suivis par chaque écran public : il ne se redessine que si l'un d'eux change.
@@ -61,6 +62,7 @@ const FOLLOW = {
   don: { channels: ['core'], lazy: ['bar'] },
   carte: { channels: ['core', 'bar'] },
   photos: { channels: ['core', 'photos'] },
+  suivi: { channels: ['core'] },
 };
 const modules = {};
 const loadModule = (file) => (modules[file] ??= import(`./views/${file}.js`).catch((e) => { delete modules[file]; throw e; }));

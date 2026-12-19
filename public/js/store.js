@@ -1,6 +1,7 @@
 import { clock } from './time.js';
 import { issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog, saleLine } from './money.js';
 import { freshPin, dedupePins } from './engine.js';
+import { sweep as signupSweep, entryStatus, teamStatus } from './modules/signup/logic.js';
 // Couche de données : serveur (temps réel, multi-appareils) ou local (navigateur seul, hors-ligne).
 // La même interface dans les deux cas. En mode serveur, les saisies de score faites hors réseau
 // sont mises en file d'attente et renvoyées automatiquement au retour de la connexion.
@@ -391,6 +392,18 @@ export const store = {
     return this.api(`t/${id}/card/${encodeURIComponent(code)}?k=${encodeURIComponent(key)}`);
   },
 
+  // -------------------------------------------------------------- inscriptions avancées : page de suivi d'une équipe
+  async signupStatus(id, ref, key, op) {
+    if (this.mode === 'local') {
+      let out;
+      const run = (t) => { const x = t.teams.find((y) => y.ref === ref && (!y.key || y.key === key)); if (!x) throw new Error('Inscription introuvable'); if (op === 'withdraw') { x.status = 'withdrawn'; delete x.holdUntil; signupSweep(t); } out = teamStatus(t, x); };
+      if (op) await this.mutate(id, run); else run(await this.get(id));
+      return out;
+    }
+    if (op) { const r = await this.api(`t/${id}/signup/${encodeURIComponent(ref)}`, { method: 'POST', body: JSON.stringify({ k: key, op }) }); emit({ type: 'update', id }); return r; }
+    return this.api(`t/${id}/signup/${encodeURIComponent(ref)}?k=${encodeURIComponent(key)}`);
+  },
+
   // -------------------------------------------------------------- mur photo (serveur seulement : les fichiers sont rangés à part)
   photoBackend: null,
   async photoUpload(id, payload) {
@@ -495,13 +508,15 @@ export const store = {
       const r = t.registration || {};
       if (!r.open) throw new Error('Les inscriptions sont fermées');
       if (t.teams.some((x) => x.name.toLowerCase() === data.name.trim().toLowerCase())) throw new Error('Ce nom d’équipe est déjà pris');
-      const full = r.maxTeams && t.teams.filter((x) => x.status === 'confirmed').length >= r.maxTeams;
       const team = {
         id: Math.random().toString(36).slice(2, 8), pin: freshPin(t),
         name: data.name.trim(), captain: data.captain, email: data.email, phone: data.phone, players: data.players || [], level: +data.level || 2, comment: data.comment,
-        status: full ? 'waitlist' : r.requireValidation ? 'pending' : 'confirmed', payment: r.fee > 0 || (r.barCard?.enabled && data.barOption) ? 'unpaid' : 'free', barOption: !!(r.barCard?.enabled && data.barOption),
+        payment: r.fee > 0 || (r.barCard?.enabled && data.barOption) ? 'unpaid' : 'free', barOption: !!(r.barCard?.enabled && data.barOption),
         checkedIn: false, source: 'online', createdAt: new Date().toISOString(), ref: `${t.id.slice(0, 3).toUpperCase()}-${Math.random().toString(16).slice(2, 6).toUpperCase()}`,
+        key: Math.random().toString(16).slice(2, 14),
       };
+      signupSweep(t);
+      Object.assign(team, entryStatus(t, team));
       t.teams.push(team);
       out = { ok: true, team };
     });
