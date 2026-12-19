@@ -119,8 +119,8 @@ export function sides(t, m, resolved) {
   const b = m.phase === 'pool' ? m.teamB : r.b;
   return {
     a, b,
-    nameA: a ? teamName(t, a) : sourceLabel(t, m.srcA),
-    nameB: b ? teamName(t, b) : sourceLabel(t, m.srcB),
+    nameA: a ? teamName(t, a) : m.phase === 'swiss' ? 'Selon le classement' : sourceLabel(t, m.srcA),
+    nameB: b ? teamName(t, b) : m.phase === 'swiss' ? 'Selon le classement' : sourceLabel(t, m.srcB),
     tbdA: !a, tbdB: !b,
     winner: r.winner, result: r.result,
     referee: r.referee ?? m.referee ?? null,
@@ -142,6 +142,7 @@ export const matchTime = (t, m) => (m.slot != null ? slotTime(t, m.slot) : '');
 export function phaseLabel(t, m) {
   if (m.phase === 'pool') return t.format.type === 'roundrobin' ? (m.leg > 1 ? `Championnat · manche ${m.leg}` : 'Championnat') : t.format.type === 'levels' ? `Brassage · poule ${m.pool}` : `Poule ${m.pool}`;
   if (m.phase === 'pool2') return `Niveau · poule ${m.pool.slice(1)}`;
+  if (m.phase === 'swiss') return `Ronde suisse · ronde ${m.round}`;
   if (m.bracketId === 'place') return m.label;
   return m.bracketName && m.bracketId !== 'main' ? `${m.bracketName} · ${m.label}` : m.label;
 }

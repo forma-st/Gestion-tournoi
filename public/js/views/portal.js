@@ -157,10 +157,10 @@ function myPool(ctx, me) {
   if (!P) { P = Object.entries(t.pools || {}).find(([, ids]) => ids.includes(me))?.[0]; rows = P ? ctx.standings[P] : null; phase = 'pool'; }
   if (!P || !rows) return '';
   const ms = t.matches.filter((m) => m.phase === phase && m.pool === P && m.status !== 'done').sort((a, b) => a.slot - b.slot);
-  const title = t.format.type === 'roundrobin' ? 'Le classement' : phase === 'pool2' ? `Ma poule de niveau ${P.slice(1)}` : `Ma poule ${P}`;
+  const title = t.format.type === 'roundrobin' || t.format.type === 'swiss' ? 'Le classement' : phase === 'pool2' ? `Ma poule de niveau ${P.slice(1)}` : `Ma poule ${P}`;
   if (portalSecret(t)) return secretCard();
   return html`<div class="card stack" style="gap:.6rem"><h3 style="margin:0">${title}</h3>${standingsTable(ctx, P, { me, compact: true, rows })}
-    ${ms.length && t.format.type !== 'roundrobin' ? html`<b class="small">Matchs restants de la poule</b>${ms.map((m) => matchRow(ctx, m, { me, action: t.openScoring ? (mm, s) => (s.a && s.b && mm.status !== 'done' ? html`<button class="btn ${mm.status === 'live' ? 'ball' : ''} sm" data-act="score" aria-label="Score : ${s.nameA} contre ${s.nameB}">${mm.status === 'live' ? 'Score en direct' : 'Score'}</button>` : '') : null }))}` : ''}</div>`;
+    ${ms.length && t.format.type !== 'roundrobin' && t.format.type !== 'swiss' ? html`<b class="small">Matchs restants de la poule</b>${ms.map((m) => matchRow(ctx, m, { me, action: t.openScoring ? (mm, s) => (s.a && s.b && mm.status !== 'done' ? html`<button class="btn ${mm.status === 'live' ? 'ball' : ''} sm" data-act="score" aria-label="Score : ${s.nameA} contre ${s.nameB}">${mm.status === 'live' ? 'Score en direct' : 'Score'}</button>` : '') : null }))}` : ''}</div>`;
 }
 
 function rulesCard(t) {

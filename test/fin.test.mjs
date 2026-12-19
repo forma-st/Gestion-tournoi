@@ -127,3 +127,22 @@ test('serveur : un match annulé par l’arrêt du tournoi refuse les scores, la
   assert.equal((await put(doc)).status, 200);
   assert.equal((await score(victim)).status, 200);
 });
+
+test('serveur : ronde suisse, une équipe saisit son score avec son code, la ronde suivante attend', async () => {
+  const t = E.buildSchedule(E.newTournament({ teams: teams(6), courts: courts(3), format: { type: 'swiss', rounds: 3 } }));
+  t.id = 'sw-1'; t.adminPin = '4826';
+  const json = { 'content-type': 'application/json' };
+  assert.equal((await fetch(`${B}/api/tournaments`, { method: 'POST', headers: json, body: JSON.stringify(t) })).status, 201);
+  const doc = await (await fetch(`${B}/api/t/${t.id}`, { headers: { 'x-admin-pin': '4826' } })).json();
+  const R = E.resolve(doc).resolved;
+  const r1 = doc.matches.find((m) => m.round === 1);
+  const team = doc.teams.find((x) => x.id === R[r1.id].a);
+  const score = (m, pin, ip) => fetch(`${B}/api/t/${t.id}/score`, { method: 'POST', headers: { ...json, 'x-forwarded-for': ip }, body: JSON.stringify({ matchId: m.id, pin, sets: [[25, 20]], status: 'done' }) });
+  const r = await score(r1, team.pin, '10.9.0.1');
+  assert.equal(r.status, 200, 'l’équipe du match peut saisir');
+  const after = await (await fetch(`${B}/api/t/${t.id}`, { headers: { 'x-admin-pin': '4826' } })).json();
+  const fixed = after.matches.filter((m) => m.round === 1);
+  assert.ok(fixed.every((m) => m.teamA && m.teamB), 'ronde 1 figée');
+  const r2 = after.matches.find((m) => m.round === 2);
+  assert.equal((await score(r2, '4826', '10.9.0.2')).status, 409, 'ronde 2 pas encore connue');
+});

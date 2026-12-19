@@ -1,6 +1,6 @@
 import { clock } from './time.js';
 import { issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog, saleLine } from './money.js';
-import { freshPin, dedupePins } from './engine.js';
+import { freshPin, dedupePins, fixSwiss } from './engine.js';
 import { sweep as signupSweep, entryStatus, teamStatus } from './modules/signup/logic.js';
 // Couche de données : serveur (temps réel, multi-appareils) ou local (navigateur seul, hors-ligne).
 // La même interface dans les deux cas. En mode serveur, les saisies de score faites hors réseau
@@ -228,6 +228,7 @@ export const store = {
       const next = structuredClone(cur);
       const res = fn(next) || next;
       if (Array.isArray(res.teams)) dedupePins(res); // deux rôles ne partagent jamais un code
+      if (Array.isArray(res.matches)) fixSwiss(res); // ronde suisse commencée : affiches figées
       if (this.mode === 'local') {
         res.version = (cur.version || 0) + 1;
         res.updatedAt = new Date().toISOString();

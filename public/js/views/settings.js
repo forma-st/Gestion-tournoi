@@ -1,11 +1,12 @@
 // Formulaires de réglages partagés entre l'assistant de création et l'administration.
 import { html, raw } from '../ui.js';
-import { SPORTS, SCORING_PRESETS, RANKING_RULES, COURT_COLORS, uid, buildSchedule, scheduleStats, slotTime, makeTeam, bestExtra } from '../engine.js';
+import { SPORTS, SCORING_PRESETS, RANKING_RULES, COURT_COLORS, uid, buildSchedule, scheduleStats, slotTime, makeTeam, bestExtra, swissRounds } from '../engine.js';
 import { sportIcon } from '../icons.js';
 
 export const FORMATS = {
   roundrobin: { label: 'Championnat', desc: 'Tout le monde se rencontre. Idéal jusqu’à 8 équipes, multisport compris.', icon: '🔁' },
   pools: { label: 'Poules + phases finales', desc: 'Poules le matin, tableau final l’après-midi. Le classique des tournois de volley.', icon: '🏐' },
+  swiss: { label: 'Ronde suisse', desc: 'Chaque ronde oppose des équipes au même nombre de points, sans jamais rejouer le même adversaire. Tout le monde joue le même nombre de matchs, le classement se resserre à chaque ronde.', icon: '🧭' },
   levels: { label: 'Poules de 3 + niveaux', desc: 'Brassage en poules de 3, puis poules de niveau, puis matchs de classement. Rapide, chacun joue contre son niveau, classement complet.', icon: '🌙' },
   single: { label: 'Élimination directe', desc: 'Un tableau, on perd on sort. Court et intense.', icon: '⚡' },
   double: { label: 'Double élimination', desc: 'Un tableau principal + un tableau de repêchage. Personne n’est éliminé sur un seul match.', icon: '♻️' },
@@ -153,6 +154,12 @@ export function sectionFormat(t) {
       <label class="f">Taille des poules ${sel('format.poolSize', f.poolSize || 3, { 3: 'Poules de 3 (l’équipe au repos arbitre)', 4: 'Poules de 4' })}</label>
       <label class="check" style="align-self:end"><input type="checkbox" data-path="format.placement" ${f.placement !== false ? raw('checked') : ''}> Matchs de classement à la fin</label></div>
       <p class="hint" style="margin:0">Phase 1 : poules équilibrées par niveau (serpentin). Phase 2 : les 6 meilleures équipes en 2 poules, les 6 suivantes en 2 poules… en évitant au maximum de refaire les affiches de la phase 1. Phase 3 : 1er contre 1er pour les places 1-2, 2e contre 2e pour 3-4, etc. Chaque équipe obtient une place de 1 à N.</p>` : ''}
+    ${f.type === 'swiss' ? (() => { const nT = t.teams.filter((x) => x.status === 'confirmed').length || t.registration.maxTeams || 8; const R = swissRounds(f, nT); const auto = swissRounds({}, nT);
+      return html`<div class="grid3">
+      <label class="f">Nombre de rondes <select data-path="format.rounds" data-type="num">${Array.from({ length: Math.max(1, Math.min(9, nT - 1)) }, (_, i) => i + 1).map((k) => html`<option value="${k}" ${k === R ? raw('selected') : ''}>${k} ronde${k > 1 ? 's' : ''}${k === auto ? ' (conseillé)' : ''}</option>`)}</select></label>
+      <label class="f">Phase finale ${sel('format.finalsTop', f.finalsTop || 0, { 0: 'Aucune : classement final direct', 2: 'Finale entre les 2 premiers', 4: 'Demi-finales (4 premiers)', 8: 'Quarts de finale (8 premiers)' })}</label>
+      ${f.finalsTop >= 4 ? html`<label class="check" style="align-self:end"><input type="checkbox" data-path="format.thirdPlace" ${f.thirdPlace ? raw('checked') : ''}> Match pour la 3e place</label>` : ''}</div>
+      <p class="hint" style="margin:0">Ronde 1 : les têtes de série de la 1re moitié contre celles de la 2de. Ensuite, chaque ronde se calcule quand la précédente est finie : les équipes proches au classement se rencontrent, jamais deux fois. ${nT % 2 ? 'Nombre impair : à chaque ronde, une équipe différente est exemptée et marque les points d’une victoire.' : ''}</p>`; })() : ''}
     ${f.type === 'single' ? html`<label class="check"><input type="checkbox" data-path="format.thirdPlace" ${f.thirdPlace ? raw('checked') : ''}> Petite finale (3e place)</label>` : ''}
     ${f.type === 'double' || (f.type === 'pools' && f.finals === 'double') ? html`<label class="check"><input type="checkbox" data-path="format.grandFinalReset" ${f.grandFinalReset ? raw('checked') : ''}> Grande finale avec revanche si le vainqueur du repêchage gagne</label>` : ''}
   </div>`;

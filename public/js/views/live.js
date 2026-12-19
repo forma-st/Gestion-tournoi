@@ -301,7 +301,7 @@ function buildPanels(ctx, extra = []) {
   const phase1Over = Object.keys(t.pools || {}).length && Object.keys(t.pools).every((L) => poolDone[L]);
   const lvl = phase1Over && Object.keys(standings2).length;
   const tables = lvl ? Object.entries(standings2).map(([P, rows]) => [`Classement · niveau ${P.slice(1)}`, rows, true])
-    : Object.entries(standings).map(([L, rows]) => [t.format.type === 'roundrobin' ? 'Classement' : `Classement · poule ${L}`, rows, false]);
+    : Object.entries(standings).map(([L, rows]) => [t.format.type === 'roundrobin' || t.format.type === 'swiss' ? 'Classement' : `Classement · poule ${L}`, rows, false]);
   if (t.endedEarly && !secret) {
     const rows = earlyRanking(t).slice(0, 10);
     out.push({ title: 'Classement final', body: html`<table><thead><tr><th>#</th><th>Équipe</th><th class="n">Pts/m</th><th class="n">J</th><th class="n">V</th></tr></thead><tbody>${rows.map((r, i) => html`<tr style="--i:${i}"><td class="num">${r.rank}</td><td class="tvrk"><span class="tvrk-n">${teamName(t, r.team)}</span></td><td class="n num" style="color:var(--ball)">${r.played ? (Math.round(r.avgPts * 100) / 100).toLocaleString('fr-FR') : '–'}</td><td class="n">${r.played}</td><td class="n">${r.won}</td></tr>`)}</tbody></table>` });

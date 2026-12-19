@@ -213,7 +213,7 @@ export function rankingsView(ctx, { me, secret = false } = {}) {
   return html`<div class="stack">
     ${secret ? secretCard() : podiumView(ctx)}
     ${!secret && t.endedEarly ? earlyRankingView(ctx, me) : ''}
-    ${secret ? '' : t.format.type === 'levels' ? levelsView(ctx, me) : pools.map((L) => html`<div class="card"><h3>${t.format.type === 'roundrobin' ? 'Classement général' : `Poule ${L}`}</h3>${standingsTable(ctx, L, { me })}</div>`)}
+    ${secret ? '' : t.format.type === 'levels' ? levelsView(ctx, me) : pools.map((L) => html`<div class="card"><h3>${t.format.type === 'roundrobin' || t.format.type === 'swiss' ? 'Classement général' : `Poule ${L}`}</h3>${standingsTable(ctx, L, { me })}</div>`)}
     ${!secret && t.format.type === 'roundrobin' && t.courts.length > 1 ? perSportView(ctx, me) : ''}
     ${brackets.filter((b) => b !== 'place' && (!t.endedEarly || t.matches.some((m) => m.bracketId === b && m.status === 'done'))).map((b) => html`<div class="card"><h3>${t.matches.find((m) => m.bracketId === b)?.bracketName}</h3>${bracketView(ctx, b, { me })}</div>`)}
   </div>`;

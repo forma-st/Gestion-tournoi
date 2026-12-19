@@ -94,7 +94,7 @@ Ne sont pas retenus : les tournois inter-clubs, le classement par club et le cla
 | **Mails** | Confirmation, J-15, J-7 et J-2, relance des non-payés, récapitulatif et album après la soirée, questionnaire de satisfaction | Service d'envoi : Brevo, français, gratuit jusqu'à 300 mails par jour, ou Resend. Il faut configurer le domaine du club pour que les mails n'arrivent pas en indésirables |
 | **Partenaires et financement** | Sponsors animés (« ce point est offert par… »), tombola numérique avec tirage en direct, cagnotte (existe déjà), bilan pour le bureau | — |
 | **Diffusion** | Direct d'un terrain avec le score en surimpression, commentaires automatiques, rétrospective de fin de soirée | Le direct passe par YouTube ou Facebook Live : on affiche le lien et le score, la vidéo ne passe jamais par notre serveur |
-| **Formules** | Bouton « Terminer maintenant » ✓ (classement arrêté, critères FIVB ramenés à la moyenne par match, reprise possible). À venir : ronde suisse, mêlée | — |
+| **Formules** | Bouton « Terminer maintenant » ✓ (classement arrêté, critères FIVB ramenés à la moyenne par match, reprise possible). Ronde suisse ✓ (appariements sans revanche, exempt = victoire, rondes figées au lancement, phase finale en option). À venir : mêlée | — |
 
 ## 6. Le stockage des photos : à vérifier
 

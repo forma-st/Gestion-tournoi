@@ -1,5 +1,5 @@
 // Règles du tournoi rédigées automatiquement à partir des réglages, et mode d'emploi de l'application.
-import { SPORTS, RANKING_RULES, scoringFor, scheduleStats, bestExtra } from './engine.js';
+import { SPORTS, RANKING_RULES, scoringFor, scheduleStats, bestExtra, swissRounds } from './engine.js';
 import { filRougeOn } from './money.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
@@ -17,6 +17,13 @@ function formatText(t) {
       if (multi) s += legs === 1 ? ', les sports étant répartis équitablement : chacun joue autant de fois chaque sport.' : `, à chaque fois dans un sport différent.`;
       else s += '.';
       if (f.finalsTop >= 2) s += f.finalsTop === 2 ? ' Les 2 premiers du classement jouent la finale.' : ` Les ${f.finalsTop} premiers jouent ${f.finalsTop === 4 ? 'les demi-finales' : 'les quarts de finale'}, puis la finale${f.thirdPlace ? ' et la petite finale' : ''}.`;
+      return s;
+    }
+    case 'swiss': {
+      const R = swissRounds(f, n || 8);
+      let s = `Ronde suisse en ${R} rondes : à chaque ronde, vous affrontez une équipe qui a à peu près autant de points que vous, jamais deux fois la même. Les affiches d’une ronde sont connues dès que la précédente est terminée.`;
+      if (n % 2) s += ' À chaque ronde, une équipe se repose et marque les points d’une victoire.';
+      if (f.finalsTop >= 2) s += f.finalsTop === 2 ? ' Les 2 premiers jouent la finale.' : ` Les ${f.finalsTop} premiers jouent ${f.finalsTop === 4 ? 'les demi-finales' : 'les quarts de finale'}, puis la finale${f.thirdPlace ? ' et la petite finale' : ''}.`;
       return s;
     }
     case 'pools':

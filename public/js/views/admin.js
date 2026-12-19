@@ -777,8 +777,8 @@ function nextStep(ctx) {
 
 function phaseProgress(t) {
   const groups = {};
-  for (const m of t.matches.filter((x) => x.status !== 'bye')) {
-    const k = m.phase === 'pool' ? (t.format.type === 'roundrobin' ? (m.leg > 1 ? `Championnat · manche ${m.leg}` : 'Championnat') : 'Poules') : m.bracketName;
+  for (const m of t.matches.filter((x) => x.status !== 'bye' && x.status !== 'cancelled')) {
+    const k = m.phase === 'pool' ? (t.format.type === 'roundrobin' ? (m.leg > 1 ? `Championnat · manche ${m.leg}` : 'Championnat') : 'Poules') : m.phase === 'pool2' ? 'Poules de niveau' : m.phase === 'swiss' ? 'Ronde suisse' : m.bracketName;
     groups[k] ??= { label: k, total: 0, done: 0 };
     groups[k].total++;
     if (m.status === 'done') groups[k].done++;

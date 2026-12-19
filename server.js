@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { pickStorage } from './storage.js';
 import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog, saleLine, consumed, offerSold } from './public/js/money.js';
 import { moduleOn } from './public/js/modules/index.js';
-import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
+import { resolve as resolveMatches, freshPin, dedupePins, fixSwiss } from './public/js/engine.js';
 import { syncDraft } from './public/js/club.js';
 import { entryStatus, sweep as signupSweep, teamStatus, signupOn } from './public/js/modules/signup/logic.js';
 import { mailer, mailOn, mailsForEvents, dueReminders, sendMails, renderMail, okEmail, MAIL_KINDS } from './server/mail.js';
@@ -570,6 +570,7 @@ async function api(req, res, url) {
     dedupePins(next);
     await extractMedia(next);
     // photos : l'organisation trie et retire, mais n'ajoute jamais d'adresse (elles viennent de l'envoi)
+    fixSwiss(next); // ronde suisse commencée : ses affiches sont figées
     const ev = signupSweep(next); // « payé » coché sur une place bloquée : l'équipe est confirmée tout de suite
     next.mailLog = t.mailLog; // le journal des mails n'est écrit que par le serveur
     const ph = mergeAdminPhotos(t.photos, next.photos);
@@ -865,7 +866,7 @@ async function api(req, res, url) {
     const inMatch = (id) => {
       if ([m.referee, m.teamA, m.teamB].includes(id)) return true;
       if (m.phase === 'pool') return false;
-      try { const r = resolveMatches(t)[m.id] || {}; return [r.a, r.b, r.referee].includes(id); } catch { return false; }
+      try { const r = resolveMatches(t).resolved[m.id] || {}; return [r.a, r.b, r.referee].includes(id); } catch { return false; }
     };
     const tokenOk = token && (pinIs(token, m.token) || pinIs(token, court?.token));
     const volunteer = pinIs(pin, t.volunteerPin);
@@ -874,6 +875,10 @@ async function api(req, res, url) {
     if (pin && !team && !volunteer) authFailed(req, `b:${pin}`);
     if (!ok) return send(res, blocked ? 429 : 403, { error: blocked ? 'Trop d’essais, patientez quelques minutes' : 'Lien de feuille de match invalide' });
     if (m.status === 'cancelled') return send(res, 409, { error: 'Le tournoi a été arrêté : ce match est annulé.' });
+    if (m.phase === 'swiss' && !(m.teamA && m.teamB)) {
+      const r = resolveMatches(t).resolved[m.id] || {};
+      if (!r.a || !r.b) return send(res, 409, { error: 'Les affiches de cette ronde ne sont pas encore connues : la ronde précédente n’est pas terminée.' });
+    }
     if (m.status === 'done' && m.validated && !isAdmin(req, t)) return send(res, 409, { error: 'Score déjà validé par l’organisation' });
     // Envoi rejoué (réseau coupé pendant la réponse) : déjà pris en compte, on ne compte pas deux fois
     const op = str(b.op, 40);
@@ -888,6 +893,7 @@ async function api(req, res, url) {
     if (b.submittedBy) m.submittedBy = str(b.submittedBy, 80);
     if (b.signatures) m.signatures = { A: str(b.signatures.A, 60), B: str(b.signatures.B, 60) };
     if (b.comment != null) m.comment = str(b.comment, 300);
+    fixSwiss(t);
     await save(t);
     return send(res, 200, { ok: true, match: { ...m, token: undefined, ops: undefined }, version: t.version });
   }

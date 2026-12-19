@@ -446,6 +446,16 @@ export function generateMatches(t) {
         base += pools2[P1].length + pools2[P2].length;
       }
     }
+  } else if (f.type === 'swiss') {
+    // Ronde suisse : à chaque ronde, les équipes au même nombre de points se rencontrent, sans revanche.
+    // Les affiches d'une ronde se calculent quand la précédente est finie (voir swissPairings).
+    pools.A = ids;
+    const R = swissRounds(f, ids.length), per = Math.floor(ids.length / 2);
+    for (let r = 1; r <= R; r++) for (let i = 0; i < per; i++) matches.push({ id: `W${r}-${i + 1}`, phase: 'swiss', pool: 'A', round: r, memA: 2 * i, memB: 2 * i + 1 });
+    if (f.finalsTop >= 2) {
+      const seeds = Array.from({ length: Math.min(f.finalsTop, ids.length) }, (_, i) => ({ type: 'pool', pool: 'A', rank: i + 1 }));
+      matches.push(...buildSingleElim(seeds, { bracketId: 'main', name: 'Phase finale', thirdPlace: !!f.thirdPlace }));
+    }
   } else if (f.type === 'double') {
     matches = buildDoubleElim(ids.map((id) => ({ type: 'team', id })), { bracketId: 'main', name: 'Double élimination', grandFinalReset: !!f.grandFinalReset });
   } else {
@@ -514,8 +524,9 @@ export function schedule(t, matches, { quick = false } = {}) {
   const nC = courts.length || 1;
   const pool = matches.filter((m) => m.phase === 'pool');
   const pool2 = matches.filter((m) => m.phase === 'pool2');
-  const tA = (m) => (m.phase === 'pool2' ? `${m.pool}#${m.memA}` : m.teamA);
-  const tB = (m) => (m.phase === 'pool2' ? `${m.pool}#${m.memB}` : m.teamB);
+  const swiss = matches.filter((m) => m.phase === 'swiss');
+  const tA = (m) => (m.phase === 'pool2' ? `${m.pool}#${m.memA}` : m.phase === 'swiss' ? `W${m.round}#${m.memA}` : m.teamA);
+  const tB = (m) => (m.phase === 'pool2' ? `${m.pool}#${m.memB}` : m.phase === 'swiss' ? `W${m.round}#${m.memB}` : m.teamB);
   const bracket = matches.filter((m) => m.phase === 'bracket' && !m.bye);
   const usage = {}; // team -> court -> count
   const bump = (team, courtId) => { usage[team] ??= {}; usage[team][courtId] = (usage[team][courtId] || 0) + 1; };
@@ -528,16 +539,18 @@ export function schedule(t, matches, { quick = false } = {}) {
     for (const m of list) if ((m.leg || 1) === 1) (byRound[m.round] ??= []).push(m);
     return Object.keys(byRound).sort((a, b) => a - b).flatMap((r) => byRound[r].sort((a, b) => a.pool.localeCompare(b.pool, 'fr', { numeric: true })));
   };
-  const queue = [...queueOf(pool), ...queueOf(pool2)];
+  const queue = [...queueOf(pool), ...queueOf(pool2), ...queueOf(swiss)];
   const poolLetters = [...new Set(pool.map((m) => m.pool))].sort();
   const pinPools = t.format.pinPoolsToCourts && poolLetters.length === nC;
 
   while (queue.length) {
     const busy = new Set(), chosen = [];
     const phase = queue[0].phase; // on ne mélange pas les phases dans une rotation
+    const round0 = queue[0].round;
     for (let i = 0; i < queue.length && chosen.length < nC; i++) {
       const m = queue[i];
       if (m.phase !== phase) break;
+      if (phase === 'swiss' && m.round !== round0) break; // une ronde suisse dépend de la précédente
       if (busy.has(tA(m)) || busy.has(tB(m))) continue;
       if (pinPools && chosen.some((c) => c.pool === m.pool)) continue;
       chosen.push(m); busy.add(tA(m)); busy.add(tB(m));
@@ -803,6 +816,8 @@ export function resolve(t, { rawLevels = false } = {}) {
   const done = (list) => list.length > 0 && list.every((m) => m.status === 'done');
   const poolDone = {};
   for (const L of Object.keys(t.pools || {})) poolDone[L] = done(t.matches.filter((m) => m.phase === 'pool' && m.pool === L));
+  const swiss = t.matches.some((m) => m.phase === 'swiss') ? swissPairings(t) : null;
+  if (swiss) { standings.A = swiss.table; poolDone.A = done(t.matches.filter((m) => m.phase === 'swiss')); }
 
   // Classement transversal (ex. « 2e meilleur 1er de poule ») pour former les poules de niveau
   const cross = {};
@@ -843,6 +858,7 @@ export function resolve(t, { rawLevels = false } = {}) {
     let a, b, referee = m.referee || null;
     if (m.phase === 'pool') { a = m.teamA; b = m.teamB; }
     else if (m.phase === 'pool2') { const mem = members2[m.pool] || []; a = mem[m.memA] || null; b = mem[m.memB] || null; referee = m.refMem != null ? mem[m.refMem] || null : null; }
+    else if (m.phase === 'swiss') { const p = swiss?.pairs[m.round]?.[m.memA / 2]; a = m.teamA || p?.[0] || null; b = m.teamB || p?.[1] || null; }
     else { a = fromSrc(m.srcA); b = fromSrc(m.srcB); }
     let winner = null, loser = null, result = null;
     if (a === BYE && b === BYE) { winner = loser = BYE; }
@@ -872,7 +888,7 @@ export function resolve(t, { rawLevels = false } = {}) {
     }
     if (t.directPlaces && pool2Done[t.directPlaces.pool]) standings2[t.directPlaces.pool].forEach((row, i) => { places[t.directPlaces.from - 1 + i] = row.team; });
   }
-  return { standings, standings2, members2, resolved, poolDone, pool2Done, places };
+  return { standings, standings2, members2, resolved, poolDone, pool2Done, places, swiss };
 }
 
 /**
@@ -933,7 +949,7 @@ export function handicapOf(t, id) {
   return Math.max(-999, Math.min(999, v));
 }
 
-export function poolStandings(t, L, ids, entries) {
+export function poolStandings(t, L, ids, entries, bonus = {}) {
   const rows = Object.fromEntries(ids.map((id) => [id, { team: id, played: 0, won: 0, drawn: 0, lost: 0, setsFor: 0, setsAgainst: 0, ptsFor: 0, ptsAgainst: 0, rankPts: 0, form: [] }]));
   entries ??= t.matches.filter((m) => m.phase === 'pool' && m.pool === L && m.status === 'done').map((m) => ({ m, a: m.teamA, b: m.teamB }));
   entries = entries.slice().sort((x, y) => (x.m.slot ?? 0) - (y.m.slot ?? 0));
@@ -960,6 +976,8 @@ export function poolStandings(t, L, ids, entries) {
   for (const r of list) {
     const h = handicapOf(t, r.team);
     if (h) { r.handicap = h; r.rankPts += h; }
+    // ronde suisse : une équipe exemptée d'une ronde marque les points d'une victoire
+    if (bonus[r.team]) { r.byes = bonus[r.team].n; r.rankPts += bonus[r.team].pts; }
   }
   list.sort((x, y) =>
     y.rankPts - x.rankPts ||
@@ -975,7 +993,7 @@ export function poolStandings(t, L, ids, entries) {
 /** Libellé d'une source non résolue (« 1er poule A », « Vainqueur Demi 1 »…). */
 export function sourceLabel(t, src) {
   if (!src) return 'À définir';
-  if (src.type === 'pool') return `${src.rank}${src.rank === 1 ? 'er' : 'e'} poule ${src.pool}`;
+  if (src.type === 'pool') return t.format?.type === 'roundrobin' || t.format?.type === 'swiss' ? `${src.rank}${src.rank === 1 ? 'er' : 'e'} du classement` : `${src.rank}${src.rank === 1 ? 'er' : 'e'} poule ${src.pool}`;
   if (src.type === 'bye') return 'Exempt';
   if (src.type === 'pool2') return `${src.rank}${src.rank === 1 ? 'er' : 'e'} niveau ${src.pool.slice(1)}`;
   if (src.type === 'cross') return `${src.nth === 1 ? 'Meilleur' : `${src.nth}e meilleur`} ${src.rank}${src.rank === 1 ? 'er' : 'e'}`;
@@ -1120,6 +1138,12 @@ export function scheduleStats(t) {
   for (const m of playable.filter((x) => x.phase === 'pool')) for (const id of [m.teamA, m.teamB]) {
     perTeam[id] = (perTeam[id] || 0) + 1;
     (courtPerTeam[id] ??= {})[m.courtId] = (courtPerTeam[id][m.courtId] || 0) + 1;
+  }
+  // ronde suisse : chacun joue une fois par ronde, sauf les exemptés (nombre impair)
+  const sw = playable.filter((x) => x.phase === 'swiss');
+  if (sw.length) {
+    const ids = t.pools?.A || [], R = Math.max(...sw.map((m) => m.round));
+    ids.forEach((id, i) => { perTeam[id] = R - (ids.length % 2 && i >= ids.length - R ? 1 : 0); });
   }
   return { matches: playable.length, slots, end: slotTime(t, slots), perTeam, courtPerTeam };
 }
@@ -1377,7 +1401,7 @@ export function addRotations(t, n) {
 export function rankingSuspense(t) {
   const s = t.suspense || {};
   const n = Math.max(1, Math.min(20, Math.round(+s.slots || 4)));
-  const slots = [...new Set(t.matches.filter((m) => (m.phase === 'pool' || m.phase === 'pool2') && m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
+  const slots = [...new Set(t.matches.filter((m) => (m.phase === 'pool' || m.phase === 'pool2' || m.phase === 'swiss') && m.slot != null).map((m) => m.slot))].sort((a, b) => a - b);
   if (s.enabled === false || !slots.length) return { hidden: false, from: null, n };
   let from = slots[Math.max(0, slots.length - n)];
   if (Number.isFinite(+s.lockedFrom) && s.lockedFrom !== null) from = Math.min(from, +s.lockedFrom);
@@ -1399,6 +1423,7 @@ export function startRotation(t, slot, now) {
   // ses points sont gardés, seul le temps part de maintenant, comme sur les autres terrains.
   for (const m of t.matches.filter((x) => x.slot === slot && (x.status === 'scheduled' || (x.status === 'live' && !x.timer)))) {
     const r = resolved[m.id];
+    if (m.phase === 'swiss' && r.a && r.b) { m.teamA ||= r.a; m.teamB ||= r.b; }
     if (!r.a || !r.b || r.a === BYE || r.b === BYE) continue;
     m.status = 'live';
     m.startedAt ||= new Date(now).toISOString();
@@ -1433,6 +1458,7 @@ const ROUND_SHORT = { 'Quart de finale': '1/4 de finale', 'Demi-finale': '1/2 fi
  */
 export function slotTitle(t, slot) {
   const ms = t.matches.filter((m) => m.slot === slot && m.status !== 'bye');
+  if (ms.length && ms.every((m) => m.phase === 'swiss')) return `Ronde ${ms[0].round}${ms.some((m) => m.round === ms[0].round && t.matches.some((x) => x.phase === 'swiss' && x.round === ms[0].round && x.slot !== slot)) ? ` (${t.matches.filter((x) => x.phase === 'swiss' && x.round === ms[0].round).map((x) => x.slot).filter((v, i, arr) => arr.indexOf(v) === i).sort((x, y) => x - y).indexOf(slot) + 1})` : ''}`;
   if (!ms.length || ms.some((m) => m.phase !== 'bracket')) return `Rotation ${slot + 1}`;
   const names = [], places = [];
   for (const m of ms) {
@@ -1549,4 +1575,110 @@ export function canFinishNow(t) {
   if (t.endedEarly) return false;
   const started = t.matches.some((m) => m.status === 'done' || m.status === 'live');
   return started && t.matches.some((m) => m.status === 'scheduled' || m.status === 'live');
+}
+
+// ---------------------------------------------------------------- Ronde suisse
+
+/** Nombre de rondes : réglé, sinon log2(n) + 1 (8 équipes → 4 rondes), jamais plus que n − 1. */
+export function swissRounds(f, n) {
+  const auto = Math.ceil(Math.log2(Math.max(2, n))) + 1;
+  return Math.max(1, Math.min(Math.max(1, n - 1), Math.round(+f.rounds || auto)));
+}
+
+/** Points d'une victoire au classement (donnés à l'équipe exemptée d'une ronde). */
+function winPoints(t, m) {
+  const rule = RANKING_RULES[(m ? scoringFor(t, m) : t.scoring)?.ranking || 'win3'] || RANKING_RULES.win3;
+  return rule.fivb ? 3 : rule.win ?? 3;
+}
+
+/**
+ * Appariements d'une ronde : du haut du classement vers le bas, chacun contre le suivant qu'il n'a pas
+ * encore rencontré (retour en arrière si besoin). Nombre impair : le dernier qui n'a jamais été exempté
+ * se repose (il marque les points d'une victoire). Si aucune solution sans revanche n'existe, on accepte une revanche.
+ */
+export function pairSwiss(order, met, hadBye = new Set()) {
+  let list = order.slice(), bye = null;
+  if (list.length % 2) {
+    bye = [...list].reverse().find((x) => !hadBye.has(x)) ?? list[list.length - 1];
+    list = list.filter((x) => x !== bye);
+  }
+  let steps = 0;
+  const go = (rest) => {
+    if (!rest.length) return [];
+    if (++steps > 50000) return null;
+    const [a, ...others] = rest;
+    for (let j = 0; j < others.length; j++) {
+      if (met.has(`${a}|${others[j]}`)) continue;
+      const sub = go(others.filter((_, k) => k !== j));
+      if (sub) return [[a, others[j]], ...sub];
+    }
+    return null;
+  };
+  let pairs = go(list);
+  if (!pairs) { pairs = []; for (let i = 0; i + 1 < list.length; i += 2) pairs.push([list[i], list[i + 1]]); }
+  return { pairs, bye };
+}
+
+/**
+ * Ronde suisse : affiches de chaque ronde et classement.
+ * Ronde 1 : la 1re moitié des têtes de série contre la 2de (1 contre n/2+1…).
+ * Ronde suivante : calculée quand la précédente est terminée, d'après le classement.
+ * Une ronde lancée est figée (équipes écrites dans ses matchs) : corriger un score ne change plus ses affiches.
+ */
+export function swissPairings(t) {
+  const ids = t.pools?.A || [];
+  const ms = t.matches.filter((m) => m.phase === 'swiss');
+  const R = Math.max(0, ...ms.map((m) => m.round));
+  const win = winPoints(t, ms[0]);
+  const pairs = {}, byes = {};
+  const table = (upto) => {
+    const entries = [];
+    for (const m of ms) {
+      const p = m.round <= upto && m.status === 'done' && pairs[m.round]?.[m.memA / 2];
+      if (p) entries.push({ m, a: m.teamA || p[0], b: m.teamB || p[1] });
+    }
+    const bonus = {};
+    for (const [r, id] of Object.entries(byes)) if (id && +r <= upto) { bonus[id] ??= { n: 0, pts: 0 }; bonus[id].n++; bonus[id].pts += win; }
+    return poolStandings(t, 'A', ids, entries, bonus);
+  };
+  for (let r = 1; r <= R; r++) {
+    const rm = ms.filter((m) => m.round === r).sort((a, b) => a.memA - b.memA);
+    if (rm.length && rm.every((m) => m.teamA && m.teamB)) {
+      pairs[r] = rm.map((m) => [m.teamA, m.teamB]);
+      const busy = new Set(pairs[r].flat());
+      byes[r] = ids.find((id) => !busy.has(id)) || null;
+      continue;
+    }
+    if (r === 1) {
+      let list = ids.slice();
+      if (list.length % 2) { byes[1] = list.pop(); }
+      const half = list.length / 2;
+      pairs[1] = list.slice(0, half).map((a, i) => [a, list[half + i]]);
+      continue;
+    }
+    if (!pairs[r - 1] || !ms.filter((m) => m.round < r).every((m) => m.status === 'done')) break;
+    const met = new Set();
+    for (let k = 1; k < r; k++) for (const [a, b] of pairs[k] || []) { met.add(`${a}|${b}`); met.add(`${b}|${a}`); }
+    const hadBye = new Set(Object.values(byes).filter(Boolean));
+    const res = pairSwiss(table(r - 1).map((row) => row.team), met, hadBye);
+    pairs[r] = res.pairs; byes[r] = res.bye;
+  }
+  return { pairs, byes, rounds: R, table: table(R) };
+}
+
+/**
+ * Fige les rondes suisses commencées : dès qu'un match d'une ronde démarre ou a un score,
+ * les équipes de toute la ronde sont écrites dans ses matchs. Renvoie le nombre de matchs figés.
+ */
+export function fixSwiss(t) {
+  const open = t.matches.filter((m) => m.phase === 'swiss' && !(m.teamA && m.teamB));
+  const rounds = new Set(open.filter((m) => m.status === 'live' || m.status === 'done' || m.timer || m.sets?.length).map((m) => m.round));
+  if (!rounds.size) return 0;
+  const { resolved } = resolve(t);
+  let n = 0;
+  for (const m of open) {
+    const r = resolved[m.id];
+    if (rounds.has(m.round) && r?.a && r?.b) { m.teamA = r.a; m.teamB = r.b; n++; }
+  }
+  return n;
 }
