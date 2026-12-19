@@ -26,6 +26,7 @@ export async function view(ctx) {
         <div class="whoami">
           ${role ? html`<span class="pill">${role.role === 'volunteer' ? 'Bénévole' : role.role === 'team' ? teamName(t, role.teamId) : `Je suis ${teamName(t, role.teamId)}`}</span><button class="linkbtn" style="color:#fff" data-act="logout">Changer</button>`
           : html`<button class="btn ball sm" data-act="pick-team">Je suis une équipe</button><button class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="pin">J’ai un code</button>`}
+          ${moduleOn(t, 'photos') ? html`<a class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.4)" href="#/photos/${t.id}">Partage ta photo</a>` : ''}
         </div>
       </header>
       ${t.archived ? html`<p class="pill" style="margin:12px 16px 0">Tournoi terminé : résultats archivés</p>` : ''}

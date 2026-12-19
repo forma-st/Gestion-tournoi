@@ -4,7 +4,7 @@
 import { moduleOn } from './index.js';
 
 const LOADERS = {
-  // photos: () => import('./photos/tv.js'),   ← exemple : le mur photo, à venir
+  photos: () => import('./photos/tv.js'),
 };
 
 export async function moduleScenes(ctx) {

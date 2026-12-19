@@ -93,6 +93,7 @@ export function fileStorage(dir) {
       await fsp.rename(f + '.tmp', f);
     },
     async getMedia(hash) { try { return await fsp.readFile(path.join(mediaDir, `${safeId(hash)}.txt`), 'utf8'); } catch { return null; } },
+    async delMedia(hash) { await fsp.rm(path.join(mediaDir, `${safeId(hash)}.txt`), { force: true }); },
     /** Attend la fin des écritures en cours (arrêt propre du serveur). */
     async flush() { await Promise.allSettled([...writing.values()]); },
   };
@@ -165,6 +166,7 @@ export function redisStorage({ url, token, prefix = 'rotation:' }) {
     async ping() { return (await cmd('PING')) === 'PONG'; },
     async putMedia(hash, dataUrl) { await cmd('SET', `${prefix}m:${safeId(hash)}`, dataUrl, 'NX'); },
     async getMedia(hash) { return cmd('GET', `${prefix}m:${safeId(hash)}`); },
+    async delMedia(hash) { await cmd('DEL', `${prefix}m:${safeId(hash)}`); },
     async flush() {},
   };
 }

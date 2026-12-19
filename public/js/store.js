@@ -56,7 +56,7 @@ export const store = {
       const r = await fetch('api/ping', { cache: 'no-store' });
       const j = r.ok ? await r.json() : null;
       if (j?.time) clock.offset = j.time - Date.now();
-      if (j?.server) { this.mode = 'server'; this.lan = j.lan || []; this.publicUrl = j.publicUrl || ''; this.online = !!j.online; this.keyRequired = !!j.keyRequired; this.realtime = j.realtime !== false; this.hosted = !!j.hosted; }
+      if (j?.server) { this.mode = 'server'; this.lan = j.lan || []; this.publicUrl = j.publicUrl || ''; this.online = !!j.online; this.keyRequired = !!j.keyRequired; this.realtime = j.realtime !== false; this.hosted = !!j.hosted; this.photoBackend = j.photos ?? null; }
     } catch { /* pas de serveur : mode local */ }
   },
 
@@ -389,6 +389,25 @@ export const store = {
   async myCard(id, code, key) {
     if (this.mode === 'local') { const t = await this.get(id); const c = findCard(t, code); if (!c || c.key !== key) throw new Error('Carte introuvable'); return { code: c.code, name: c.name, balance: c.balance, ops: (c.ops || []).slice(-15).reverse() }; }
     return this.api(`t/${id}/card/${encodeURIComponent(code)}?k=${encodeURIComponent(key)}`);
+  },
+
+  // -------------------------------------------------------------- mur photo (serveur seulement : les fichiers sont rangés à part)
+  photoBackend: null,
+  async photoUpload(id, payload) {
+    if (this.mode === 'local') throw new Error('Le mur photo a besoin du serveur (lancez l’application en ligne ou sur l’ordinateur du gymnase)');
+    const r = await this.api(`t/${id}/photo`, { method: 'POST', body: JSON.stringify(payload), timeout: 60000 }, id);
+    emit({ type: 'update', id });
+    return r;
+  },
+  async photoMod(id, op, ids, pin) {
+    if (this.mode === 'local') throw new Error('Le mur photo a besoin du serveur');
+    const r = await this.api(`t/${id}/photo`, { method: 'POST', body: JSON.stringify({ op, id: ids, pin }) }, id);
+    emit({ type: 'update', id });
+    return r;
+  },
+  async album(id) {
+    if (this.mode === 'local') return { photos: [], albumUrl: '' };
+    return this.api(`t/${id}/photos`);
   },
 
   // -------------------------------------------------------------- cagnotte

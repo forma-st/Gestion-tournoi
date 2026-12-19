@@ -1418,3 +1418,73 @@ body.barscreen .tvwrap { grid-template-rows: auto auto 1fr; }
 .promo-on.ov-flash { background: #FFD23F; }
 .promo-on .num { font-weight: 800; font-variant-numeric: tabular-nums; }
 .promo-price { color: var(--loss, #b42318); }
+
+/* ------------------------------------------------------------------ module Mur photo */
+/* grand écran : polaroïds posés sur le panneau latéral */
+.phtv { display: flex; flex-direction: column; gap: 1.6vh; height: 100%; min-height: 0; }
+.phtv-wall { flex: 1; min-height: 0; display: grid; gap: 1.6vh 1.2vw; grid-template-columns: 1.5fr 1fr; grid-template-rows: repeat(3, minmax(0, 1fr)); padding: .6vh .4vw; }
+.phtv-wall.n0 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.phtv-wall.n1 { grid-template-rows: 1fr; }
+.phtv-wall.n2 { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.phtv-pol { margin: 0; background: #fff; padding: .9vh .9vh 0; border-radius: .4vh; box-shadow: 0 1.4vh 3vh -1vh rgba(0, 0, 0, .6); transform: rotate(var(--r, 0deg)); display: flex; flex-direction: column; min-height: 0; animation: phin .7s cubic-bezier(.2, .9, .3, 1.2) both; }
+.phtv-pol.big { grid-row: 1 / -1; }
+.phtv-pol img { flex: 1; min-height: 0; width: 100%; object-fit: cover; background: #ddd; border-radius: .2vh; }
+.phtv-pol figcaption { color: var(--ink); font-family: var(--display); font-size: 2vh; line-height: 1.2; padding: .7vh .2vw .9vh; min-height: 3.6vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.phtv-pol.big figcaption { font-size: 2.6vh; }
+.phtv-cta { display: flex; gap: 1.2vw; align-items: center; background: #fff; color: var(--ink); border-radius: 1.2vh; padding: 1vh 1vw; flex: none; }
+.phtv-cta .phtv-qr { width: 12vh; flex: none; }
+.phtv-cta b { display: block; font-family: var(--display); font-size: 2.8vh; }
+.phtv-cta span { font-size: 2vh; }
+.phtv-empty { align-items: center; justify-content: center; text-align: center; }
+.phtv-empty p { font-size: 2.6vh; margin: 0; }
+.phtv-frame { width: 24vh; aspect-ratio: 4 / 5; background: #fff; padding: 1.2vh 1.2vh 5vh; transform: rotate(-3deg); box-shadow: 0 1.4vh 3vh -1vh rgba(0, 0, 0, .6); }
+.phtv-frame span { display: block; height: 100%; background: repeating-linear-gradient(135deg, #E8E9F1 0 1.2vh, #F6F6FA 1.2vh 2.4vh); }
+@keyframes phin { from { opacity: 0; transform: rotate(calc(var(--r, 0deg) * 4)) scale(.85); } }
+@media (prefers-reduced-motion: reduce) { .phtv-pol { animation: none; } }
+
+/* page « Partage ta photo » (téléphone) */
+body.phshare-body, body.phshare-body:not(.tv):not(.kiosk) { background: var(--night, #1B1D3A); color: #fff; }
+body.phshare-body:not(.tv):not(.kiosk)::before { display: none; }
+.phshare { max-width: 560px; margin: 0 auto; padding: 1.2rem 1rem 2.5rem; display: flex; flex-direction: column; gap: 1.4rem; }
+.phshare :focus-visible { outline-color: var(--ball); }
+.phs-head { display: flex; gap: .9rem; align-items: center; }
+.phs-mark { width: 52px; height: 52px; flex: none; display: grid; place-items: center; }
+.phs-mark img, .phs-mark svg { max-width: 100%; max-height: 100%; }
+.phs-head h1 { font-family: var(--display); font-size: 2.2rem; line-height: 1; margin: 0; color: #fff; }
+.phs-head p { margin: .2rem 0 0; opacity: .75; }
+.phs-pick { display: grid; justify-items: center; gap: .35rem; text-align: center; padding: 1.6rem 1rem; border-radius: var(--r-lg, 22px); background: var(--ball); color: var(--night, #1B1D3A); cursor: pointer; box-shadow: 0 14px 30px -16px rgba(0, 0, 0, .7); }
+.phs-pick:focus-within { outline: 3px solid #fff; outline-offset: 3px; }
+.phs-pick b { font-family: var(--display); font-size: 1.6rem; line-height: 1.1; }
+.phs-pick span { font-size: .95rem; opacity: .8; }
+.phs-pick-ic { width: 54px; height: 54px; }
+.phs-pick-ic svg { width: 100%; height: 100%; }
+.phs-picked { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; margin-top: .9rem; }
+.phs-thumb { position: relative; margin: 0; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, .08); }
+.phs-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.phs-rm { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .65); color: #fff; font-size: 1.3rem; line-height: 1; cursor: pointer; }
+.phs-send form { margin-top: 1rem; }
+.phs-send .f { color: #fff; }
+.phs-send .f .muted { color: rgba(255, 255, 255, .6); }
+.phs-send input { background: rgba(255, 255, 255, .1); color: #fff; border-color: rgba(255, 255, 255, .25); }
+.phs-send input::placeholder { color: rgba(255, 255, 255, .45); }
+.phs-go { min-height: 54px; font-size: 1.15rem; }
+.phs-note { font-size: .85rem; opacity: .7; margin: 0; }
+.phs-done { margin: .6rem 0 0; font-weight: 600; color: var(--ball); }
+.phs-done:empty { display: none; }
+.phs-wall h2 { font-family: var(--display); font-size: 1.5rem; margin: 0 0 .8rem; color: #fff; }
+.phs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem .8rem; }
+.phs-pol { display: flex; flex-direction: column; background: #fff; padding: 6px 6px 0; border-radius: 3px; transform: rotate(var(--r, 0deg)); box-shadow: 0 10px 22px -12px rgba(0, 0, 0, .8); color: var(--ink); text-decoration: none; }
+.phs-pol img { width: 100%; aspect-ratio: 1; object-fit: cover; background: #ddd; }
+.phs-pol span { font-family: var(--display); font-size: .95rem; padding: .35rem .2rem .45rem; min-height: 1.9rem; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phs-album { margin-top: 1.2rem; color: #fff; border-color: rgba(255, 255, 255, .4); }
+.phs-foot { text-align: center; margin: 0; }
+.phs-foot a { color: #fff; opacity: .8; }
+
+/* administration : photos à valider et album */
+.phadm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .9rem; }
+.phadm-item { margin: 0; display: flex; flex-direction: column; gap: .45rem; }
+.phadm-img { display: block; background: #fff; padding: 5px 5px 14px; border-radius: 3px; box-shadow: var(--shadow); transform: rotate(var(--r, 0deg)); }
+.phadm-img img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--soft); }
+.phadm-item.wait .phadm-img { outline: 3px solid var(--pink); outline-offset: 2px; }
+.phadm-item figcaption { font-size: .85rem; line-height: 1.3; overflow-wrap: anywhere; }
+.phadm-item figcaption .hint { display: block; }

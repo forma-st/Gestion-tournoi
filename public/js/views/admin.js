@@ -30,6 +30,7 @@ const TABS = [
   ['accueil', 'Accueil'],
   ['matchs', 'Matchs'],
   ['classement', 'Classements'],
+  ['photos', 'Photos'],
   ['bilan', 'Bilan & export'],
   ['modules', 'Modules'],
 ];
@@ -79,6 +80,7 @@ export async function view(ctx) {
   const pendingTeams = t.teams.filter((x) => x.status === 'pending').length;
   const toValidate = t.matches.filter((m) => m.status === 'done' && t.scoreValidation && !m.validated).length;
   const donsPending = (t.charity?.donations || []).filter((d) => !d.validated && !d.rejected).length;
+  const photosPending = Array.isArray(t.photos) ? t.photos.filter((p) => p?.status === 'wait').length : 0;
   const render = (!hiddenTabs(t).has(tab) && PANELS[tab]) || PANELS.apercu;
   const off = hiddenTabs(t);
   const tabs = TABS.filter(([k]) => (k !== 'joueurs' || t.entry === 'players') && !off.has(k));
@@ -88,7 +90,7 @@ export async function view(ctx) {
     title: t.name,
     html: html`${shell({ title: t.name, right: html`<a class="btn ghost sm" href="#/t/${t.id}" target="_blank" rel="noopener">Portail</a><a class="btn ghost sm" href="#/live/${t.id}" target="_blank" rel="noopener">Grand écran</a>` })}
     <nav class="adminbar" aria-label="Administration"><div class="in"><div class="tabs">
-      ${tabs.map(([k, l]) => html`<a href="#/admin/${t.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${l}${k === 'apercu' && unread ? html`<span class="badge">${unread}</span>` : ''}${k === 'equipes' && pendingTeams ? html`<span class="badge">${pendingTeams}</span>` : ''}${k === 'matchs' && toValidate ? html`<span class="badge">${toValidate}</span>` : ''}${k === 'cagnotte' && donsPending ? html`<span class="badge">${donsPending}</span>` : ''}</a>`)}
+      ${tabs.map(([k, l]) => html`<a href="#/admin/${t.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${l}${k === 'apercu' && unread ? html`<span class="badge">${unread}</span>` : ''}${k === 'equipes' && pendingTeams ? html`<span class="badge">${pendingTeams}</span>` : ''}${k === 'matchs' && toValidate ? html`<span class="badge">${toValidate}</span>` : ''}${k === 'cagnotte' && donsPending ? html`<span class="badge">${donsPending}</span>` : ''}${k === 'photos' && photosPending ? html`<span class="badge">${photosPending}</span>` : ''}</a>`)}
     </div></div></nav>
     ${t.archived ? html`<div class="wrap" style="padding-bottom:0"><div class="next-step"><p style="flex:1;margin:0"><b>Tournoi archivé.</b> Les résultats et les comptes restent consultables ; les inscriptions sont fermées.</p><button class="btn ghost sm" data-act="unarchive">Désarchiver</button></div></div>` : ''}
     <main class="wrap" id="admin"><h1 class="sr">${t.name} · ${tabs.find(([k]) => k === tab)?.[1] || 'Administration'}</h1>${body}${flowNav(t, tab)}</main>`,
@@ -568,6 +570,8 @@ ${connexionCard(t)}
 
   buvette: (ctx) => adminBuvette(ctx),
   cagnotte: (ctx) => adminCagnotte(ctx),
+  // module Mur photo : son code n'est chargé qu'à l'ouverture de l'onglet
+  photos: async (ctx) => (await import('../modules/photos/admin.js')).panel(ctx),
 
   promo(ctx) {
     const { t } = ctx;
@@ -968,6 +972,7 @@ async function onClick(ctx, e) {
   const rr = () => ctx.rerender();
 
   if (await barActions(ctx, act, b, (fn, msg) => save(ctx, fn, msg).then(rr))) return;
+  if (act.startsWith('ph-') && await (await import('../modules/photos/admin.js')).onAction(ctx, act, b)) return;
   switch (act) {
     case 'module-toggle': {
       const id = b.dataset.mod;

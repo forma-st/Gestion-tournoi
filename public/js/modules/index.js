@@ -36,9 +36,14 @@ export const MODULES = [
     screens: (t) => [{ href: `#/don/${t.id}`, label: 'Page de don', hint: 'Ouverte par le QR de la cagnotte' }],
   },
   {
-    id: 'photos', label: 'Mur photo', group: 'Ambiance', ready: false, channel: 'photos',
-    needs: 'Un espace de stockage des photos (Vercel Blob ou Cloudflare R2)',
-    desc: 'QR « Partage ta photo », modération, polaroïds sur le grand écran entre deux rotations, photo d’équipe au pointage, défis photo, album exporté pour le site du club.',
+    id: 'photos', label: 'Mur photo', group: 'Ambiance', ready: true, tabs: ['photos'], channel: 'photos',
+    needs: 'En ligne : un stockage Vercel Blob public relié au projet. Sur l’ordinateur du gymnase : rien, les photos restent sur l’ordinateur.',
+    desc: 'QR « Partage ta photo » : les spectateurs envoient leurs photos depuis leur téléphone, vous les validez (ou validation automatique), elles passent en polaroïds sur le grand écran. Album exporté en ZIP pour le site du club.',
+    defaultOn: () => false,
+    screens: (t) => [
+      { href: `#/photos/${t.id}`, label: 'Partage ta photo', hint: 'Page ouverte par le QR : envoi des photos et dernières photos' },
+      { href: `#/admin/${t.id}/photos`, label: 'Validation et album', hint: 'Valider, retirer, exporter l’album' },
+    ],
   },
   {
     id: 'fun', label: 'Animations', group: 'Ambiance', ready: false, channel: 'fun',

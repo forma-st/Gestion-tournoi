@@ -15,6 +15,7 @@ import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, c
 import { moduleOn } from './public/js/modules/index.js';
 import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
 import { syncDraft } from './public/js/club.js';
+import { photoBackend, putPhoto, dropPhotos, readImage, photoSettings, publicPhotos, mergeAdminPhotos, okPhotoUrl, PHOTO_MAX, PHOTO_WAIT_MAX } from './server/photos.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -167,6 +168,8 @@ function publicView(t) {
     buvette: (t.buvette || []).map((p) => ({ id: p.id, name: p.name, price: p.price, points: p.points, category: p.category, active: p.active, soldOut: p.stock != null && p.stock !== '' && (+p.stock - (t.sales || []).filter((x) => !x.cancelled).reduce((a, x) => a + consumed(x.items).filter((i) => i.pid === p.id).reduce((b, i) => b + i.qty, 0), 0)) <= 0 })),
     charity: t.charity ? { ...t.charity, donations: (t.charity.donations || []).filter((d) => d.validated).map((d) => ({ id: d.id, name: d.anonymous ? 'Anonyme' : d.name, amount: d.amount, message: d.message, at: d.at, validated: true })) } : t.charity,
     _charity: t.charity?.enabled ? charityTotals(t) : null,
+    // mur photo : seulement les photos validées, et les plus récentes (l'album complet a sa propre adresse)
+    photos: publicPhotos(t),
     // offres de la buvette animée, avec le nombre déjà vendu (les ventes ne sont pas publiques)
     promo: t.promo ? { ...t.promo, offers: (t.promo.offers || []).map((o) => ({ ...o, by: undefined, sold: o.qty ? offerSold(t, o) : undefined })) } : t.promo,
     teams: t.teams.map((x) => ({ id: x.id, name: x.name, status: x.status, color: x.color, players: x.players, captain: x.captain ? x.captain.split(' ')[0] : '', checkedIn: x.checkedIn, seed: x.seed, ...(x.handicap ? { handicap: x.handicap, handicapReason: x.handicapReason || '' } : {}), ...(x.setMalus ? { setMalus: x.setMalus } : {}) })),
@@ -271,8 +274,8 @@ setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 25000
  * (aucun script en ligne ni venu d'ailleurs) : même un nom d'équipe piégé ne pourrait pas lancer de code.
  */
 const CSP = [
-  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
-  "media-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'",
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob: https://*.public.blob.vercel-storage.com",
+  "media-src 'self' data: blob:", "font-src 'self'", "connect-src 'self' https://*.public.blob.vercel-storage.com", "worker-src 'self'", "manifest-src 'self'",
   "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ');
 const SECURITY = {
@@ -393,7 +396,7 @@ async function api(req, res, url) {
     return send(res, 415, { error: 'Requête refusée (format attendu : JSON)' });
   }
 
-  if (parts[0] === 'ping') return send(res, 200, { ok: true, server: true, lan: lanIps(), port: PORT, time: Date.now(), publicUrl, online: ONLINE(), realtime: !IS_VERCEL, hosted: IS_VERCEL, keyRequired: IS_VERCEL || (!!ADMIN_KEY && !isLocalRequest(req)) });
+  if (parts[0] === 'ping') return send(res, 200, { ok: true, server: true, lan: lanIps(), port: PORT, time: Date.now(), publicUrl, online: ONLINE(), realtime: !IS_VERCEL, hosted: IS_VERCEL, photos: photoBackend(IS_VERCEL, req), keyRequired: IS_VERCEL || (!!ADMIN_KEY && !isLocalRequest(req)) });
 
   // Erreur JavaScript survenue sur un appareil : une ligne dans les journaux du serveur (Vercel : onglet Logs)
   if (parts[0] === 'client-error' && method === 'POST') {
@@ -453,6 +456,7 @@ async function api(req, res, url) {
     if (await load(t.id)) return send(res, 409, { error: 'Ce tournoi existe déjà' });
     dedupePins(t);
     await extractMedia(t);
+    if (t.photos) t.photos = (Array.isArray(t.photos) ? t.photos : []).filter((p) => okPhotoUrl(p?.url));
     t.version = 0;
     await save(t);
     return send(res, 201, t);
@@ -500,7 +504,12 @@ async function api(req, res, url) {
     if (bad) return send(res, 400, { error: bad });
     dedupePins(next);
     await extractMedia(next);
-    return send(res, 200, await save(next, changedChannels(t, next)));
+    // photos : l'organisation trie et retire, mais n'ajoute jamais d'adresse (elles viennent de l'envoi)
+    const ph = mergeAdminPhotos(t.photos, next.photos);
+    if (t.photos || next.photos) next.photos = ph.photos;
+    const saved = await save(next, changedChannels(t, next));
+    if (ph.dropped.length) await dropPhotos({ storage, req }, ph.dropped);
+    return send(res, 200, saved);
   }
 
   if (!action && method === 'DELETE') {
@@ -647,6 +656,54 @@ async function api(req, res, url) {
   }
 
   // Feuille de match : saisie des scores par les joueurs (jeton de match ou de terrain)
+  // Mur photo : l'album complet (photos validées), pour la page « Partage ta photo » et l'export
+  if (action === 'photos' && method === 'GET') {
+    if (!moduleOn(t, 'photos')) return send(res, 404, { error: 'Pas de mur photo pour ce tournoi' });
+    return send(res, 200, { photos: publicPhotos(t, PHOTO_MAX), albumUrl: photoSettings(t).albumUrl || '' });
+  }
+
+  // Mur photo : envoi par n'importe quel spectateur (QR), ou modération (organisateur ou bénévole)
+  if (action === 'photo' && method === 'POST') {
+    if (!moduleOn(t, 'photos')) return send(res, 403, { error: 'Le mur photo n’est pas activé pour ce tournoi' });
+    const b = await readBody(req, 2_200_000);
+    const pin = String(b.pin ?? '').trim();
+    const staff = isAdmin(req, t) || (!!pin && !authBlocked(req) && pinIs(pin, t.volunteerPin));
+    t.photos = Array.isArray(t.photos) ? t.photos : [];
+    if (b.op) {
+      if (!staff) { if (pin) authFailed(req, `b:${pin}`); return send(res, 403, { error: 'Code incorrect' }); }
+      if (rateLimited(req, 'photomod', 240)) return send(res, 429, { error: 'Trop de requêtes' });
+      const ids = new Set([].concat(b.id).map((x) => str(x, 20)));
+      const hit = t.photos.filter((p) => ids.has(p.id));
+      if (!hit.length) return send(res, 404, { error: 'Photo introuvable' });
+      // une photo en attente qui est refusée ne change rien pour le public : les grands écrans ne rechargent pas
+      const public_ = b.op === 'ok' || hit.some((p) => p.status === 'ok');
+      let dropped = [];
+      if (b.op === 'ok' || b.op === 'wait') { for (const p of hit) p.status = b.op; }
+      else if (b.op === 'del') { dropped = hit.map((p) => p.url); t.photos = t.photos.filter((p) => !ids.has(p.id)); }
+      else return send(res, 400, { error: 'Action inconnue' });
+      await save(t, public_ ? 'photos' : 'admin');
+      if (dropped.length) await dropPhotos({ storage, req }, dropped);
+      return send(res, 200, { ok: true });
+    }
+    if (rateLimited(req, 'photo', staff ? 60 : 8)) return send(res, 429, { error: 'Doucement ! Attendez une minute avant d’envoyer d’autres photos' });
+    if (t.photos.length >= PHOTO_MAX) return send(res, 409, { error: 'L’album est plein' });
+    const auto = staff || photoSettings(t).moderation === 'auto';
+    if (!auto && t.photos.filter((p) => p.status === 'wait').length >= PHOTO_WAIT_MAX) return send(res, 429, { error: 'Beaucoup de photos attendent d’être validées : réessayez dans quelques minutes' });
+    const img = readImage(b.image);
+    // requête rejouée après un conflit d'écriture : la photo est déjà rangée, on ne la renvoie pas
+    req._photoUrl ??= await putPhoto({ storage, hosted: IS_VERCEL, req }, t.id, img);
+    const team = t.teams.find((x) => x.id === b.team);
+    const photo = {
+      id: crypto.randomBytes(5).toString('hex'), url: req._photoUrl,
+      w: Math.max(1, Math.min(4000, Math.round(+b.w || 0))) || undefined, h: Math.max(1, Math.min(4000, Math.round(+b.h || 0))) || undefined,
+      by: str(b.by, 40), caption: str(b.caption, 80), ...(team ? { team: team.id } : {}), at: new Date().toISOString(), status: auto ? 'ok' : 'wait',
+    };
+    t.photos.push(photo);
+    // en attente : seule l'organisation la voit, les grands écrans n'ont rien à recharger
+    await save(t, auto ? 'photos' : 'admin');
+    return send(res, 201, { ok: true, id: photo.id, status: photo.status });
+  }
+
   // Buvette animée : lancer ou arrêter une happy hour / une vente flash (code buvette, bénévole ou organisateur)
   if (action === 'promo' && method === 'POST') {
     if (rateLimited(req, 'promo', 30)) return send(res, 429, { error: 'Trop de requêtes' });

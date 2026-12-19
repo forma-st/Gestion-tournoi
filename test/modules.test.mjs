@@ -8,7 +8,9 @@ test('un ancien tournoi garde sa buvette et sa cagnotte telles quelles', () => {
   assert.equal(moduleOn({}, 'buvette'), true, 'buvette allumée par défaut');
   assert.equal(moduleOn({ charity: { enabled: true } }, 'cagnotte'), true);
   assert.equal(moduleOn({ charity: { enabled: false } }, 'cagnotte'), false);
-  assert.equal(hiddenTabs({ charity: { enabled: true } }).size, 0);
+  const off = hiddenTabs({ charity: { enabled: true } });
+  assert.ok(!off.has('buvette') && !off.has('cagnotte'));
+  assert.ok(off.has('photos'), 'le mur photo est éteint tant qu’on ne l’active pas');
 });
 
 test('activer, éteindre ; un module « bientôt » reste éteint ; les dépendances sont respectées', () => {
@@ -18,9 +20,9 @@ test('activer, éteindre ; un module « bientôt » reste éteint ; les dépenda
   assert.ok(hiddenTabs(t).has('buvette'));
   setModule(t, 'cagnotte', true);
   assert.equal(t.charity.enabled, true, 'la cagnotte garde son réglage historique');
-  setModule(t, 'photos', true);
-  assert.equal(moduleOn(t, 'photos'), false, 'pas encore disponible');
-  assert.equal(t.modules.photos, undefined, 'rien n’est écrit pour un module indisponible');
+  setModule(t, 'fun', true);
+  assert.equal(moduleOn(t, 'fun'), false, 'pas encore disponible');
+  assert.equal(t.modules?.fun, undefined, 'rien n’est écrit pour un module indisponible');
   for (const m of MODULES) for (const r of m.requires || []) assert.ok(MODULES.some((x) => x.id === r), `${m.id} dépend d’un module inconnu`);
 });
 
