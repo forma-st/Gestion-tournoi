@@ -11,7 +11,8 @@ import { spawn } from 'node:child_process';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { pickStorage } from './storage.js';
-import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog, saleLine, consumed } from './public/js/money.js';
+import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, changeSaleMethod, barLog, saleLine, consumed, offerSold } from './public/js/money.js';
+import { moduleOn } from './public/js/modules/index.js';
 import { resolve as resolveMatches, freshPin, dedupePins } from './public/js/engine.js';
 import { syncDraft } from './public/js/club.js';
 
@@ -166,6 +167,8 @@ function publicView(t) {
     buvette: (t.buvette || []).map((p) => ({ id: p.id, name: p.name, price: p.price, points: p.points, category: p.category, active: p.active, soldOut: p.stock != null && p.stock !== '' && (+p.stock - (t.sales || []).filter((x) => !x.cancelled).reduce((a, x) => a + consumed(x.items).filter((i) => i.pid === p.id).reduce((b, i) => b + i.qty, 0), 0)) <= 0 })),
     charity: t.charity ? { ...t.charity, donations: (t.charity.donations || []).filter((d) => d.validated).map((d) => ({ id: d.id, name: d.anonymous ? 'Anonyme' : d.name, amount: d.amount, message: d.message, at: d.at, validated: true })) } : t.charity,
     _charity: t.charity?.enabled ? charityTotals(t) : null,
+    // offres de la buvette animée, avec le nombre déjà vendu (les ventes ne sont pas publiques)
+    promo: t.promo ? { ...t.promo, offers: (t.promo.offers || []).map((o) => ({ ...o, by: undefined, sold: o.qty ? offerSold(t, o) : undefined })) } : t.promo,
     teams: t.teams.map((x) => ({ id: x.id, name: x.name, status: x.status, color: x.color, players: x.players, captain: x.captain ? x.captain.split(' ')[0] : '', checkedIn: x.checkedIn, seed: x.seed, ...(x.handicap ? { handicap: x.handicap, handicapReason: x.handicapReason || '' } : {}), ...(x.setMalus ? { setMalus: x.setMalus } : {}) })),
   };
 }
@@ -629,7 +632,7 @@ async function api(req, res, url) {
     const items = (Array.isArray(b.items) ? b.items : []).slice(0, 50).map((it) => {
       // montant libre (article hors carte, encaissement à l'accueil) : prix saisi à la main
       if (it?.pid === 'libre') { const price = Math.round((+it.price || 0) * 100) / 100; return price > 0 && price <= 2000 ? { pid: 'libre', name: str(it.name, 60) || 'Montant libre', qty: 1, price } : null; }
-      const l = saleLine(t, it);
+      const l = saleLine(t, it, isoAt(b.at));
       if (l) delete l.pts;
       return l;
     }).filter(Boolean);
@@ -644,6 +647,44 @@ async function api(req, res, url) {
   }
 
   // Feuille de match : saisie des scores par les joueurs (jeton de match ou de terrain)
+  // Buvette animée : lancer ou arrêter une happy hour / une vente flash (code buvette, bénévole ou organisateur)
+  if (action === 'promo' && method === 'POST') {
+    if (rateLimited(req, 'promo', 30)) return send(res, 429, { error: 'Trop de requêtes' });
+    const b = await readBody(req, 4000);
+    if (!barOk(req, b)) return send(res, 403, { error: 'Code buvette incorrect' });
+    if (!moduleOn(t, 'animbar')) return send(res, 403, { error: 'La buvette animée n’est pas activée pour ce tournoi' });
+    t.promo ??= {};
+    const now = Date.now();
+    // les offres terminées depuis plus d'une heure sont oubliées (le détail des ventes, lui, garde leur trace)
+    t.promo.offers = (t.promo.offers || []).filter((o) => new Date(o.until).getTime() > now - 3600000).slice(-20);
+    if (b.op === 'stop') {
+      const o = t.promo.offers.find((x) => x.id === str(b.id, 20));
+      if (!o) return send(res, 404, { error: 'Offre introuvable' });
+      o.until = new Date(Math.min(new Date(o.until).getTime(), now)).toISOString();
+      await save(t, 'promo'); return send(res, 200, { ok: true });
+    }
+    const o = b.offer || {};
+    const kind = o.kind === 'flash' ? 'flash' : 'happy';
+    const minutes = Math.max(1, Math.min(180, Math.round(+o.minutes || 0)));
+    const offer = { id: crypto.randomBytes(4).toString('hex'), kind, label: str(o.label, 40), from: new Date(now).toISOString(), until: new Date(now + minutes * 60000).toISOString(), by: str(b.by, 40) };
+    if (kind === 'flash') {
+      const p = (t.buvette || []).find((x) => x.id === o.pid && x.active !== false);
+      if (!p) return send(res, 400, { error: 'Produit introuvable' });
+      const price = Math.round((+o.price || 0) * 100) / 100;
+      if (!(price >= 0 && price < (+p.price || 0))) return send(res, 400, { error: 'Le prix flash doit être plus bas que le prix normal' });
+      Object.assign(offer, { pid: p.id, price, ...(+o.qty > 0 ? { qty: Math.min(500, Math.round(+o.qty)) } : {}), detail: `${p.name} à ${String(price).replace('.', ',')} €${+o.qty > 0 ? ` · ${Math.min(500, Math.round(+o.qty))} seulement` : ''}` });
+    } else {
+      const pct = Math.max(0, Math.min(90, Math.round(+o.pct || 0))), off = Math.max(0, Math.min(20, Math.round((+o.off || 0) * 100) / 100));
+      if (!pct && !off) return send(res, 400, { error: 'Indiquez une remise' });
+      const known = new Set((t.buvette || []).map((x) => x.category || 'Autre'));
+      const cats = (Array.isArray(o.cats) ? o.cats : []).map((c) => str(c, 30)).filter((c) => known.has(c)).slice(0, 10);
+      Object.assign(offer, { pct, off, cats, detail: `${pct ? `−${pct} %` : `−${String(off).replace('.', ',')} €`} ${cats.length ? `sur ${cats.join(', ').toLowerCase()}` : 'sur toute la carte'}` });
+    }
+    t.promo.offers.push(offer);
+    await save(t, 'promo');
+    return send(res, 201, { ok: true, offer });
+  }
+
   if (action === 'score' && method === 'POST') {
     if (rateLimited(req, 'score', 240)) return send(res, 429, { error: 'Trop de requêtes' });
     const b = await readBody(req, 50_000);

@@ -27,5 +27,24 @@ test('activer, éteindre ; un module « bientôt » reste éteint ; les dépenda
 test('bandeaux : rien si le module est éteint ou l’offre terminée', () => {
   const soon = new Date(Date.now() + 60000).toISOString(), past = new Date(Date.now() - 1000).toISOString();
   const t = { promo: { offers: [{ id: 'a', kind: 'happy', until: soon }, { id: 'b', kind: 'flash', until: past }] } };
-  assert.deepEqual(liveOffers(t), [], 'module buvette animée pas encore disponible');
+  assert.deepEqual(liveOffers(t), [], 'module éteint par défaut');
+  setModule(t, 'animbar', true);
+  assert.deepEqual(liveOffers(t).map((o) => o.id), ['a'], 'seule l’offre en cours');
+  setModule(t, 'buvette', false);
+  assert.deepEqual(liveOffers(t), [], 'sans buvette, pas de buvette animée');
+});
+
+test('happy hour et vente flash : le prix baisse pendant l’offre seulement, la meilleure offre gagne', async () => {
+  const { promoPrice, saleLine } = await import('../public/js/money.js');
+  const now = Date.now(), soon = new Date(now + 600000).toISOString();
+  const t = { modules: { animbar: { on: true } }, buvette: [{ id: 'b', name: 'Bière', price: 3, category: 'Boissons' }, { id: 'c', name: 'Crêpe', price: 2, category: 'Sucré' }], sales: [],
+    promo: { offers: [{ id: 'h', kind: 'happy', pct: 50, cats: ['Boissons'], until: soon }, { id: 'f', kind: 'flash', pid: 'c', price: 1, qty: 2, until: soon }] } };
+  assert.equal(promoPrice(t, t.buvette[0]).price, 1.5);
+  assert.equal(promoPrice(t, t.buvette[1]).price, 1);
+  assert.equal(saleLine(t, { pid: 'b', qty: 2 }).offer, 'h', 'la vente garde la trace de l’offre');
+  assert.equal(saleLine(t, { pid: 'b', qty: 1 }, now + 3600000).price, 3, 'après la fin : prix normal');
+  t.sales.push({ id: 's', items: [{ pid: 'c', qty: 2, price: 1, offer: 'f' }] });
+  assert.equal(promoPrice(t, t.buvette[1]).price, 2, 'vente flash épuisée');
+  t.modules.animbar.on = false;
+  assert.equal(promoPrice(t, t.buvette[0]).price, 3, 'module éteint : aucun effet');
 });

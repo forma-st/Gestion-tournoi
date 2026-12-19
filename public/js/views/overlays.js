@@ -4,13 +4,11 @@
 // Données (canal « promo ») : t.promo.offers = [{ id, kind: 'happy' | 'flash', label, detail, until }]
 // until : heure de fin (ISO). Une offre terminée disparaît d'elle-même.
 import { html } from '../ui.js';
-import { moduleOn } from '../modules/index.js';
+import { activeOffers } from '../money.js';
 
 /** Offres en cours, de la plus proche de sa fin à la plus lointaine. */
 export function liveOffers(t, now = Date.now()) {
-  if (!moduleOn(t, 'animbar')) return [];
-  return (t.promo?.offers || []).filter((o) => o && o.until && new Date(o.until).getTime() > now)
-    .sort((a, b) => a.until.localeCompare(b.until));
+  return activeOffers(t, now).sort((a, b) => a.until.localeCompare(b.until));
 }
 
 /** Bandeau des offres en cours (vide s'il n'y en a pas). Le compte à rebours suit data-until. */

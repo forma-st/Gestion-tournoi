@@ -10,6 +10,45 @@ export const PAY_METHODS = {
   free: 'Offert (bénévoles)',
 };
 
+import { moduleOn } from './modules/index.js';
+
+// ------------------------------------------------------------------ buvette animée : happy hour, ventes flash
+// t.promo.offers = [{ id, kind: 'happy' | 'flash', label, from, until, pct, off, cats, pid, price, qty }]
+//   happy : remise en % (pct) ou en euros (off) sur des catégories (cats, vide = toute la carte)
+//   flash : un produit (pid) à un prix fixe (price), en quantité limitée (qty, facultatif)
+// La remise s'applique au prix en euros ; les points des cartes buvette ne changent pas.
+const r2 = (x) => Math.round(x * 100) / 100;
+const stamp = (at) => (typeof at === 'number' ? at : at ? new Date(at).getTime() : Date.now());
+
+/** Offres en cours à cet instant (module « Buvette animée » allumé). */
+export function activeOffers(t, at = Date.now()) {
+  if (!moduleOn(t, 'animbar')) return [];
+  const now = stamp(at);
+  return (t.promo?.offers || []).filter((o) => o && o.until && new Date(o.until).getTime() > now && (!o.from || new Date(o.from).getTime() <= now));
+}
+
+/** Nombre d'articles déjà vendus au prix d'une vente flash (la vue publique reçoit ce nombre tout fait). */
+export function offerSold(t, o) {
+  if (!t.sales) return +o.sold || 0;
+  return t.sales.filter((s) => !s.cancelled).reduce((a, s) => a + (s.items || []).filter((i) => i.offer === o.id).reduce((b, i) => b + i.qty, 0), 0);
+}
+
+/** Prix d'un produit à cet instant, et l'offre qui l'a fait baisser (la meilleure pour le client). */
+export function promoPrice(t, p, at = Date.now()) {
+  const base = +p?.price || 0;
+  let best = { price: base, offer: null };
+  for (const o of activeOffers(t, at)) {
+    let price = null;
+    if (o.kind === 'flash') {
+      if (o.pid === p.id && !(+o.qty > 0 && offerSold(t, o) >= +o.qty)) price = Math.max(0, +o.price || 0);
+    } else if (!o.cats?.length || o.cats.includes(p.category || 'Autre')) {
+      price = Math.max(0, base * (1 - Math.min(90, Math.max(0, +o.pct || 0)) / 100) - Math.max(0, +o.off || 0));
+    }
+    if (price != null && r2(price) < best.price) best = { price: r2(price), offer: o };
+  }
+  return best;
+}
+
 const headcount = (t, team) => Math.max(team.present?.length || team.players?.length || 0, +t.registration?.minPlayers || 1);
 
 /** Droit d'inscription seul (au forfait ou par joueur, avec un minimum). */
@@ -64,7 +103,7 @@ export const activeFormulas = (t) => (t.formulas || []).filter((f) => f.id && f.
  * Ligne de vente validée côté serveur comme côté appareil : produit de la carte, ou formule avec un
  * choix autorisé par étape. Le prix vient toujours de la carte, jamais du client.
  */
-export function saleLine(t, it) {
+export function saleLine(t, it, at = Date.now()) {
   if (!it || typeof it !== 'object') return null;
   const qty = Math.min(99, Math.max(0, Math.floor(+it.qty || 0)));
   if (!qty) return null;
@@ -82,7 +121,9 @@ export function saleLine(t, it) {
     return { pid: `F:${f.id}`, formula: f.id, name: f.name, qty, price: +f.price || 0, parts: ps, pts: formulaPoints(f) };
   }
   const p = productById(t, it.pid);
-  return p ? { pid: p.id, name: p.name, qty, price: +p.price || 0, pts: productPoints(p) } : null;
+  if (!p) return null;
+  const pp = promoPrice(t, p, at);
+  return { pid: p.id, name: p.name, qty, price: pp.price, pts: productPoints(p), ...(pp.offer ? { offer: pp.offer.id } : {}) };
 }
 
 /** Produits réellement sortis du stock : une formule consomme chacun de ses choix. */

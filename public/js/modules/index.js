@@ -24,8 +24,9 @@ export const MODULES = [
     ],
   },
   {
-    id: 'animbar', label: 'Buvette animée', group: 'Soirée', ready: false, requires: ['buvette'], channel: 'promo',
-    desc: 'Happy hour lancée depuis la caisse avec compte à rebours sur les écrans, happy hour automatique pendant les temps creux, ventes flash, tournée offerte, « le perdant paie sa tournée », précommande depuis le téléphone.',
+    id: 'animbar', label: 'Buvette animée', group: 'Soirée', ready: true, requires: ['buvette'], channel: 'promo',
+    desc: 'Happy hour et ventes flash lancées depuis la caisse en un geste : la remise s’applique toute seule et un compte à rebours s’affiche sur le grand écran et l’écran de la buvette. À venir : happy hour automatique pendant les temps creux, tournée offerte, « le perdant paie sa tournée », précommande.',
+    defaultOn: () => false,
   },
   {
     id: 'cagnotte', label: 'Cagnotte solidaire', group: 'Soirée', ready: true, tabs: ['cagnotte'],

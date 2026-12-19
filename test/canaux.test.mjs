@@ -82,3 +82,35 @@ test('message à l’organisation : canal organisation seulement', async () => {
   assert.equal(s1.rev.core || 0, s0.rev.core || 0);
   assert.equal(s1.rev.admin, (s0.rev.admin || 0) + 1);
 });
+
+test('buvette animée : refusée si le module est éteint ; happy hour et vente flash appliquées aux ventes', async () => {
+  const t = await create('ch-4');
+  const offer = { kind: 'happy', minutes: 20, pct: 50, cats: [] };
+  assert.equal((await post(`t/${t.id}/promo`, { pin: '7319', op: 'start', offer })).status, 403, 'module éteint');
+  let doc = await read(t.id, t.adminPin);
+  doc.modules = { animbar: { on: true } };
+  assert.equal((await put(t.id, t.adminPin, doc)).status, 200);
+  assert.equal((await post(`t/${t.id}/promo`, { pin: '0000', op: 'start', offer })).status, 403, 'mauvais code');
+  const s0 = await stamp(t.id);
+  const r = await post(`t/${t.id}/promo`, { pin: '7319', op: 'start', offer });
+  assert.equal(r.status, 201);
+  const s1 = await stamp(t.id);
+  assert.equal(s1.rev.promo, (s0.rev.promo || 0) + 1, 'canal des animations');
+  assert.equal(s1.rev.core || 0, s0.rev.core || 0);
+  const p = doc.buvette.find((x) => x.active !== false && +x.price >= 1);
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', sid: 'hh1', method: 'cash', items: [{ pid: p.id, qty: 2 }] })).status, 201);
+  doc = await read(t.id, t.adminPin);
+  assert.equal(doc.sales.at(-1).total, Math.round(p.price * 100) / 100, '2 articles à −50 %');
+  // vente flash : prix plus bas obligatoire, quantité limitée visible dans la vue publique
+  assert.equal((await post(`t/${t.id}/promo`, { pin: '7319', op: 'start', offer: { kind: 'flash', minutes: 10, pid: p.id, price: p.price + 1 } })).status, 400);
+  const f = await (await post(`t/${t.id}/promo`, { pin: '7319', op: 'start', offer: { kind: 'flash', minutes: 10, pid: p.id, price: 0.1, qty: 3 } })).json();
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', sid: 'fl1', method: 'cash', items: [{ pid: p.id, qty: 1 }] })).status, 201);
+  const pub = await (await fetch(`${B}/api/t/${t.id}`)).json();
+  assert.equal(pub.promo.offers.find((o) => o.id === f.offer.id).sold, 1);
+  assert.equal(pub.sales, undefined, 'les ventes restent privées');
+  // arrêt
+  assert.equal((await post(`t/${t.id}/promo`, { pin: '7319', op: 'stop', id: f.offer.id })).status, 200);
+  assert.equal((await post(`t/${t.id}/sale`, { pin: '7319', sid: 'fl2', method: 'cash', items: [{ pid: p.id, qty: 1 }] })).status, 201);
+  doc = await read(t.id, t.adminPin);
+  assert.equal(doc.sales.at(-1).total, Math.round(p.price * 50) / 100, 'flash arrêtée : la happy hour continue');
+});

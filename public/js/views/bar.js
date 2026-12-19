@@ -5,7 +5,9 @@ import { qrSvg } from '../qr.js';
 import { uid, slotTime, slotTitle } from '../engine.js';
 import { courtTile, focusSlot, startTimers } from './components.js';
 import { sides, teamName, sportOf } from '../ui.js';
-import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, MONEY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn, formulaById, formulaPoints, activeFormulas, productById, consumed } from '../money.js';
+import { buvetteStats, charityTotals, feesSummary, PAY_METHODS, MONEY_METHODS, ingredientStats, productCost, productPoints, DEFAULT_PACKS, cardsSummary, filRougeOn, formulaById, formulaPoints, activeFormulas, productById, consumed, promoPrice, activeOffers } from '../money.js';
+import { moduleOn } from '../modules/index.js';
+import { tickOverlays } from './overlays.js';
 import { sportIcon } from '../icons.js';
 import { glyph } from '../icons.js';
 import { stat, stats, meterBar, barList, donut, areaChart, salesByHalfHour, reveal } from '../charts.js';
@@ -422,6 +424,41 @@ async function pickFormula(t, fid, left, inCart) {
   return `F:${f.id}|${f.steps.map((_, i) => r[`s${i}`]).join('|')}`;
 }
 
+// ------------------------------------------------------------------ buvette animée (happy hour, ventes flash)
+/** Bandeau de la caisse : offres en cours (avec compte à rebours et bouton Arrêter) et boutons pour en lancer. */
+function promoStrip(t) {
+  if (!moduleOn(t, 'animbar')) return '';
+  const offers = activeOffers(t);
+  return html`<div class="promostrip">${offers.map((o) => html`<div class="promo-on ov-${o.kind}"><b>${o.label || (o.kind === 'flash' ? 'Vente flash' : 'Happy hour')}</b><span>${o.detail || ''}${o.qty ? ` · reste ${Math.max(0, o.qty - (o.sold ?? 0))}` : ''}</span><span class="num" data-until="${o.until}"></span><button class="btn ghost sm" data-act="promo-stop" data-id="${o.id}">Arrêter</button></div>`)}
+    <span class="spacer"></span><button class="btn sm ball" data-act="promo-happy">Lancer une happy hour</button><button class="btn sm ghost" data-act="promo-flash">Vente flash</button></div>`;
+}
+
+async function startOffer(ctx, pin, kind) {
+  const { t } = ctx;
+  const prods = (t.buvette || []).filter((p) => p.id && p.name && p.active !== false);
+  const cats = [...new Set(prods.map((p) => p.category || 'Autre'))];
+  const durations = [10, 15, 20, 30, 45, 60];
+  const r = kind === 'happy'
+    ? await modal({ title: 'Lancer une happy hour', ok: 'Lancer maintenant', body: html`
+        <div class="grid2"><label class="f">Remise<input type="number" name="value" min="1" max="90" step="0.5" value="20" required inputmode="decimal"></label>
+        <label class="f">En<select name="unit"><option value="pct">%</option><option value="eur">€ par article</option></select></label></div>
+        <fieldset class="stack" style="gap:.3rem;border:0;padding:0;margin:0"><legend class="small">Sur</legend>${cats.map((c) => html`<label class="check"><input type="checkbox" name="cat:${c}" ${c === 'Boissons' ? raw('checked') : ''}> ${c}</label>`)}<span class="hint">Rien de coché : toute la carte.</span></fieldset>
+        <label class="f">Pendant<select name="minutes">${durations.map((d) => html`<option value="${d}" ${d === 20 ? raw('selected') : ''}>${d} minutes</option>`)}</select></label>
+        <label class="f">Titre affiché <span class="hint">Facultatif</span><input type="text" name="label" maxlength="40" placeholder="Happy hour"></label>
+        <p class="hint" style="margin:0">La remise s’applique toute seule à la caisse, et un compte à rebours s’affiche sur le grand écran et l’écran de la buvette. Les points des cartes ne changent pas.</p>` })
+    : await modal({ title: 'Lancer une vente flash', ok: 'Lancer maintenant', body: html`
+        <label class="f">Produit<select name="pid" required>${prods.map((p) => html`<option value="${p.id}">${p.name} (${euros(p.price)})</option>`)}</select></label>
+        <div class="grid2"><label class="f">Prix flash (€)<input type="number" name="price" min="0" step="0.1" value="1" required inputmode="decimal"></label>
+        <label class="f">Quantité <span class="hint">Vide : sans limite</span><input type="number" name="qty" min="1" step="1" placeholder="10" inputmode="numeric"></label></div>
+        <label class="f">Pendant<select name="minutes">${durations.map((d) => html`<option value="${d}" ${d === 10 ? raw('selected') : ''}>${d} minutes</option>`)}</select></label>
+        <label class="f">Titre affiché <span class="hint">Facultatif</span><input type="text" name="label" maxlength="40" placeholder="Vente flash"></label>` });
+  if (!r) return;
+  const offer = kind === 'happy'
+    ? { kind, minutes: +r.minutes, label: r.label, pct: r.unit === 'pct' ? +r.value : 0, off: r.unit === 'eur' ? +r.value : 0, cats: cats.filter((c) => r[`cat:${c}`]) }
+    : { kind, minutes: +r.minutes, label: r.label, pid: r.pid, price: +r.price, qty: +r.qty || 0 };
+  try { await store.promo(t.id, { op: 'start', offer }, pin); toast(kind === 'happy' ? 'Happy hour lancée' : 'Vente flash lancée', 'ok'); ctx.rerender(); } catch (err) { toast(err.message, 'err'); }
+}
+
 export async function caisseView(ctx) {
   const { t } = ctx;
   const pinKey = barPinKey(t);
@@ -446,7 +483,7 @@ export async function caisseView(ctx) {
       return f && { name: f.name, sub: parts.map((id) => productById(t, id)?.name || '?').join(' · '), price: +f.price || 0, pts: formulaPoints(f), item: { formula: fid, parts }, parts };
     }
     const p = prods.find((x) => x.id === key);
-    return p && { name: p.name, price: +p.price || 0, pts: productPoints(p), item: { pid: p.id }, parts: [p.id] };
+    return p && { name: p.name, price: promoPrice(t, p).price, pts: productPoints(p), item: { pid: p.id }, parts: [p.id] };
   };
   for (const k of Object.keys(cart)) if (!cart[k] || !lineOf(k)) delete cart[k];
   const total = Object.entries(cart).reduce((a, [k, q]) => a + q * lineOf(k).price, 0);
@@ -468,6 +505,7 @@ export async function caisseView(ctx) {
       ${showLast ? html`<div class="lastsale pm-${lastSale.method}" role="status"><span>✓ <b class="num">${euros(lastSale.total)}</b> encaissés en <b>${PAY_METHODS[lastSale.method]}</b></span><button class="btn sm" data-fix="${lastSale.id}">Erreur ? Corriger</button></div>` : ''}
       ${rejected.length ? html`<div class="rejected" role="alert"><div><b>${plural(rejected.length, 'vente faite hors ligne refusée', 'ventes faites hors ligne refusées')} au retour du réseau</b> : déjà encaissée${rejected.length > 1 ? 's' : ''}, à ressaisir à la main (montant libre).
         <ul>${rejected.map((x) => html`<li>${hhmm(x.at)} · ${(x.payload.items || []).map((i) => `${i.qty > 1 ? `${i.qty} × ` : ''}${itemName(i)}`).join(', ')} · ${PAY_METHODS[x.payload.method] || x.payload.method} <span class="muted">(${x.error})</span></li>`)}</ul></div><button class="btn sm" data-act="rej-ok">C’est noté</button></div>` : ''}
+      ${promoStrip(t)}
       <section class="pos-grid">${forms.length ? html`<h3 class="pos-cat">Formules</h3>${forms.map((f) => {
         const n = Object.entries(cart).filter(([k]) => k.startsWith(`F:${f.id}|`)).reduce((a, [, q]) => a + q, 0);
         return html`<button class="pos-item pos-formula" data-formula="${f.id}">${n ? html`<span class="pos-q">${n}</span>` : ''}<b>${f.name}</b><span>${cardsOn ? html`<span class="pos-pts">${formulaPoints(f)} pts</span> · ` : ''}${euros(f.price)}</span><small>${f.steps.map((st) => st.label).filter(Boolean).join(' + ')}</small></button>`;
@@ -475,7 +513,7 @@ export async function caisseView(ctx) {
         const l = left[p.id];
         const out = l != null && l <= (inCart[p.id] || 0);
         return html`<button class="pos-item" style="--c:${CAT_COLORS[p.category] || CAT_COLORS.Autre}" data-add="${p.id}" ${out ? raw('disabled') : ''}>
-          ${cart[p.id] ? html`<span class="pos-q">${cart[p.id]}</span>` : ''}<b>${p.name}</b><span>${cardsOn ? html`<span class="pos-pts">${productPoints(p)} pt${productPoints(p) > 1 ? 's' : ''}</span> · ` : ''}${euros(p.price)}</span>${l != null ? html`<small>${out ? 'Épuisé' : `Reste ${l - (inCart[p.id] || 0)}`}</small>` : ''}</button>`;
+          ${cart[p.id] ? html`<span class="pos-q">${cart[p.id]}</span>` : ''}<b>${p.name}</b><span>${cardsOn ? html`<span class="pos-pts">${productPoints(p)} pt${productPoints(p) > 1 ? 's' : ''}</span> · ` : ''}${promoPrice(t, p).offer ? html`<s class="muted">${euros(p.price)}</s> <b class="promo-price">${euros(promoPrice(t, p).price)}</b>` : euros(p.price)}</span>${l != null ? html`<small>${out ? 'Épuisé' : `Reste ${l - (inCart[p.id] || 0)}`}</small>` : ''}</button>`;
       })}`)}<h3 class="pos-cat">Autre montant</h3><button class="pos-item pos-free" data-act="free-amount"><b>Montant libre</b><span>prix saisi à la main</span></button>${!prods.length ? html`<div class="empty">Aucun produit. Ajoutez la carte dans l’administration (onglet Buvette).</div>` : ''}</section>
       <aside class="pos-cart card">
         <button type="button" class="till" data-act="till" aria-label="Voir les totaux et l’historique de la caisse">
@@ -495,6 +533,8 @@ export async function caisseView(ctx) {
       </aside>
     </main>`,
     mount(root) {
+      const stopOv = tickOverlays(root, () => ctx.repaint());
+      this.cleanup = stopOv; // arrêté à chaque redessin (voir plus bas si un autre minuteur s'ajoute)
       root.addEventListener('click', async (e) => {
         const add = e.target.closest('[data-add]'), rm = e.target.closest('[data-rm]'), m = e.target.closest('[data-method]'), act = e.target.closest('[data-act]'), cancel = e.target.closest('[data-cancel]');
         const fix = e.target.closest('[data-fix]'), given = e.target.closest('[data-given]');
@@ -512,6 +552,12 @@ export async function caisseView(ctx) {
         if (act?.dataset.act === 'clear') { cart = {}; ctx.repaint(); }
         if (act?.dataset.act === 'rej-ok') { store.dismissRejected(t.id); ctx.repaint(); return; }
         if (act?.dataset.act === 'sell-card') return sellCard(ctx, pin);
+        if (act?.dataset.act === 'promo-happy' || act?.dataset.act === 'promo-flash') return startOffer(ctx, pin, act.dataset.act === 'promo-flash' ? 'flash' : 'happy');
+        if (act?.dataset.act === 'promo-stop') {
+          if (!(await confirmBox('Arrêter cette offre ?', 'Les prix normaux reviennent tout de suite, sur la caisse et sur les écrans.', 'Arrêter'))) return;
+          try { await store.promo(t.id, { op: 'stop', id: act.dataset.id }, pin); toast('Offre arrêtée'); ctx.rerender(); } catch (err) { toast(err.message, 'err'); }
+          return;
+        }
         if (act?.dataset.act === 'free-amount') { if (await freeAmount(t, pin)) { barlog.at = 0; ctx.rerender(); } return; }
         if (act?.dataset.act === 'till') return showTill(ctx, pin);
         if (act?.dataset.act === 'check-card') {
@@ -563,7 +609,7 @@ export async function caisseView(ctx) {
           } catch (err) { toast(err.message, 'err'); act.disabled = false; if (err.status === 403) { sessionStorage.removeItem(pinKey); ctx.rerender(); } }
         }
       });
-      if (showLast) { const h = setTimeout(() => ctx.repaint(), Math.max(0, 20000 - (Date.now() - lastSale.at)) + 50); this.cleanup = () => clearTimeout(h); }
+      if (showLast) { const h = setTimeout(() => ctx.repaint(), Math.max(0, 20000 - (Date.now() - lastSale.at)) + 50); this.cleanup = () => { clearTimeout(h); stopOv(); }; }
       root.addEventListener('input', (e) => {
         if (e.target.id !== 'given') return;
         const g = +e.target.value || 0;

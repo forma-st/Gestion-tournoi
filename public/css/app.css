@@ -1410,3 +1410,11 @@ body.barscreen .tvwrap { grid-template-rows: auto auto 1fr; }
 .ov-left { margin-left: auto; font-family: var(--display); font-weight: 800; font-size: 4vh; font-variant-numeric: tabular-nums; }
 @keyframes ovin { from { transform: translateY(-1.5vh); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ov { animation: none; } }
+
+/* Caisse : offres de la buvette animée */
+.promostrip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.promostrip .spacer { flex: 1; }
+.promo-on { display: flex; gap: .7rem; align-items: center; padding: .45rem .8rem; border-radius: 999px; background: var(--ball); color: var(--night); font-size: .95rem; }
+.promo-on.ov-flash { background: #FFD23F; }
+.promo-on .num { font-weight: 800; font-variant-numeric: tabular-nums; }
+.promo-price { color: var(--loss, #b42318); }

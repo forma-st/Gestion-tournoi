@@ -320,12 +320,28 @@ export const store = {
       if (payload.cancel) return this.mutate(id, (t) => { cancelSale(t, payload.cancel); });
       return this.mutate(id, (t) => {
         t.sales ??= [];
-        const items = payload.items.map((it) => { if (it.pid === 'libre') return +it.price > 0 && { pid: 'libre', name: it.name || 'Montant libre', qty: 1, price: Math.round(+it.price * 100) / 100 }; const l = saleLine(t, it); if (l) delete l.pts; return l; }).filter(Boolean);
+        const items = payload.items.map((it) => { if (it.pid === 'libre') return +it.price > 0 && { pid: 'libre', name: it.name || 'Montant libre', qty: 1, price: Math.round(+it.price * 100) / 100 }; const l = saleLine(t, it, payload.at); if (l) delete l.pts; return l; }).filter(Boolean);
         t.sales.push({ id: payload.sid, at: payload.at, items, total: Math.round(items.reduce((a, i) => a + i.qty * i.price, 0) * 100) / 100, method: payload.method, by: payload.by || '' });
       });
     }
     try { return await this.api(`t/${id}/sale`, { method: 'POST', body: JSON.stringify(payload) }, id); }
     catch (e) { if (!retryable(e)) throw e; this.queue(id, 'sale', payload); return { queued: true }; }
+  },
+
+  // -------------------------------------------------------------- buvette animée
+  /** Lancer ({ op: 'start', offer }) ou arrêter ({ op: 'stop', id }) une happy hour ou une vente flash. */
+  async promo(id, payload, pin) {
+    if (this.mode === 'local') {
+      return this.mutate(id, (t) => {
+        t.promo ??= {}; t.promo.offers ??= [];
+        if (payload.op === 'stop') { const o = t.promo.offers.find((x) => x.id === payload.id); if (o) o.until = new Date().toISOString(); return; }
+        const o = payload.offer, now = Date.now();
+        const p = (t.buvette || []).find((x) => x.id === o.pid);
+        t.promo.offers.push({ ...o, id: Math.random().toString(36).slice(2, 10), from: new Date(now).toISOString(), until: new Date(now + o.minutes * 60000).toISOString(),
+          detail: o.kind === 'flash' ? `${p?.name || ''} à ${String(o.price).replace('.', ',')} €` : `${o.pct ? `−${o.pct} %` : `−${o.off} €`} ${o.cats?.length ? `sur ${o.cats.join(', ').toLowerCase()}` : 'sur toute la carte'}` });
+      });
+    }
+    return this.api(`t/${id}/promo`, { method: 'POST', body: JSON.stringify({ ...payload, pin }) }, id);
   },
 
   // -------------------------------------------------------------- accueil sur tablette
