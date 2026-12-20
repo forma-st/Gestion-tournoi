@@ -55,13 +55,16 @@ export const MODULES = [
     ],
   },
   {
-    id: 'soiree', label: 'Ma soirée', group: 'Joueurs', ready: false,
-    desc: 'Sur le téléphone de chaque joueur : prochain match, photos, statistiques, badges, bourse aux coéquipiers.',
+    id: 'soiree', label: 'Ma soirée', group: 'Joueurs', ready: true,
+    desc: 'Un onglet « Ma soirée » dans le portail de chaque équipe (ou de chaque joueur en mêlée) : bilan victoires et défaites, rang, points marqués et encaissés, prochain match, badges gagnés en route (Remontada, Le mur, Attaque de feu…), historique des matchs, photos de l’équipe, bouton « Partager ma soirée ». À venir : bourse aux coéquipiers.',
+    defaultOn: () => false,
+    screens: (t) => [{ href: `#/t/${t.id}/soiree`, label: 'Ma soirée', hint: 'Dans le portail, après « Je suis une équipe »' }],
   },
   {
-    id: 'notif', label: 'Notifications', group: 'Joueurs', ready: false,
-    needs: 'Fonctionne sur Android ; sur iPhone, l’application doit être ajoutée à l’écran d’accueil',
-    desc: '« Votre match commence dans 5 minutes, terrain 2. »',
+    id: 'notif', label: 'Notifications', group: 'Joueurs', ready: true,
+    needs: 'Android et ordinateur : rien à faire. iPhone : l’application doit être ajoutée à l’écran d’accueil (le portail l’explique).',
+    desc: '« Préparez-vous : vous jouez juste après sur le terrain 2 » quand le match d’avant commence, puis « C’est à vous ! » quand il se termine. Envoyé par le serveur, même téléphone en veille. Le joueur l’active dans le portail (« Me prévenir »).',
+    defaultOn: () => false,
   },
   {
     id: 'signup', label: 'Inscriptions avancées', group: 'Avant le tournoi', ready: true, tabs: [],

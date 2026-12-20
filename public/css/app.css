@@ -1665,3 +1665,39 @@ body.overlay::before { display: none !important; }
 .funtv-total { margin: 0; font-size: 1.8vh; opacity: .65; }
 @keyframes fb-grow { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .funtv-wall li, .funtv-bars .fb-bar i { animation: none; } }
+
+/* ---------------------------------------------------------------- Ma soirée */
+.night-hero { position: relative; overflow: hidden; padding: 1.2rem 1.2rem 1.1rem; border-radius: var(--r-lg); color: #fff; background: linear-gradient(135deg, var(--court-deep), #2A1E5C 70%, var(--pink-deep)); }
+.night-hero::after { content: ''; position: absolute; right: -40px; top: -40px; width: 170px; height: 170px; border-radius: 50%; border: 22px solid rgba(255, 255, 255, .07); }
+.night-k { margin: 0; font-size: .85rem; color: var(--ball); font-weight: 600; }
+.night-hero h2 { margin: .1rem 0 .5rem; font-family: var(--display); font-size: 2.2rem; line-height: 1; color: #fff; }
+.night-rec { display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: 1rem; }
+.night-rec b { font-family: var(--display); font-size: 2.6rem; line-height: 1; margin-right: .2rem; }
+.night-rank { margin: .4rem 0 0; font-weight: 600; color: var(--ball); }
+.night-wait { margin: 0; opacity: .85; }
+.night-nums { display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; margin: .9rem 0 0; padding-top: .8rem; border-top: 1px solid rgba(255, 255, 255, .15); }
+.night-nums dt { font-size: .78rem; opacity: .75; }
+.night-nums dd { margin: 0; font-family: var(--display); font-size: 1.5rem; }
+.night-next { display: flex; flex-direction: column; gap: .1rem; border-left: 6px solid var(--c); text-decoration: none; color: inherit; }
+.night-next b { font-family: var(--display); font-size: 1.4rem; }
+.badges { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .5rem; }
+.badges li { display: flex; gap: .7rem; align-items: center; padding: .5rem .6rem; border-radius: var(--r-sm); opacity: .5; filter: grayscale(1); }
+.badges li.got { opacity: 1; filter: none; background: var(--soft-2); }
+.badges b { display: block; line-height: 1.2; }
+.badges small { color: var(--muted); line-height: 1.25; display: block; }
+.badge-medal { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; font-family: var(--display); font-size: 1.4rem; color: var(--ink); background: radial-gradient(circle at 35% 30%, #FFE7A3, #E9B949 60%, #B9861C); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .5); }
+.badges li.got .badge-medal { animation: medal-in .6s both cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes medal-in { from { transform: scale(.6) rotate(-20deg); } }
+@media (prefers-reduced-motion: reduce) { .badges li.got .badge-medal { animation: none; } }
+.night-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.night-hist li { display: grid; grid-template-columns: 2rem 1fr auto; gap: .6rem; align-items: center; }
+.night-o { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 6px; font-weight: 700; font-size: .85rem; }
+.night-o.o-V { background: var(--win-bg); color: var(--win-ink); }
+.night-o.o-D { background: var(--loss-bg); color: var(--loss); }
+.night-o.o-N { background: var(--soft); color: var(--muted); }
+.night-foe { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.night-ph { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.night-ph img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-sm); display: block; }
+.notifcard { border-left: 6px solid var(--pink); }
+.badges-more summary { cursor: pointer; color: var(--court); font-weight: 600; padding: .3rem 0; }
+.badges-more[open] summary { margin-bottom: .4rem; }

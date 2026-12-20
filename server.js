@@ -19,6 +19,7 @@ import { publicFun } from './public/js/modules/raffle/logic.js';
 import { funSettings, pollPossible, cleanText, hasLink, WALL_MAX, WALL_WAIT_MAX, TEXT_MAX, NAME_MAX } from './public/js/modules/fun/logic.js';
 import { entryStatus, sweep as signupSweep, teamStatus, signupOn } from './public/js/modules/signup/logic.js';
 import { mailer, mailOn, mailsForEvents, dueReminders, sendMails, renderMail, okEmail, MAIL_KINDS } from './server/mail.js';
+import { vapidKeys, sendPush, dueNotifications, okSubscription, subId, PUSH_MAX } from './server/push.js';
 import { photoBackend, putPhoto, dropPhotos, readImage, photoSettings, publicPhotos, mergeAdminPhotos, okPhotoUrl, PHOTO_MAX, PHOTO_WAIT_MAX } from './server/photos.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -131,6 +132,29 @@ async function save(t, ch = 'core') {
   return t;
 }
 
+/**
+ * Notifications sur les téléphones après un changement de match (début ou fin) : envoyées tout de suite,
+ * puis notées dans les abonnements pour ne jamais partir deux fois. Une erreur n'empêche jamais le score.
+ */
+async function notifyAfter(prev, t) {
+  try {
+    if (!moduleOn(t, 'notif')) return;
+    const due = dueNotifications(prev, t).slice(0, 300);
+    if (!due.length) return;
+    const v = await vapidKeys(storage);
+    const res = await Promise.all(due.map((d) => sendPush(d.sub, d.msg, v, publicUrl || 'https://gestion-tournoi.vercel.app')));
+    const sent = new Map(), gone = new Set();
+    due.forEach((d, i) => { if (res[i] === 'gone') gone.add(d.sub.id); else (sent.get(d.sub.id) || sent.set(d.sub.id, []).get(d.sub.id)).push(d.key); });
+    logEvent('push', { tid: t.id, sent: res.filter((x) => x === 'ok').length, gone: gone.size, errors: res.filter((x) => x === 'error').length });
+    for (let i = 0; i < 5; i++) {
+      const cur = await load(t.id);
+      if (!cur) return;
+      cur.push = (cur.push || []).filter((s) => !gone.has(s.id)).map((s) => (sent.has(s.id) ? { ...s, sent: [...(s.sent || []), ...sent.get(s.id)].slice(-60) } : s));
+      try { await save(cur, 'admin'); return; } catch (e) { if (!(e instanceof Conflict)) throw e; await new Promise((r) => setTimeout(r, 20 + Math.random() * 60)); }
+    }
+  } catch (e) { logEvent('push_error', { tid: t.id, error: String(e.message || e).slice(0, 200) }); }
+}
+
 /** Adresse publique de l'application, pour les liens des mails (jamais une adresse locale). */
 function appBase(req, t) {
   if (publicUrl) return publicUrl;
@@ -222,6 +246,7 @@ function publicView(t) {
     photos: publicPhotos(t),
     mailLog: undefined,
     signupLog: undefined,
+    push: undefined,
     // tombola : lots et gagnants (prénom), jamais la liste des acheteurs ni leurs téléphones
     fun: publicFun(t),
     // offres de la buvette animée, avec le nombre déjà vendu (les ventes ne sont pas publiques)
@@ -450,6 +475,9 @@ async function api(req, res, url) {
     return send(res, 415, { error: 'Requête refusée (format attendu : JSON)' });
   }
 
+  if (parts[0] === 'push-key' && req.method === 'GET') {
+    try { return send(res, 200, { key: (await vapidKeys(storage)).publicKey }); } catch { return send(res, 503, { error: 'Notifications indisponibles sur ce serveur' }); }
+  }
   if (parts[0] === 'ping') return send(res, 200, { ok: true, server: true, lan: lanIps(), port: PORT, time: Date.now(), publicUrl, online: ONLINE(), realtime: !IS_VERCEL, hosted: IS_VERCEL, photos: photoBackend(IS_VERCEL, req), mail: mailer()?.name || null, keyRequired: IS_VERCEL || (!!ADMIN_KEY && !isLocalRequest(req)) });
 
   // Erreur JavaScript survenue sur un appareil : une ligne dans les journaux du serveur (Vercel : onglet Logs)
@@ -577,10 +605,12 @@ async function api(req, res, url) {
     fixSwiss(next); // ronde suisse commencée : ses affiches sont figées
     const ev = signupSweep(next); // « payé » coché sur une place bloquée : l'équipe est confirmée tout de suite
     next.mailLog = t.mailLog; // le journal des mails n'est écrit que par le serveur
+    next.push = t.push; // les abonnements aux notifications aussi
     const ph = mergeAdminPhotos(t.photos, next.photos);
     if (t.photos || next.photos) next.photos = ph.photos;
     const saved = await save(next, changedChannels(t, next));
     if (ph.dropped.length) await dropPhotos({ storage, req }, ph.dropped);
+    await notifyAfter(t, saved);
     if (ev.length) await mailAndLog(saved, mailsForEvents(saved, ev), req);
     return send(res, 200, ev.length ? (await load(t.id)) || saved : saved);
   }
@@ -663,6 +693,26 @@ async function api(req, res, url) {
       return send(res, 200, { ok: true });
     }
     return send(res, 400, { error: 'Action inconnue' });
+  }
+
+  // Notifications : un téléphone s'abonne (ou se désabonne) pour être prévenu avant les matchs de son équipe
+  if (action === 'push' && method === 'POST') {
+    if (rateLimited(req, 'push', 20)) return send(res, 429, { error: 'Trop de requêtes' });
+    const b = await readBody(req, 4000);
+    const sub = b.sub || {};
+    if (!okSubscription(sub)) return send(res, 400, { error: 'Abonnement non reconnu par ce navigateur' });
+    const id = subId(sub.endpoint);
+    t.push = Array.isArray(t.push) ? t.push.filter((s) => s.id !== id) : [];
+    if (b.op !== 'unsub') {
+      if (!moduleOn(t, 'notif')) return send(res, 403, { error: 'Les notifications ne sont pas activées pour ce tournoi' });
+      const team = t.teams.find((x) => x.id === b.teamId && x.status === 'confirmed');
+      const player = (t.players || []).find((p) => p?.id === b.playerId);
+      if (!team && !player) return send(res, 400, { error: 'Choisissez d’abord votre équipe' });
+      if (t.push.length >= PUSH_MAX) return send(res, 429, { error: 'Trop de téléphones abonnés' });
+      t.push.push({ id, endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, ...(team ? { teamId: team.id } : { playerId: player.id }), at: new Date().toISOString(), sent: [] });
+    }
+    await save(t, 'admin');
+    return send(res, 200, { ok: true, on: b.op !== 'unsub' });
   }
 
   // Cagnotte : un participant déclare un don (validé ensuite par l'organisation)
@@ -931,6 +981,7 @@ async function api(req, res, url) {
     if (op && (m.ops || []).includes(op)) return send(res, 200, { ok: true, duplicate: true, match: { ...m, token: undefined, ops: undefined }, version: t.version });
     if (Array.isArray(b.sets)) m.sets = Array.isArray(b.base) ? mergeSets(cleanSets(m.sets), cleanSets(b.base), cleanSets(b.sets)) : cleanSets(b.sets);
     if (op) m.ops = [...(m.ops || []), op].slice(-20);
+    const before = { matches: [{ id: m.id, status: m.status }] };
     if (['live', 'done', 'scheduled'].includes(b.status)) m.status = b.status;
     if (b.status === 'live' && !m.startedAt) m.startedAt = new Date().toISOString();
     if (b.status === 'done') { m.finishedAt = new Date().toISOString(); m.validated = !t.scoreValidation || isAdmin(req, t); }
@@ -941,6 +992,7 @@ async function api(req, res, url) {
     if (b.comment != null) m.comment = str(b.comment, 300);
     fixSwiss(t);
     await save(t);
+    if (before.matches[0].status !== m.status) await notifyAfter(before, t);
     return send(res, 200, { ok: true, match: { ...m, token: undefined, ops: undefined }, version: t.version });
   }
 

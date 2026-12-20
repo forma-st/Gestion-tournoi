@@ -2,10 +2,10 @@
 // Chaque fichier a son empreinte (FILES) : à la publication d'une nouvelle version, seuls les fichiers
 // modifiés sont retéléchargés ; les autres sont repris de la version précédente gardée sur l'appareil.
 // FILES et VERSION sont recalculés par « npm run version » (et vérifiés par « npm test »).
-const VERSION = '233a0732ccbd';
+const VERSION = 'bee6f44121b6';
 const FILES = {
   'index.html': 'd1d062abc28e',
-  'css/app.css': '53011820294d',
+  'css/app.css': '18cb8c9a90ce',
   'fonts/barlow-condensed-latin-600-normal.woff2': '215a93c696f4',
   'fonts/barlow-condensed-latin-700-normal.woff2': '3787a5a41917',
   'fonts/barlow-condensed-latin-800-normal.woff2': '2515494e8cc2',
@@ -29,9 +29,10 @@ const FILES = {
   'js/modules/fun/logic.js': '13d043085511',
   'js/modules/fun/portal.js': 'dad4e0b5c5dc',
   'js/modules/fun/tv.js': '775a4be14a80',
-  'js/modules/index.js': '25062a0759e9',
+  'js/modules/index.js': 'b43629541c36',
   'js/modules/mail/admin.js': 'b1a5e5c335ff',
   'js/modules/mail/kinds.js': 'a6f4a7047bc6',
+  'js/modules/notif/client.js': '28f85f0c8ff4',
   'js/modules/photos/admin.js': '268ee82d63f2',
   'js/modules/photos/common.js': '46c22eb25872',
   'js/modules/photos/share.js': '3a1680da36a1',
@@ -44,13 +45,15 @@ const FILES = {
   'js/modules/scenes.js': 'a4197a58f37a',
   'js/modules/signup/logic.js': '2110320f421f',
   'js/modules/signup/track.js': '1d3381355c49',
+  'js/modules/soiree/logic.js': '46fe5fd05230',
+  'js/modules/soiree/portal.js': 'a787669921f7',
   'js/money.js': '5a4d4de3f9d1',
   'js/qr.js': 'd4f1ad2c4acd',
   'js/rules.js': '2e44df72361f',
   'js/sound.js': '22d383b418b8',
   'js/store.js': '4613489c5c50',
   'js/time.js': '429429d4c429',
-  'js/ui.js': '924af544b473',
+  'js/ui.js': '3212ef70ccb0',
   'js/views/admin.js': '8984804eeb95',
   'js/views/bar.js': 'f231ec01d23f',
   'js/views/barscreen.js': '9662c5f968a0',
@@ -59,7 +62,7 @@ const FILES = {
   'js/views/home.js': '63895feeda5e',
   'js/views/live.js': '5cd51bde2deb',
   'js/views/overlays.js': '9b54756a09ef',
-  'js/views/portal.js': 'c69279332266',
+  'js/views/portal.js': '9bbcbe3a8892',
   'js/views/print.js': '8c65dae41ae6',
   'js/views/promo.js': 'a2cf0e178b31',
   'js/views/settings.js': 'cc6ccac790cd',
@@ -147,4 +150,22 @@ self.addEventListener('fetch', (e) => {
     try { return (await Promise.race([net, slow])) || (await net); }
     catch { return (await caches.match(e.request)) || (e.request.mode === 'navigate' ? caches.match(key('index.html')) : Response.error()); }
   })());
+});
+
+// Notifications envoyées par le serveur (« Préparez-vous, vous jouez juste après sur le terrain 2 »)
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data?.text?.() || '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Tournoi', {
+    body: d.body || '', tag: d.tag, renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', vibrate: [200, 100, 200], data: { url: d.url || '' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const target = new URL(scope.pathname + (e.notification.data?.url || ''), scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const w = list.find((c) => c.url.startsWith(scope.href));
+    if (w) { w.navigate?.(target).catch(() => {}); return w.focus(); }
+    return self.clients.openWindow(target);
+  }));
 });

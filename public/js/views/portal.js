@@ -10,17 +10,19 @@ import { sportIcon, ruleIcon } from '../icons.js';
 import { moduleOn } from '../modules/index.js';
 import { okLiveUrl as okLive } from '../modules/diffusion/common.js';
 
-const TABS = [['matchs', 'Matchs', 'list'], ['classement', 'Classement', 'trophy'], ['ambiance', 'Ambiance', 'chat'], ['infos', 'Infos', 'info'], ['buvette', 'Buvette', 'cup']];
+const TABS = [['matchs', 'Matchs', 'list'], ['soiree', 'Ma soirée', 'star'], ['classement', 'Classement', 'trophy'], ['ambiance', 'Ambiance', 'chat'], ['infos', 'Infos', 'info'], ['buvette', 'Buvette', 'cup']];
 
 export async function view(ctx) {
   const { t } = ctx;
-  const tabs = TABS.filter(([k]) => (k !== 'buvette' || moduleOn(t, 'buvette')) && (k !== 'ambiance' || moduleOn(t, 'fun')));
+  const tabs = TABS.filter(([k]) => (k !== 'buvette' || moduleOn(t, 'buvette')) && (k !== 'ambiance' || moduleOn(t, 'fun')) && (k !== 'soiree' || moduleOn(t, 'soiree')));
   const tab = tabs.some(([k]) => k === ctx.route.params[1]) ? ctx.route.params[1] : 'matchs';
   const role = store.role(t.id); // {role:'team'|'volunteer'|'fan', teamId, pin}
   const me = role?.teamId || null;
   const fun = tab === 'ambiance' ? await import('../modules/fun/portal.js') : null;
+  const night = tab === 'soiree' ? await import('../modules/soiree/portal.js') : null;
+  const notif = moduleOn(t, 'notif') && (tab === 'soiree' || tab === 'matchs') ? await import('../modules/notif/client.js') : null;
   const rf = tab === 'infos' && moduleOn(t, 'partners') && t.fun?.raffle ? await import('../modules/raffle/portal.js') : null;
-  const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t), player: role?.playerId || null }) : tab === 'infos' ? infos(ctx, role, rf) : tab === 'buvette' ? buvette(ctx) : fun ? fun.view(ctx, role) : matches(ctx, role);
+  const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t), player: role?.playerId || null }) : tab === 'infos' ? infos(ctx, role, rf) : tab === 'buvette' ? buvette(ctx) : fun ? fun.view(ctx, role) : night ? night.view(ctx, role, notif) : html`${notif && (role?.teamId || role?.playerId) && !notif.subscribed(t) ? notif.card(t, role) : ''}${matches(ctx, role)}`;
   return {
     title: t.name,
     html: html`<div class="portal">
@@ -52,6 +54,8 @@ export async function view(ctx) {
         if (!b) return;
         const act = b.dataset.act;
         if (fun && act.startsWith('fun-') && await fun.onClick(ctx, b)) return;
+        if (night && act === 'night-share' && await night.onClick(ctx, b)) return;
+        if (notif && act.startsWith('notif-') && await notif.onClick(ctx, b, role)) return;
         if (act === 'logout') { store.setRole(t.id, null); ctx.rerender(); }
         if (act === 'help-ok') { try { localStorage.setItem(`rot:help:${t.id}`, '1'); } catch { /* */ } b.closest('[data-help]')?.remove(); }
         if (act === 'filter') { sessionStorage.setItem('rot:pf', b.dataset.f); ctx.rerender(); }

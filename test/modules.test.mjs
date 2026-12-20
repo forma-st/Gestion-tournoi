@@ -20,9 +20,14 @@ test('activer, éteindre ; un module « bientôt » reste éteint ; les dépenda
   assert.ok(hiddenTabs(t).has('buvette'));
   setModule(t, 'cagnotte', true);
   assert.equal(t.charity.enabled, true, 'la cagnotte garde son réglage historique');
-  setModule(t, 'soiree', true);
-  assert.equal(moduleOn(t, 'soiree'), false, 'pas encore disponible');
-  assert.equal(t.modules?.soiree, undefined, 'rien n’est écrit pour un module indisponible');
+  // un module « bientôt » (il n'en reste plus dans le registre : on en simule un)
+  const soon = { id: 'bientot', label: 'Bientôt', ready: false };
+  MODULES.push(soon);
+  try {
+    setModule(t, 'bientot', true);
+    assert.equal(moduleOn(t, 'bientot'), false, 'pas encore disponible');
+    assert.equal(t.modules?.bientot, undefined, 'rien n’est écrit pour un module indisponible');
+  } finally { MODULES.pop(); }
   for (const m of MODULES) for (const r of m.requires || []) assert.ok(MODULES.some((x) => x.id === r), `${m.id} dépend d’un module inconnu`);
 });
 
