@@ -71,8 +71,13 @@ export const MODULES = [
     defaultOn: () => false,
   },
   {
-    id: 'partners', label: 'Partenaires et tombola', group: 'Financement', ready: false,
-    desc: 'Sponsors animés sur le grand écran, tombola numérique avec tirage en direct, bilan pour le bureau.',
+    id: 'partners', label: 'Partenaires et tombola', group: 'Financement', ready: true, tabs: ['tombola'], channel: 'fun',
+    desc: 'Tombola : tickets vendus à la table de marque (prix au ticket ou par lot), lots offerts par les partenaires, tirage au sort en direct sur le grand écran avec les numéros qui roulent, gagnants dans le portail, bilan des ventes. Les logos des partenaires passent en grand sur le grand écran.',
+    defaultOn: () => false,
+    screens: (t) => [
+      { href: `#/admin/${t.id}/tombola`, label: 'Tombola', hint: 'Vente des tickets et tirage (ordinateur de la table de marque)' },
+      { href: `#/t/${t.id}/infos`, label: 'Lots et gagnants', hint: 'Dans le portail des joueurs : « Vérifier mon ticket »' },
+    ],
   },
   {
     id: 'diffusion', label: 'Diffusion et rétrospective', group: 'Ambiance', ready: false,

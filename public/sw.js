@@ -2,10 +2,10 @@
 // Chaque fichier a son empreinte (FILES) : à la publication d'une nouvelle version, seuls les fichiers
 // modifiés sont retéléchargés ; les autres sont repris de la version précédente gardée sur l'appareil.
 // FILES et VERSION sont recalculés par « npm run version » (et vérifiés par « npm test »).
-const VERSION = '83b52e286e1a';
+const VERSION = 'c3c44add17c8';
 const FILES = {
   'index.html': 'd1d062abc28e',
-  'css/app.css': '30aa95ea2615',
+  'css/app.css': '23a48423bd60',
   'fonts/barlow-condensed-latin-600-normal.woff2': '215a93c696f4',
   'fonts/barlow-condensed-latin-700-normal.woff2': '3787a5a41917',
   'fonts/barlow-condensed-latin-800-normal.woff2': '2515494e8cc2',
@@ -21,7 +21,7 @@ const FILES = {
   'js/engine.js': '3d192772744f',
   'js/formats/melee.js': '7a20268ae051',
   'js/icons.js': '7964f8845f4d',
-  'js/modules/index.js': '000059d87df4',
+  'js/modules/index.js': 'c374bc22a118',
   'js/modules/mail/admin.js': 'b1a5e5c335ff',
   'js/modules/mail/kinds.js': 'a6f4a7047bc6',
   'js/modules/photos/admin.js': '268ee82d63f2',
@@ -29,7 +29,11 @@ const FILES = {
   'js/modules/photos/share.js': '3a1680da36a1',
   'js/modules/photos/tv.js': 'ac449a2413a1',
   'js/modules/photos/zip.js': '0c4759194719',
-  'js/modules/scenes.js': '4b7e378d6b39',
+  'js/modules/raffle/admin.js': 'af460329e70b',
+  'js/modules/raffle/logic.js': '629d4b881406',
+  'js/modules/raffle/portal.js': 'dfa86823f07e',
+  'js/modules/raffle/tv.js': 'baa0038de48c',
+  'js/modules/scenes.js': '861aecf7e7a7',
   'js/modules/signup/logic.js': '2110320f421f',
   'js/modules/signup/track.js': '1d3381355c49',
   'js/money.js': '5a4d4de3f9d1',
@@ -39,15 +43,15 @@ const FILES = {
   'js/store.js': '10c247947ea4',
   'js/time.js': '429429d4c429',
   'js/ui.js': 'c303bacf8fe5',
-  'js/views/admin.js': 'd8e2bcf76c6c',
+  'js/views/admin.js': 'ae87b53f479c',
   'js/views/bar.js': 'f231ec01d23f',
   'js/views/barscreen.js': '9662c5f968a0',
   'js/views/charity.js': '5f3e6cea464d',
   'js/views/components.js': '2d1852a0a37e',
   'js/views/home.js': '63895feeda5e',
-  'js/views/live.js': '7c857e508470',
+  'js/views/live.js': '5cd51bde2deb',
   'js/views/overlays.js': '9b54756a09ef',
-  'js/views/portal.js': '731442c90dc8',
+  'js/views/portal.js': '1e0f2293d3ca',
   'js/views/print.js': '8c65dae41ae6',
   'js/views/promo.js': 'a2cf0e178b31',
   'js/views/settings.js': 'cc6ccac790cd',

@@ -15,6 +15,7 @@ import { charityTotals, issueCard, cardSale, findCard, blankCards, cancelSale, c
 import { moduleOn } from './public/js/modules/index.js';
 import { resolve as resolveMatches, freshPin, dedupePins, fixSwiss } from './public/js/engine.js';
 import { syncDraft } from './public/js/club.js';
+import { publicFun } from './public/js/modules/raffle/logic.js';
 import { entryStatus, sweep as signupSweep, teamStatus, signupOn } from './public/js/modules/signup/logic.js';
 import { mailer, mailOn, mailsForEvents, dueReminders, sendMails, renderMail, okEmail, MAIL_KINDS } from './server/mail.js';
 import { photoBackend, putPhoto, dropPhotos, readImage, photoSettings, publicPhotos, mergeAdminPhotos, okPhotoUrl, PHOTO_MAX, PHOTO_WAIT_MAX } from './server/photos.js';
@@ -220,6 +221,8 @@ function publicView(t) {
     photos: publicPhotos(t),
     mailLog: undefined,
     signupLog: undefined,
+    // tombola : lots et gagnants (prénom), jamais la liste des acheteurs ni leurs téléphones
+    fun: publicFun(t),
     // offres de la buvette animée, avec le nombre déjà vendu (les ventes ne sont pas publiques)
     promo: t.promo ? { ...t.promo, offers: (t.promo.offers || []).map((o) => ({ ...o, by: undefined, sold: o.qty ? offerSold(t, o) : undefined })) } : t.promo,
     teams: t.teams.map((x) => ({ id: x.id, name: x.name, status: x.status, color: x.color, players: x.players, captain: x.captain ? x.captain.split(' ')[0] : '', checkedIn: x.checkedIn, seed: x.seed, ...(x.handicap ? { handicap: x.handicap, handicapReason: x.handicapReason || '' } : {}), ...(x.setMalus ? { setMalus: x.setMalus } : {}) })),

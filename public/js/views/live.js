@@ -11,7 +11,7 @@ import { tournamentRules, appSteps, hasStarted, gameRulesFor, playedSports } fro
 import { sportIcon, ruleIcon } from '../icons.js';
 import { meterBar, tracker, reveal } from '../charts.js';
 import { filRougeOn } from '../money.js';
-import { moduleScenes } from '../modules/scenes.js';
+import { moduleScenes, moduleTakeover } from '../modules/scenes.js';
 import { overlayBar, tickOverlays } from './overlays.js';
 
 let panelIdx = 0;
@@ -41,6 +41,7 @@ export async function view(ctx) {
   const used = new Set(fsMatches.map((m) => m.courtId));
   const courts = only ? t.courts.filter((c) => c.id === only) : fs != null && used.size ? t.courts.filter((c) => c.active !== false && used.has(c.id)) : courtsInPlay(ctx);
   const panels = buildPanels(ctx, await moduleScenes(ctx));
+  const take = only ? null : await moduleTakeover(ctx);
   const p = panels[panelIdx % panels.length];
   const ch = charityShown(t) ? charityOf(t) : null;
   const last = t.matches.filter((m) => m.status === 'done' && m.finishedAt).sort((a, b) => b.finishedAt.localeCompare(a.finishedAt)).slice(0, 4);
@@ -72,10 +73,12 @@ export async function view(ctx) {
         : last.length ? html`<b>Derniers résultats</b>${last.map((m) => { const s = sides(t, m, ctx.resolved); return html`<span>${s.nameA} <b class="num">${scoreText(t, m).main}</b> ${s.nameB}</span>`; })}`
         : html`<span>Bienvenue ! Les scores s’affichent ici en direct.</span>`}
         ${activeSponsors(t).length ? html`<span class="spacer"></span><span class="tvsponsors"><span style="opacity:.7">Merci à</span>${activeSponsors(t).map((s) => (s.logo ? html`<img src="${s.logo}" alt="${s.name}">` : html`<b>${s.name}</b>`))}</span>` : ''}</footer>
+      ${take ? take.html : ''}
     </div>`,
     mount(root) {
       flagFreshCourts(root, t.id);
       const stopOv = tickOverlays(root, () => ctx.repaint());
+      const stopTake = take ? take.mount(root, () => ctx.repaint()) : () => {};
       reveal($('.tvside', root), `tv:${t.id}:${panelIdx}`);
       const stopTimers = startTimers(root);
       const stopHorn = watchHorn(t);
@@ -95,7 +98,7 @@ export async function view(ctx) {
       keepRotating(ctx, 'tv', 12000, () => { panelIdx++; });
       // Sans serveur (mode autonome), on relit régulièrement le stockage local
       const poll = store.mode === 'local' ? setInterval(() => ctx.rerender(), 5000) : null;
-      this.cleanup = () => { stopTimers(); stopHorn(); clearInterval(h); clearInterval(poll); stopOv(); };
+      this.cleanup = () => { stopTimers(); stopHorn(); clearInterval(h); clearInterval(poll); stopOv(); stopTake(); };
       root.addEventListener('dblclick', () => { unlock(); document.documentElement.requestFullscreen?.().catch(() => {}); });
     },
   };

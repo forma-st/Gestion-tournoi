@@ -1512,3 +1512,83 @@ body.phshare-body:not(.tv):not(.kiosk)::before { display: none; }
 .mxprog li.loss { border-left-color: var(--loss); }
 .mxprog li.rest { opacity: .7; }
 .mxprog li span { font-size: .92rem; }
+
+/* ---------------------------------------------------------------- Tombola (module Partenaires) */
+.rf-qty { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+.rf-q { position: relative; }
+.rf-q input { position: absolute; opacity: 0; inset: 0; }
+.rf-q span { display: flex; flex-direction: column; align-items: center; min-width: 4.2rem; padding: .45rem .6rem; border: 2px solid var(--line); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
+.rf-q b { font-family: var(--display); font-size: 1.6rem; line-height: 1; }
+.rf-q small { color: var(--muted); }
+.rf-q input:checked + span { border-color: var(--court); background: var(--tint); }
+.rf-q input:focus-visible + span { outline: 3px solid var(--court); outline-offset: 2px; }
+.rf-last { display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: baseline; padding: .7rem .9rem; border-radius: var(--r-sm); background: var(--win-bg); }
+.rf-last b { font-family: var(--display); font-size: 1.7rem; color: var(--win-ink); }
+.rf-prizes { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.rf-prize { display: grid; grid-template-columns: 2rem 1fr auto auto; gap: .4rem .8rem; align-items: center; padding: .55rem .7rem; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.rf-prize.won { background: var(--soft-2); }
+.rf-rank { font-family: var(--display); font-size: 1.3rem; color: var(--muted); }
+.rf-what, .rf-who { display: flex; flex-direction: column; min-width: 0; }
+.rf-num { font-family: var(--display); font-size: 1.4rem; color: var(--pink); }
+.rf-kpi { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.rf-kpi div { display: flex; flex-direction: column; }
+.rf-kpi b { font-family: var(--display); font-size: 2rem; line-height: 1.1; }
+.rf-kpi span { color: var(--muted); font-size: .9rem; }
+@media (max-width: 620px) { .rf-prize { grid-template-columns: 1.6rem 1fr; } .rf-prize > :nth-child(n+3) { grid-column: 2; } }
+
+/* grand écran : lots et partenaires */
+.rftv { display: flex; flex-direction: column; gap: 1.6vh; height: 100%; }
+.rftv-sell { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4vh 1vw; padding: 1.4vh 1.2vw; border-radius: 1.2vh; background: var(--ball); color: var(--ink); font-size: 2.2vh; }
+.rftv-sell b { font-family: var(--display); font-size: 3vh; }
+.rftv-sold { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.rftv-lots { list-style: none; margin: 0; padding: 0; display: grid; gap: .9vh; }
+.rftv-lot { display: grid; grid-template-columns: 4vh 1fr auto; gap: 1vw; align-items: center; padding: .9vh .8vw; border-bottom: 1px solid rgba(255, 255, 255, .08); font-size: 2.2vh; }
+.rftv-n { font-family: var(--display); font-size: 3vh; color: rgba(255, 255, 255, .45); }
+.rftv-l, .rftv-w { display: flex; flex-direction: column; min-width: 0; }
+.rftv-l small, .rftv-w small { opacity: .7; font-size: 1.7vh; }
+.rftv-w { text-align: right; }
+.rftv-w b { font-family: var(--display); font-size: 3.2vh; color: var(--ball); }
+.rftv-lot img { max-height: 5vh; max-width: 9vw; object-fit: contain; background: #fff; border-radius: .6vh; padding: .4vh .4vw; }
+.rftv-more { margin: 0; opacity: .6; font-size: 1.9vh; }
+.sptv { height: 100%; display: grid; gap: 2vh 1.4vw; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; }
+.sptv.n1 { grid-template-columns: 1fr; }
+.sptv.n5, .sptv.n6, .sptv.n7, .sptv.n8, .sptv.n9 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sptv-c { display: grid; place-items: center; aspect-ratio: 3 / 2; background: #fff; color: var(--ink); border-radius: 1.4vh; padding: 1.6vh 1.2vw; animation: sptv-in .6s calc(var(--i) * 120ms) both cubic-bezier(.2, .8, .2, 1); }
+.sptv-c img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.sptv-c b { font-family: var(--display); font-size: 3.4vh; text-align: center; }
+@keyframes sptv-in { from { opacity: 0; transform: translateY(1.5vh) scale(.96); } }
+
+/* grand écran : annonce d'un tirage, par-dessus tout */
+.rfdraw { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: radial-gradient(120vh 80vh at 50% 45%, #2A2F66 0%, #11132A 70%); color: #fff; text-align: center; animation: rfdraw-in .5s both; }
+.rfdraw.no-anim, .rfdraw.no-anim * { animation: none !important; }
+.rfdraw-in { display: flex; flex-direction: column; align-items: center; gap: 2vh; max-width: 86vw; }
+.rfdraw-kicker { margin: 0; font-size: 2.6vh; letter-spacing: .04em; color: var(--ball); font-weight: 600; }
+.rfdraw-lot { margin: 0; font-family: var(--display); font-size: 8vh; line-height: 1; }
+.rfdraw-by { margin: 0; display: flex; align-items: center; gap: 1.2vw; font-size: 2.8vh; opacity: .9; }
+.rfdraw-by img { max-height: 8vh; max-width: 18vw; object-fit: contain; background: #fff; border-radius: 1vh; padding: .8vh .8vw; }
+/* le ticket : souche crantée, numéro géant */
+.rfdraw-ticket { position: relative; display: flex; align-items: baseline; gap: 1.5vw; margin-top: 1vh; padding: 3vh 6vw; background: var(--ball); color: var(--ink); border-radius: 2vh;
+  -webkit-mask: radial-gradient(3vh at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(3vh at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(3vh at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat, radial-gradient(3vh at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat; }
+.rfdraw-ticket::before, .rfdraw-ticket::after { content: ''; position: absolute; top: 2vh; bottom: 2vh; border-left: .5vh dashed rgba(27, 29, 58, .35); }
+.rfdraw-ticket::before { left: 3.6vw; } .rfdraw-ticket::after { right: 3.6vw; }
+.rfdraw-no { font-family: var(--display); font-size: 6vh; opacity: .6; }
+.rfdraw-num { font-family: var(--display); font-weight: 700; font-size: 26vh; line-height: .9; min-width: calc(var(--d) * .62em); font-variant-numeric: tabular-nums; }
+.rfdraw-who { margin: 0; font-family: var(--display); font-size: 7vh; min-height: 1.2em; }
+.rfdraw:not(.is-done) .rfdraw-who { font-size: 3.4vh; opacity: .7; font-family: var(--body); }
+.rfdraw-hint { margin: 0; font-size: 2.6vh; opacity: .75; }
+.rfdraw.is-done .rfdraw-ticket { animation: rfdraw-win .9s cubic-bezier(.2, 1.4, .4, 1) both; }
+.rfdraw.is-done .rfdraw-who { animation: rfdraw-up .6s .35s both; }
+@keyframes rfdraw-in { from { opacity: 0; } }
+@keyframes rfdraw-win { 0% { transform: scale(.85) rotate(-2deg); } 60% { transform: scale(1.08) rotate(1deg); } 100% { transform: none; } }
+@keyframes rfdraw-up { from { opacity: 0; transform: translateY(2vh); } }
+@media (prefers-reduced-motion: reduce) { .rfdraw, .rfdraw *, .sptv-c { animation: none !important; } }
+
+/* portail : lots et vérification d'un ticket */
+.rfp-lots { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.rfp-lots li { display: flex; justify-content: space-between; gap: .8rem; align-items: baseline; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+.rfp-lots li:last-child { border-bottom: 0; }
+.rfp-lots b.num { font-family: var(--display); font-size: 1.3rem; color: var(--pink); white-space: nowrap; }
+.rfp-check { display: flex; gap: .5rem; align-items: end; }
+.rfp-res { padding: .7rem .9rem; border-radius: var(--r-sm); background: var(--soft-2); }
+.rfp-res.win { background: var(--win-bg); color: var(--win-ink); font-weight: 600; }

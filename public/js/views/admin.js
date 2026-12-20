@@ -29,6 +29,7 @@ const TABS = [
   ['promo', 'Promotion'],
   ['buvette', 'Buvette'],
   ['cagnotte', 'Cagnotte'],
+  ['tombola', 'Tombola'],
   ['accueil', 'Accueil'],
   ['matchs', 'Matchs'],
   ['classement', 'Classements'],
@@ -609,6 +610,7 @@ ${connexionCard(t)}
   cagnotte: (ctx) => adminCagnotte(ctx),
   // module Mur photo : son code n'est chargé qu'à l'ouverture de l'onglet
   photos: async (ctx) => (await import('../modules/photos/admin.js')).panel(ctx),
+  tombola: async (ctx) => (await import('../modules/raffle/admin.js')).panel(ctx),
   mails: async (ctx) => (await import('../modules/mail/admin.js')).panel(ctx),
 
   promo(ctx) {
@@ -1004,6 +1006,7 @@ async function onSubmit(ctx, e) {
   const f = e.target.dataset.form;
   if (!f) return;
   e.preventDefault();
+  if (f.startsWith('rf-')) return (await import('../modules/raffle/admin.js')).onSubmit(ctx, e);
   if (f === 'announce') {
     const text = e.target.text.value.trim();
     if (!text) return;
@@ -1040,6 +1043,7 @@ async function onClick(ctx, e) {
 
   if (await barActions(ctx, act, b, (fn, msg) => save(ctx, fn, msg).then(rr))) return;
   if (act.startsWith('ml-') && await (await import('../modules/mail/admin.js')).onAction(ctx, act, b)) return;
+  if (act.startsWith('rf-') && await (await import('../modules/raffle/admin.js')).onAction(ctx, act, b)) return;
   if (act.startsWith('ph-') && await (await import('../modules/photos/admin.js')).onAction(ctx, act, b)) return;
   switch (act) {
     case 'module-toggle': {

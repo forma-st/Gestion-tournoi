@@ -17,7 +17,8 @@ export async function view(ctx) {
   const tab = tabs.some(([k]) => k === ctx.route.params[1]) ? ctx.route.params[1] : 'matchs';
   const role = store.role(t.id); // {role:'team'|'volunteer'|'fan', teamId, pin}
   const me = role?.teamId || null;
-  const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t), player: role?.playerId || null }) : tab === 'infos' ? infos(ctx, role) : tab === 'buvette' ? buvette(ctx) : matches(ctx, role);
+  const rf = tab === 'infos' && moduleOn(t, 'partners') && t.fun?.raffle ? await import('../modules/raffle/portal.js') : null;
+  const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t), player: role?.playerId || null }) : tab === 'infos' ? infos(ctx, role, rf) : tab === 'buvette' ? buvette(ctx) : matches(ctx, role);
   return {
     title: t.name,
     html: html`<div class="portal">
@@ -65,6 +66,7 @@ export async function view(ctx) {
         if (act === 'score') location.hash = `#/match/${t.id}/${b.closest('[data-mid]').dataset.mid}`;
       });
       root.addEventListener('submit', async (e) => {
+        if (e.target.dataset.form === 'rf-check' && rf) { e.preventDefault(); return rf.check(t, e.target); }
         if (e.target.dataset.form !== 'msg') return;
         e.preventDefault();
         const text = e.target.text.value.trim();
@@ -213,9 +215,10 @@ function rulesCard(t) {
   <div class="card stack"><h3 style="margin:0">Comment ça marche ?</h3><ol class="steps-list">${appSteps(t).slice(1).map((s) => html`<li><b>${s.title}</b>${s.text}</li>`)}</ol></div>`;
 }
 
-function infos(ctx, role) {
+function infos(ctx, role, rf) {
   const { t } = ctx;
   return html`<div class="stack">
+    ${rf ? rf.card(t) : ''}
     ${charityCard(t)}
     ${rulesCard(t)}
     <div class="card"><h3>Infos pratiques</h3>
