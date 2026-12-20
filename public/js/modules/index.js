@@ -80,8 +80,10 @@ export const MODULES = [
     ],
   },
   {
-    id: 'diffusion', label: 'Diffusion et rétrospective', group: 'Ambiance', ready: false,
-    desc: 'Lien vers le direct (YouTube ou Facebook) avec le score en surimpression, commentaires automatiques, diaporama de fin de soirée.',
+    id: 'diffusion', label: 'Diffusion en direct', group: 'Ambiance', ready: true, tabs: ['diffusion'],
+    desc: 'Lien du direct YouTube ou Facebook dans le portail et en QR sur le grand écran ; score du terrain filmé en surimpression sur la vidéo (OBS). À venir : commentaires automatiques, diaporama de fin de soirée.',
+    defaultOn: () => false,
+    screens: (t) => t.courts.map((c) => ({ href: `#/incrustation/${t.id}?terrain=${c.id}`, label: `Score en surimpression · ${c.name}`, hint: 'Source « Navigateur » d’OBS, 1920 × 1080, fond transparent' })),
   },
 ];
 

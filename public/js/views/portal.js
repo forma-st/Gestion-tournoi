@@ -8,6 +8,7 @@ import { charityCard, charityShown, declareDonation } from './charity.js';
 import { tournamentRules, appSteps } from '../rules.js';
 import { sportIcon, ruleIcon } from '../icons.js';
 import { moduleOn } from '../modules/index.js';
+import { okLiveUrl as okLive } from '../modules/diffusion/common.js';
 
 const TABS = [['matchs', 'Matchs', 'list'], ['classement', 'Classement', 'trophy'], ['infos', 'Infos', 'info'], ['buvette', 'Buvette', 'cup']];
 
@@ -28,6 +29,7 @@ export async function view(ctx) {
         <div class="whoami">
           ${role ? html`<span class="pill">${role.role === 'volunteer' ? 'Bénévole' : role.role === 'team' ? teamName(t, role.teamId) : (role.playerId ? `Je suis ${(t.players || []).find((p) => p.id === role.playerId)?.name || '?'}` : `Je suis ${teamName(t, role.teamId)}`)}</span><button class="linkbtn" style="color:#fff" data-act="logout">Changer</button>`
           : html`<button class="btn ball sm" data-act="${isMelee(t) ? 'pick-player' : 'pick-team'}">${isMelee(t) ? 'Je suis un joueur' : 'Je suis une équipe'}</button><button class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.4)" data-act="pin">J’ai un code</button>`}
+          ${moduleOn(t, 'diffusion') && okLive(t.modules?.diffusion?.liveUrl) ? html`<a class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.4)" href="${t.modules.diffusion.liveUrl}" target="_blank" rel="noopener"><span class="live-dot" aria-hidden="true"></span>Regarder le direct</a>` : ''}
           ${moduleOn(t, 'photos') ? html`<a class="btn ghost sm" style="color:#fff;border-color:rgba(255,255,255,.4)" href="#/photos/${t.id}">Partage ta photo</a>` : ''}
         </div>
       </header>

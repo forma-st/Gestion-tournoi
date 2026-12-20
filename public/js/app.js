@@ -43,6 +43,7 @@ const VIEWS = {
   'ecran-buvette': ['barscreen', 'view'],
   photos: ['../modules/photos/share', 'view'],
   suivi: ['../modules/signup/track', 'view'],
+  incrustation: ['../modules/diffusion/overlay', 'view'],
 };
 /**
  * Canaux suivis par chaque écran public : il ne se redessine que si l'un d'eux change.
@@ -63,6 +64,7 @@ const FOLLOW = {
   carte: { channels: ['core', 'bar'] },
   photos: { channels: ['core', 'photos'] },
   suivi: { channels: ['core'] },
+  incrustation: { channels: ['core'] },
 };
 const modules = {};
 const loadModule = (file) => (modules[file] ??= import(`./views/${file}.js`).catch((e) => { delete modules[file]; throw e; }));

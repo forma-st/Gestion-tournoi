@@ -30,6 +30,7 @@ const TABS = [
   ['buvette', 'Buvette'],
   ['cagnotte', 'Cagnotte'],
   ['tombola', 'Tombola'],
+  ['diffusion', 'Diffusion'],
   ['accueil', 'Accueil'],
   ['matchs', 'Matchs'],
   ['classement', 'Classements'],
@@ -611,6 +612,7 @@ ${connexionCard(t)}
   // module Mur photo : son code n'est chargé qu'à l'ouverture de l'onglet
   photos: async (ctx) => (await import('../modules/photos/admin.js')).panel(ctx),
   tombola: async (ctx) => (await import('../modules/raffle/admin.js')).panel(ctx),
+  diffusion: async (ctx) => (await import('../modules/diffusion/admin.js')).panel(ctx),
   mails: async (ctx) => (await import('../modules/mail/admin.js')).panel(ctx),
 
   promo(ctx) {

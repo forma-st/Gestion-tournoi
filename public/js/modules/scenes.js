@@ -6,6 +6,7 @@ import { moduleOn } from './index.js';
 const LOADERS = {
   photos: () => import('./photos/tv.js'),
   partners: () => import('./raffle/tv.js'),
+  diffusion: () => import('./diffusion/tv.js'),
 };
 
 export async function moduleScenes(ctx) {
