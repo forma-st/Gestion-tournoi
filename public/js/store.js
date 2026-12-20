@@ -495,6 +495,13 @@ export const store = {
     return { ...r, pin };
   },
 
+  /** Animations : message sur le mur des supporters ({ kind: 'cheer', name, text, team }) ou pronostic ({ kind: 'vote', team, device }). */
+  async funPost(id, body) {
+    if (this.mode === 'local') throw new Error('Les animations ont besoin du serveur');
+    const r = await this.api(`t/${id}/fun`, { method: 'POST', body: JSON.stringify(body) }, id);
+    emit({ type: 'update', id });
+    return r;
+  },
   async message(id, from, text) {
     if (this.mode === 'local') return this.mutate(id, (t) => { (t.messages ??= []).push({ id: Math.random().toString(36).slice(2, 8), from, text, at: new Date().toISOString(), read: false }); });
     return this.api(`t/${id}/message`, { method: 'POST', body: JSON.stringify({ from, text }) });

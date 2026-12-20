@@ -1,5 +1,5 @@
 // Tombola : vente des tickets, lots offerts par les partenaires, tirage au sort en direct.
-// Sans dépendance : lu par l'administration, le grand écran, le portail et le serveur (vue publique).
+// Lu par l'administration, le grand écran, le portail et le serveur (vue publique).
 //
 // Données (canal « fun ») : t.fun.raffle = {
 //   price, bundle: { qty, price } | null, open,
@@ -7,6 +7,7 @@
 //   sales:  [{ id, from, to, name, phone, method: 'cash' | 'card' | 'free', amount, at, cancelled }],
 //   live:   { prizeId, at } | null      annonce en cours sur le grand écran
 // }
+import { publicFunParts } from '../fun/logic.js';
 
 export const METHODS = { cash: 'Espèces', card: 'Carte', free: 'Offert' };
 /** Durée de l'annonce d'un tirage sur le grand écran : roulement des numéros, puis le gagnant. */
@@ -98,7 +99,7 @@ export function publicRaffle(t) {
 /** Vue publique de t.fun : la tombola nettoyée, le reste tel quel. */
 export function publicFun(t) {
   if (!t?.fun) return t?.fun;
-  return { ...t.fun, raffle: publicRaffle(t) };
+  return { ...t.fun, raffle: publicRaffle(t), ...publicFunParts(t) };
 }
 
 /** Prénom affiché du gagnant d'un lot, que l'on ait les données complètes (organisation) ou publiques. */

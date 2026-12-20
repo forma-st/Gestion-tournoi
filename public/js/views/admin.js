@@ -35,6 +35,7 @@ const TABS = [
   ['matchs', 'Matchs'],
   ['classement', 'Classements'],
   ['photos', 'Photos'],
+  ['animations', 'Animations'],
   ['mails', 'Mails'],
   ['bilan', 'Bilan & export'],
   ['modules', 'Modules'],
@@ -100,6 +101,7 @@ export async function view(ctx) {
   const toValidate = t.matches.filter((m) => m.status === 'done' && t.scoreValidation && !m.validated).length;
   const donsPending = (t.charity?.donations || []).filter((d) => !d.validated && !d.rejected).length;
   const photosPending = Array.isArray(t.photos) ? t.photos.filter((p) => p?.status === 'wait').length : 0;
+  const cheersPending = Array.isArray(t.fun?.wall) ? t.fun.wall.filter((m) => m?.status === 'wait').length : 0;
   const render = (!hiddenTabs(t).has(tab) && PANELS[tab]) || PANELS.apercu;
   const off = hiddenTabs(t);
   const tabs = TABS.filter(([k]) => (k !== 'joueurs' || t.entry === 'players') && (k !== 'equipes' || !isMelee(t)) && !off.has(k));
@@ -109,7 +111,7 @@ export async function view(ctx) {
     title: t.name,
     html: html`${shell({ title: t.name, right: html`<a class="btn ghost sm" href="#/t/${t.id}" target="_blank" rel="noopener">Portail</a><a class="btn ghost sm" href="#/live/${t.id}" target="_blank" rel="noopener">Grand écran</a>` })}
     <nav class="adminbar" aria-label="Administration"><div class="in"><div class="tabs">
-      ${tabs.map(([k, l]) => html`<a href="#/admin/${t.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${l}${k === 'apercu' && unread ? html`<span class="badge">${unread}</span>` : ''}${k === 'equipes' && pendingTeams ? html`<span class="badge">${pendingTeams}</span>` : ''}${k === 'matchs' && toValidate ? html`<span class="badge">${toValidate}</span>` : ''}${k === 'cagnotte' && donsPending ? html`<span class="badge">${donsPending}</span>` : ''}${k === 'photos' && photosPending ? html`<span class="badge">${photosPending}</span>` : ''}</a>`)}
+      ${tabs.map(([k, l]) => html`<a href="#/admin/${t.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${l}${k === 'apercu' && unread ? html`<span class="badge">${unread}</span>` : ''}${k === 'equipes' && pendingTeams ? html`<span class="badge">${pendingTeams}</span>` : ''}${k === 'matchs' && toValidate ? html`<span class="badge">${toValidate}</span>` : ''}${k === 'cagnotte' && donsPending ? html`<span class="badge">${donsPending}</span>` : ''}${k === 'photos' && photosPending ? html`<span class="badge">${photosPending}</span>` : ''}${k === 'animations' && cheersPending ? html`<span class="badge">${cheersPending}</span>` : ''}</a>`)}
     </div></div></nav>
     ${t.archived ? html`<div class="wrap" style="padding-bottom:0"><div class="next-step"><p style="flex:1;margin:0"><b>Tournoi archivé.</b> Les résultats et les comptes restent consultables ; les inscriptions sont fermées.</p><button class="btn ghost sm" data-act="unarchive">Désarchiver</button></div></div>` : ''}
     <main class="wrap" id="admin"><h1 class="sr">${t.name} · ${tabs.find(([k]) => k === tab)?.[1] || 'Administration'}</h1>${body}${flowNav(t, tab)}</main>`,
@@ -613,6 +615,7 @@ ${connexionCard(t)}
   photos: async (ctx) => (await import('../modules/photos/admin.js')).panel(ctx),
   tombola: async (ctx) => (await import('../modules/raffle/admin.js')).panel(ctx),
   diffusion: async (ctx) => (await import('../modules/diffusion/admin.js')).panel(ctx),
+  animations: async (ctx) => (await import('../modules/fun/admin.js')).panel(ctx),
   mails: async (ctx) => (await import('../modules/mail/admin.js')).panel(ctx),
 
   promo(ctx) {
@@ -1045,6 +1048,7 @@ async function onClick(ctx, e) {
 
   if (await barActions(ctx, act, b, (fn, msg) => save(ctx, fn, msg).then(rr))) return;
   if (act.startsWith('ml-') && await (await import('../modules/mail/admin.js')).onAction(ctx, act, b)) return;
+  if (act.startsWith('fn-') && await (await import('../modules/fun/admin.js')).onAction(ctx, act, b)) return;
   if (act.startsWith('rf-') && await (await import('../modules/raffle/admin.js')).onAction(ctx, act, b)) return;
   if (act.startsWith('ph-') && await (await import('../modules/photos/admin.js')).onAction(ctx, act, b)) return;
   switch (act) {

@@ -83,6 +83,7 @@ export function formData(form) {
 
 // ------------------------------------------------------------------ icônes (traits simples)
 const I = {
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
   ball: '<circle cx="12" cy="12" r="9"/><path d="M12 3c2.5 3 3 7 1.5 10.5M3.5 9.5c3.5-.5 7.5.5 10 3.5M7 19.5c1-3.5 3.5-6.5 7-8"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>',
   trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3"/>',

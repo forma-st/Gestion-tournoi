@@ -46,8 +46,13 @@ export const MODULES = [
     ],
   },
   {
-    id: 'fun', label: 'Animations', group: 'Ambiance', ready: false, channel: 'fun',
-    desc: 'Pronostics, applaudimètre, quiz entre les rotations, mur de messages des supporters, présentation des équipes façon stade, musiques d’entrée, récompenses spéciales, mode carnaval.',
+    id: 'fun', label: 'Animations', group: 'Ambiance', ready: true, tabs: ['animations'], channel: 'fun',
+    desc: 'Mur des supporters (messages relus ou affichés tout de suite, sur le grand écran) et pronostic « Qui va gagner le tournoi ? » (un vote par téléphone, résultats en barres sur le grand écran, verdict avec le podium). Depuis l’onglet Ambiance du portail. À venir : applaudimètre, quiz entre les rotations, présentation des équipes façon stade, musiques d’entrée, récompenses spéciales.',
+    defaultOn: () => false,
+    screens: (t) => [
+      { href: `#/t/${t.id}/ambiance`, label: 'Ambiance', hint: 'Portail des spectateurs : écrire sur le mur, pronostiquer' },
+      { href: `#/admin/${t.id}/animations`, label: 'Relecture des messages', hint: 'Afficher, masquer, supprimer' },
+    ],
   },
   {
     id: 'soiree', label: 'Ma soirée', group: 'Joueurs', ready: false,

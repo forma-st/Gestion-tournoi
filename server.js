@@ -16,6 +16,7 @@ import { moduleOn } from './public/js/modules/index.js';
 import { resolve as resolveMatches, freshPin, dedupePins, fixSwiss } from './public/js/engine.js';
 import { syncDraft } from './public/js/club.js';
 import { publicFun } from './public/js/modules/raffle/logic.js';
+import { funSettings, pollPossible, cleanText, hasLink, WALL_MAX, WALL_WAIT_MAX, TEXT_MAX, NAME_MAX } from './public/js/modules/fun/logic.js';
 import { entryStatus, sweep as signupSweep, teamStatus, signupOn } from './public/js/modules/signup/logic.js';
 import { mailer, mailOn, mailsForEvents, dueReminders, sendMails, renderMail, okEmail, MAIL_KINDS } from './server/mail.js';
 import { photoBackend, putPhoto, dropPhotos, readImage, photoSettings, publicPhotos, mergeAdminPhotos, okPhotoUrl, PHOTO_MAX, PHOTO_WAIT_MAX } from './server/photos.js';
@@ -620,6 +621,48 @@ async function api(req, res, url) {
     if (!Array.isArray(t.messages)) t.messages = [];
     await save(t, 'admin');
     return send(res, 201, { ok: true });
+  }
+
+  // Animations : un spectateur écrit sur le mur des supporters, ou donne son pronostic
+  if (action === 'fun' && method === 'POST') {
+    if (!moduleOn(t, 'fun')) return send(res, 403, { error: 'Les animations ne sont pas activées pour ce tournoi' });
+    const b = await readBody(req, 4000);
+    const set = funSettings(t);
+    t.fun ??= {};
+    if (b.kind === 'cheer') {
+      if (set.wall === false) return send(res, 403, { error: 'Le mur des supporters est fermé' });
+      if (rateLimited(req, 'cheer', 6)) return send(res, 429, { error: 'Doucement ! Attendez une minute avant le prochain message' });
+      const text = cleanText(b.text, TEXT_MAX), name = cleanText(b.name, NAME_MAX);
+      if (!text) return send(res, 400, { error: 'Message vide' });
+      if (hasLink(text) || hasLink(name)) return send(res, 400, { error: 'Pas de lien sur le mur, merci !' });
+      const wall = (t.fun.wall = Array.isArray(t.fun.wall) ? t.fun.wall : []);
+      const auto = isAdmin(req, t) || set.moderation === 'auto';
+      if (!auto && wall.filter((m) => m.status === 'wait').length >= WALL_WAIT_MAX) return send(res, 429, { error: 'Beaucoup de messages attendent d’être lus : réessayez dans quelques minutes' });
+      const team = t.teams.find((x) => x.id === b.team && x.status === 'confirmed');
+      wall.push({ id: crypto.randomBytes(4).toString('hex'), name: name || 'Supporter', text, ...(team ? { team: team.id } : {}), at: new Date().toISOString(), status: auto ? 'ok' : 'wait' });
+      t.fun.wall = wall.slice(-WALL_MAX);
+      // en attente : seule l'organisation le voit, les grands écrans n'ont rien à recharger
+      await save(t, auto ? 'fun' : 'admin');
+      return send(res, 201, { ok: true, status: auto ? 'ok' : 'wait' });
+    }
+    if (b.kind === 'vote') {
+      if (set.poll === false || !pollPossible(t)) return send(res, 403, { error: 'Pas de pronostic pour ce tournoi' });
+      if (t.fun.poll?.closed) return send(res, 409, { error: 'Les pronostics sont fermés' });
+      if (rateLimited(req, 'vote', 12)) return send(res, 429, { error: 'Trop de votes, patientez une minute' });
+      const dev = str(b.device, 64);
+      if (!/^[a-f0-9]{16,64}$/.test(dev)) return send(res, 400, { error: 'Téléphone non reconnu' });
+      const team = t.teams.find((x) => x.id === b.team && x.status === 'confirmed');
+      if (!team) return send(res, 400, { error: 'Équipe inconnue' });
+      t.fun.poll ??= {};
+      const votes = (t.fun.poll.votes = t.fun.poll.votes && typeof t.fun.poll.votes === 'object' ? t.fun.poll.votes : {});
+      // l'empreinte seule est gardée : on ne peut pas retrouver le téléphone, mais il ne vote qu'une fois (il peut changer d'avis)
+      const key = crypto.createHash('sha256').update(`${t.id}:${dev}`).digest('hex').slice(0, 20);
+      if (!(key in votes) && Object.keys(votes).length >= 5000) return send(res, 429, { error: 'Trop de votes' });
+      votes[key] = team.id;
+      await save(t, 'fun');
+      return send(res, 200, { ok: true });
+    }
+    return send(res, 400, { error: 'Action inconnue' });
   }
 
   // Cagnotte : un participant déclare un don (validé ensuite par l'organisation)

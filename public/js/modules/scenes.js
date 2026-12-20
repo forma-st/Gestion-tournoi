@@ -7,6 +7,7 @@ const LOADERS = {
   photos: () => import('./photos/tv.js'),
   partners: () => import('./raffle/tv.js'),
   diffusion: () => import('./diffusion/tv.js'),
+  fun: () => import('./fun/tv.js'),
 };
 
 export async function moduleScenes(ctx) {

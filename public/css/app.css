@@ -1624,3 +1624,44 @@ body.overlay::before { display: none !important; }
 .diftv-sub { margin: 0; font-size: 2.2vh; opacity: .8; max-width: 32ch; }
 @keyframes diftv-pulse { 70% { box-shadow: 0 0 0 2.4vh rgba(229, 57, 53, 0); } 100% { box-shadow: 0 0 0 0 rgba(229, 57, 53, 0); } }
 @media (prefers-reduced-motion: reduce) { .diftv-dot { animation: none; } }
+
+/* ---------------------------------------------------------------- Animations : mur des supporters, pronostics */
+.pollpick { display: flex; flex-wrap: wrap; gap: .4rem; }
+.pollbars { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.pollbars li { display: grid; grid-template-columns: minmax(6rem, 38%) 1fr 3.2rem; gap: .6rem; align-items: center; }
+.pollbars .pb-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pollbars .pb-bar { height: .7rem; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.pollbars .pb-bar i { display: block; height: 100%; border-radius: inherit; background: var(--court); }
+.pollbars li.me .pb-n { font-weight: 700; }
+.pollbars li.me .pb-bar i, .pollbars li.champ .pb-bar i { background: var(--pink); }
+.pollbars .pb-p { text-align: right; }
+.cheers { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.cheers li { padding: .6rem .8rem; border-radius: var(--r-sm) var(--r-sm) var(--r-sm) 2px; background: var(--soft-2); }
+.cheers p { margin: 0 0 .15rem; }
+.funadm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.funadm-msg { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: center; padding: .6rem .8rem; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.funadm-msg.wait { border-color: var(--court); background: var(--tint); }
+.funadm-msg p { margin: 0; grid-column: 1; }
+.funadm-msg > .small { grid-column: 1; }
+.funadm-msg > .row { grid-column: 2; grid-row: 1 / span 2; }
+/* grand écran */
+.funtv { display: flex; flex-direction: column; gap: 1.6vh; height: 100%; min-height: 0; }
+.funtv-wall { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 1.4vh; overflow: hidden; }
+.funtv-wall li { padding: 1.4vh 1.2vw; border-radius: 1.6vh 1.6vh 1.6vh .4vh; background: rgba(255, 255, 255, .08); border-left: .7vh solid var(--c); animation: sptv-in .6s calc(var(--i) * 140ms) both cubic-bezier(.2, .8, .2, 1); }
+.funtv-wall li.new { background: rgba(255, 255, 255, .14); }
+.funtv-wall p { margin: 0 0 .6vh; font-size: 2.6vh; line-height: 1.25; }
+.funtv-wall li.new p { font-family: var(--display); font-size: 3.6vh; line-height: 1.1; }
+.funtv-wall span { font-size: 1.8vh; opacity: .75; }
+.funtv-empty { margin: auto 0; font-size: 2.6vh; opacity: .8; text-align: center; }
+.funtv-q, .funtv-verdict { margin: 0; font-family: var(--display); font-size: 3.6vh; line-height: 1.15; }
+.funtv-verdict b { color: var(--ball); }
+.funtv-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.2vh; }
+.funtv-bars li { display: grid; grid-template-columns: 34% 1fr 6vw; gap: 1vw; align-items: center; font-size: 2.3vh; }
+.funtv-bars .fb-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.funtv-bars .fb-bar { height: 2.4vh; border-radius: 99px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.funtv-bars .fb-bar i { display: block; height: 100%; border-radius: inherit; transform-origin: left; animation: fb-grow .9s calc(var(--i) * 120ms) both cubic-bezier(.2, .8, .2, 1); }
+.funtv-bars .fb-p { text-align: right; font-family: var(--display); font-size: 3vh; }
+.funtv-bars li.champ .fb-n { color: var(--ball); font-weight: 700; }
+.funtv-total { margin: 0; font-size: 1.8vh; opacity: .65; }
+@keyframes fb-grow { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .funtv-wall li, .funtv-bars .fb-bar i { animation: none; } }

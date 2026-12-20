@@ -10,16 +10,17 @@ import { sportIcon, ruleIcon } from '../icons.js';
 import { moduleOn } from '../modules/index.js';
 import { okLiveUrl as okLive } from '../modules/diffusion/common.js';
 
-const TABS = [['matchs', 'Matchs', 'list'], ['classement', 'Classement', 'trophy'], ['infos', 'Infos', 'info'], ['buvette', 'Buvette', 'cup']];
+const TABS = [['matchs', 'Matchs', 'list'], ['classement', 'Classement', 'trophy'], ['ambiance', 'Ambiance', 'chat'], ['infos', 'Infos', 'info'], ['buvette', 'Buvette', 'cup']];
 
 export async function view(ctx) {
   const { t } = ctx;
-  const tabs = TABS.filter(([k]) => k !== 'buvette' || moduleOn(t, 'buvette'));
+  const tabs = TABS.filter(([k]) => (k !== 'buvette' || moduleOn(t, 'buvette')) && (k !== 'ambiance' || moduleOn(t, 'fun')));
   const tab = tabs.some(([k]) => k === ctx.route.params[1]) ? ctx.route.params[1] : 'matchs';
   const role = store.role(t.id); // {role:'team'|'volunteer'|'fan', teamId, pin}
   const me = role?.teamId || null;
+  const fun = tab === 'ambiance' ? await import('../modules/fun/portal.js') : null;
   const rf = tab === 'infos' && moduleOn(t, 'partners') && t.fun?.raffle ? await import('../modules/raffle/portal.js') : null;
-  const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t), player: role?.playerId || null }) : tab === 'infos' ? infos(ctx, role, rf) : tab === 'buvette' ? buvette(ctx) : matches(ctx, role);
+  const body = tab === 'classement' ? rankingsView(ctx, { me, secret: portalSecret(ctx.t), player: role?.playerId || null }) : tab === 'infos' ? infos(ctx, role, rf) : tab === 'buvette' ? buvette(ctx) : fun ? fun.view(ctx, role) : matches(ctx, role);
   return {
     title: t.name,
     html: html`<div class="portal">
@@ -37,9 +38,12 @@ export async function view(ctx) {
       <main class="pbody">${body}</main>
       <nav class="bottomnav" aria-label="Portail">${tabs.map(([k, l, ic]) => html`<a href="#/t/${t.id}/${k}" class="${k === tab ? 'on' : ''}" ${k === tab ? raw('aria-current="page"') : ''}>${icon(ic)}${l}</a>`)}</nav>
     </div>`,
+    // pendant la saisie d'un message (ou d'un numéro de ticket), un point marqué ne redessine pas la page
+    keep: () => !!document.activeElement?.closest?.('form[data-form=fun-cheer], form[data-form=rf-check], form[data-form=msg]') || !!document.querySelector('form[data-form=fun-cheer] textarea')?.value,
     mount(root) {
       const stop = startTimers(root);
       this.cleanup = stop;
+      fun?.mount(root);
       notifyIfSoon(ctx, me);
       // l'aide reste comme le joueur l'a laissée, même quand la page se met à jour (à chaque point)
       root.querySelector('details[data-help]')?.addEventListener('toggle', (e) => { try { sessionStorage.setItem('rot:helpopen', e.target.open ? '1' : '0'); } catch { /* */ } });
@@ -47,6 +51,7 @@ export async function view(ctx) {
         const b = e.target.closest('[data-act]');
         if (!b) return;
         const act = b.dataset.act;
+        if (fun && act.startsWith('fun-') && await fun.onClick(ctx, b)) return;
         if (act === 'logout') { store.setRole(t.id, null); ctx.rerender(); }
         if (act === 'help-ok') { try { localStorage.setItem(`rot:help:${t.id}`, '1'); } catch { /* */ } b.closest('[data-help]')?.remove(); }
         if (act === 'filter') { sessionStorage.setItem('rot:pf', b.dataset.f); ctx.rerender(); }
@@ -68,6 +73,7 @@ export async function view(ctx) {
         if (act === 'score') location.hash = `#/match/${t.id}/${b.closest('[data-mid]').dataset.mid}`;
       });
       root.addEventListener('submit', async (e) => {
+        if (e.target.dataset.form === 'fun-cheer' && fun) { e.preventDefault(); return fun.onSubmit(ctx, e.target); }
         if (e.target.dataset.form === 'rf-check' && rf) { e.preventDefault(); return rf.check(t, e.target); }
         if (e.target.dataset.form !== 'msg') return;
         e.preventDefault();
